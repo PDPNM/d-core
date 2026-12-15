@@ -1,0 +1,123 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-main: #FAF9F5;
+  --bg-sidebar: #F4F3EE;
+  --bg-card: #FFFFFF;
+  --bg-elevated: #EFECE6;
+  --bg-user-bubble: #F0EEE8;
+  --border-subtle: #E6E4DD;
+  --border-strong: #D6D3CA;
+  --text-main: #1F1E1D;
+  --text-muted: #706D66;
+  --accent: #D97757;
+  --accent-hover: #C46343;
+}
+
+html.dark {
+  --bg-main: #1D1D1C;
+  --bg-sidebar: #161615;
+  --bg-card: #252524;
+  --bg-elevated: #2E2E2C;
+  --bg-user-bubble: #2D2D2B;
+  --border-subtle: #2E2E2C;
+  --border-strong: #3E3E3B;
+  --text-main: #ECEBE4;
+  --text-muted: #9A9891;
+  --accent: #D97757;
+  --accent-hover: #E58667;
+}
+
+body {
+  background-color: var(--bg-main);
+  color: var(--text-main);
+  font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-claude-serif {
+  font-family: Georgia, Cambria, "Times New Roman", Times, serif;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(154, 152, 145, 0.25) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: rgba(154, 152, 145, 0.25);
+  border-radius: 9999px;
+}
+
+/* Subtle, refined Digital Glitch pulse while thinking/streaming */
+@keyframes virusGlitchAura {
+  0%, 100% {
+    filter: drop-shadow(0 0 2px rgba(56, 189, 248, 0.45));
+    transform: scale(1);
+  }
+  50% {
+    filter: drop-shadow(0 0 6px rgba(124, 58, 237, 0.7)) drop-shadow(0 0 8px rgba(236, 72, 153, 0.35));
+    transform: scale(1.04);
+  }
+}
+
+@keyframes virusGlitchCyanShift {
+  0%, 100% { transform: translate(-11px, -3px); opacity: 0.88; }
+  30% { transform: translate(-16px, -4px); opacity: 0.96; }
+  65% { transform: translate(-8px, -1px); opacity: 0.82; }
+}
+
+@keyframes virusGlitchMagentaShift {
+  0%, 100% { transform: translate(11px, 3px); opacity: 0.88; }
+  30% { transform: translate(16px, 4px); opacity: 0.96; }
+  65% { transform: translate(8px, 1px); opacity: 0.82; }
+}
+
+@keyframes virusGlitchMidSlice {
+  0%, 100% { transform: translate(9px, 0px); }
+  45% { transform: translate(-4px, 0px); }
+  75% { transform: translate(11px, 0px); }
+}
+
+@keyframes virusGlitchBarsBlink {
+  0%, 100% { opacity: 0.95; }
+  50% { opacity: 0.45; }
+}
+
+@keyframes virusScanSweep {
+  0% { transform: translateY(-20px); opacity: 0; }
+  25% { opacity: 0.65; }
+  75% { opacity: 0.65; }
+  100% { transform: translateY(420px); opacity: 0; }
+}
+
+.virus-logo-animated {
+  animation: virusGlitchAura 1.8s ease-in-out infinite;
+}
+
+.virus-glitch-cyan {
+  animation: virusGlitchCyanShift 1.4s ease-in-out infinite;
+}
+
+.virus-glitch-magenta {
+  animation: virusGlitchMagentaShift 1.4s ease-in-out infinite;
+}
+
+.virus-glitch-mid {
+  animation: virusGlitchMidSlice 1.3s ease-in-out infinite;
+}
+
+.virus-glitch-bars {
+  animation: virusGlitchBarsBlink 1.2s ease-in-out infinite;
+}
+
+.virus-scan-beam {
+  animation: virusScanSweep 1.6s linear infinite;
+}

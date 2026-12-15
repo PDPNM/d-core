@@ -1,0 +1,18 @@
+{
+  "name": "V.I.R.U.S. \u2014 Hybrid Core v3.2",
+  "short_name": "V.I.R.U.S.",
+  "description": "Virtual Intelligence for Routing & Unified Sync",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#212121",
+  "theme_color": "#7C3AED",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
