@@ -1,0 +1,160 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root,
+[data-theme="dark"] {
+  --bg-app: #191918;
+  --bg-sidebar: #141413;
+  --bg-card: #1F1F1E;
+  --bg-elevated: #262624;
+  --bg-user-bubble: #2A2A27;
+  --border-subtle: #2B2B28;
+  --border-strong: #3A3A36;
+  --text-main: #ECEBE4;
+  --text-muted: #9A9993;
+  --accent: #2F8F6B;
+  --accent-soft: rgba(47, 143, 107, 0.14);
+  --accent-text: #6CD4AC;
+}
+
+[data-theme="light"] {
+  --bg-app: #FAF9F5;
+  --bg-sidebar: #F2F0E9;
+  --bg-card: #FFFFFF;
+  --bg-elevated: #ECE9E0;
+  --bg-user-bubble: #EFECE4;
+  --border-subtle: #E4E0D6;
+  --border-strong: #D0CBC0;
+  --text-main: #1F1E1D;
+  --text-muted: #6B6963;
+  --accent: #1F7A57;
+  --accent-soft: rgba(31, 122, 87, 0.11);
+  --accent-text: #1B6B4C;
+}
+
+body {
+  background-color: var(--bg-app);
+  color: var(--text-main);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(154, 153, 147, 0.25) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: rgba(154, 153, 147, 0.25);
+  border-radius: 9999px;
+}
+
+/* DOOM Cipher Thinking Animation — Both D's unlock, counter-rotate 360°, and magnetically rejoin */
+@keyframes doomOuterDRotate {
+  0%, 10% {
+    transform: rotate(0deg) scale(1);
+  }
+  20% {
+    transform: rotate(-14deg) scale(0.9);
+  }
+  74% {
+    transform: rotate(366deg) scale(0.9);
+  }
+  86%, 100% {
+    transform: rotate(360deg) scale(1);
+  }
+}
+
+@keyframes doomInnerDRotate {
+  0%, 10% {
+    transform: rotate(0deg) scale(1);
+  }
+  20% {
+    transform: rotate(14deg) scale(0.9);
+  }
+  74% {
+    transform: rotate(-366deg) scale(0.9);
+  }
+  86%, 100% {
+    transform: rotate(-360deg) scale(1);
+  }
+}
+
+@keyframes doomHoodFloat {
+  0%, 10%, 86%, 100% {
+    transform: translateY(0px) scale(1);
+    opacity: 1;
+  }
+  24%, 70% {
+    transform: translateY(-14px) scale(0.95);
+    opacity: 0.92;
+  }
+}
+
+@keyframes doomCorePulse {
+  0%, 10% {
+    transform: scale(1);
+    filter: drop-shadow(0 0 0px rgba(39, 190, 139, 0));
+  }
+  22% {
+    transform: scale(1.14);
+    filter: drop-shadow(0 0 12px rgba(39, 190, 139, 0.75));
+  }
+  50% {
+    transform: scale(0.96);
+    filter: drop-shadow(0 0 6px rgba(39, 190, 139, 0.45));
+  }
+  84% {
+    transform: scale(1.18);
+    filter: drop-shadow(0 0 16px rgba(39, 190, 139, 0.9));
+  }
+  100% {
+    transform: scale(1);
+    filter: drop-shadow(0 0 0px rgba(39, 190, 139, 0));
+  }
+}
+
+@keyframes doomBorderGlow {
+  0%, 100% {
+    stroke-opacity: 0.35;
+  }
+  50% {
+    stroke-opacity: 0.95;
+  }
+}
+
+.doom-d-outer {
+  animation: doomOuterDRotate 2.8s cubic-bezier(0.45, 0.05, 0.25, 1) infinite;
+}
+
+.doom-d-inner {
+  animation: doomInnerDRotate 2.8s cubic-bezier(0.45, 0.05, 0.25, 1) infinite;
+}
+
+.doom-hood-float {
+  animation: doomHoodFloat 2.8s cubic-bezier(0.45, 0.05, 0.25, 1) infinite;
+}
+
+.doom-core-pulse {
+  animation: doomCorePulse 2.8s ease-in-out infinite;
+}
+
+.doom-border-glow {
+  animation: doomBorderGlow 2.8s ease-in-out infinite;
+}
+
+.doom-thinking-ring {
+  box-shadow: 0 0 0 2px rgba(47, 143, 107, 0.28), 0 0 14px rgba(39, 190, 139, 0.16);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .doom-d-outer,
+  .doom-d-inner,
+  .doom-hood-float {
+    animation: none;
+  }
+}
