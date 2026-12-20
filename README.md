@@ -8,3 +8,4 @@ A calm, minimalist, Claude-inspired personal AI workspace powered 100% by free 2
 - **OpenRouter (`OPENROUTER_API_KEY`)**: Automatic 3rd-tier failover (`openrouter/free`)
 - **Cloudflare Workers AI (`CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN`)**: Free daily image creation (`FLUX.1-schnell`)
 - **Pollinations.ai (`POLLINATIONS_API_KEY`)**: Cloud video generation, MP3 voiceovers, and backup image generation
+
