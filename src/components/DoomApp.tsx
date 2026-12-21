@@ -2377,7 +2377,7 @@ export default function DoomApp() {
                       sendMessage();
                     }
                   }}
-                  placeholder="Ask DOOM anything, say \"draw a...\", drop a PDF, or tap Talk for Jarvis Voice..."
+                  placeholder="Ask DOOM anything, say 'draw a...', drop a PDF, or tap Talk for Jarvis Voice..."
                   className="max-h-44 w-full resize-none bg-transparent px-3 py-2 text-sm text-[var(--text-main)] placeholder:text-[var(--text-muted)] outline-none"
                 />
 

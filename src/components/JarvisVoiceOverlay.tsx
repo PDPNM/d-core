@@ -393,7 +393,7 @@ export function JarvisVoiceOverlay({
           if (msg.toolCall?.functionCalls?.length) {
             setOrbState("searching");
             const calls = msg.toolCall.functionCalls;
-            const responses = [];
+            const responses: Record<string, unknown>[] = [];
             for (const fc of calls) {
               if (fc.name === "live_web_search") {
                 const q = String(fc.args?.query || "");

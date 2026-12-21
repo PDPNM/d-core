@@ -3,8 +3,8 @@ import { Inter, Newsreader, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-sans" });
-const newsreader = Newsreader({ subsets: ["latin"], variable: "--font-serif" });
-const jetbrainsMono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono" });
+const newsreader = Newsreader({ subsets: ["latin"], variable: "--font-serif", adjustFontFallback: false });
+const jetbrainsMono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono", adjustFontFallback: false });
 
 export const metadata: Metadata = {
   title: "DOOM — Liquid Aura AI",
