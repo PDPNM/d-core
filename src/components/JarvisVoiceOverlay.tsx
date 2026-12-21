@@ -640,13 +640,13 @@ export function JarvisVoiceOverlay({
             return;
           }
           setLiveUserCaption(spoken);
-          setSessionTurns((prev) => [...prev, { role: "user", text: spoken }].slice(-12));
+          setSessionTurns((prev) => [...prev, { role: "user" as const, text: spoken }].slice(-12));
           setOrbState("searching");
           setStatusNote("Checking PDFs & live web via DOOM Brain...");
 
           const reply = await onGroundedTurn(spoken);
           setLiveAiCaption(reply);
-          setSessionTurns((prev) => [...prev, { role: "assistant", text: reply }].slice(-12));
+          setSessionTurns((prev) => [...prev, { role: "assistant" as const, text: reply }].slice(-12));
           await speakGroundedReply(reply);
         } catch (err) {
           setErrorMsg(err instanceof Error ? err.message : "Grounded voice failed");
