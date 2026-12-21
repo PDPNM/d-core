@@ -183,3 +183,6 @@ export async function runWebSearch(query: string): Promise<SearchResult> {
 
   return { sources: [], contextBlock: "" };
 }
+
+// Backwards-compatible alias for older /api/search route
+export const runLiveWebSearch = runWebSearch;
