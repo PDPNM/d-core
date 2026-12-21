@@ -1,6 +1,6 @@
 -- ============================================================================
--- DOOM (Liquid Aura v4.0) — Supabase Database Schema (Safe Idempotent Upgrade)
--- Paste into Supabase Dashboard -> SQL Editor -> Run (safe on existing DBs)
+-- DOOM — Cloud Core Database Schema
+-- Fully backwards-compatible with your existing Supabase tables!
 -- ============================================================================
 
 create extension if not exists "pgcrypto";
@@ -19,15 +19,12 @@ create table if not exists public.threads (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   node_id uuid references public.nodes(id) on delete set null,
-  title text not null default 'New Chat',
-  starred boolean not null default false,
+  title text not null default 'New chat',
   updated_at timestamptz not null default now(),
   created_at timestamptz not null default now()
 );
 
--- Allow general chats without requiring a project node
 alter table public.threads alter column node_id drop not null;
-alter table public.threads add column if not exists starred boolean not null default false;
 
 create table if not exists public.messages (
   id uuid primary key default gen_random_uuid(),
@@ -39,20 +36,9 @@ create table if not exists public.messages (
   engine text,
   model text,
   image_url text,
-  video_url text,
   forge_artifact jsonb,
-  sources jsonb,
-  search_verified boolean default false,
-  tools_used jsonb,
-  attachments jsonb,
   created_at timestamptz not null default now()
 );
-
-alter table public.messages add column if not exists video_url text;
-alter table public.messages add column if not exists sources jsonb;
-alter table public.messages add column if not exists search_verified boolean default false;
-alter table public.messages add column if not exists tools_used jsonb;
-alter table public.messages add column if not exists attachments jsonb;
 
 create table if not exists public.node_files (
   id uuid primary key default gen_random_uuid(),
@@ -93,6 +79,7 @@ create policy "Own node files" on public.node_files for all using (auth.uid() = 
 drop policy if exists "Own memories" on public.memories;
 create policy "Own memories" on public.memories for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
-create index if not exists idx_threads_updated on public.threads(user_id, updated_at desc);
+create index if not exists idx_threads_user on public.threads(user_id, updated_at desc);
+create index if not exists idx_threads_node on public.threads(node_id, updated_at desc);
 create index if not exists idx_messages_thread on public.messages(thread_id, created_at asc);
 create index if not exists idx_node_files_node on public.node_files(node_id);

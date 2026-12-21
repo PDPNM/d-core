@@ -29,15 +29,35 @@ function highlightLine(line: string): React.ReactNode[] {
     }
     const tok = match[0];
     if (tok.startsWith("//") || (tok.startsWith("#") && !tok.startsWith("#include"))) {
-      nodes.push(<span key={key++} className="italic text-[#6F877D]">{tok}</span>);
+      nodes.push(
+        <span key={key++} className="italic text-[#7A7B77]">
+          {tok}
+        </span>
+      );
     } else if (tok.startsWith('"') || tok.startsWith("'") || tok.startsWith("`")) {
-      nodes.push(<span key={key++} className="text-emerald-300">{tok}</span>);
+      nodes.push(
+        <span key={key++} className="text-[#8AD8B5]">
+          {tok}
+        </span>
+      );
     } else if (/^\d/.test(tok)) {
-      nodes.push(<span key={key++} className="text-amber-300">{tok}</span>);
+      nodes.push(
+        <span key={key++} className="text-[#E6B88A]">
+          {tok}
+        </span>
+      );
     } else if (KEYWORDS.has(tok) || KEYWORDS.has(tok.toUpperCase())) {
-      nodes.push(<span key={key++} className="font-medium text-teal-300">{tok}</span>);
+      nodes.push(
+        <span key={key++} className="font-medium text-[#6CD4AC]">
+          {tok}
+        </span>
+      );
     } else if (/^[A-Z][A-Za-z0-9_]*$/.test(tok)) {
-      nodes.push(<span key={key++} className="text-sky-300">{tok}</span>);
+      nodes.push(
+        <span key={key++} className="text-[#A5C8F0]">
+          {tok}
+        </span>
+      );
     } else {
       nodes.push(<React.Fragment key={key++}>{tok}</React.Fragment>);
     }
@@ -50,6 +70,9 @@ function highlightLine(line: string): React.ReactNode[] {
   return nodes;
 }
 
+const FOLD_THRESHOLD = 22;
+const FOLD_PREVIEW_LINES = 16;
+
 export function SyntaxCodeBlock({
   language,
   code,
@@ -60,53 +83,70 @@ export function SyntaxCodeBlock({
   compact?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const lines = code.replace(/\n$/, "").split("\n");
-  const isLong = !compact && lines.length > 22;
-  const [expanded, setExpanded] = useState(!isLong);
-  const visibleLines = expanded ? lines : lines.slice(0, 18);
+  const isFoldable = !compact && lines.length > FOLD_THRESHOLD;
+  const visibleLines = isFoldable && !expanded ? lines.slice(0, FOLD_PREVIEW_LINES) : lines;
 
   return (
     <div
       className={`${
         compact ? "" : "my-3.5"
-      } overflow-hidden rounded-2xl border border-emerald-500/20 bg-[#0A100E] text-[#E6F1EC] shadow-lg`}
+      } overflow-hidden rounded-xl border border-[#2E2E2B] bg-[#141413] text-[#ECEBE4]`}
     >
-      <div className="flex items-center justify-between border-b border-emerald-500/15 bg-[#0F1815] px-4 py-2 text-[11px] text-[#8FA89F]">
+      <div className="flex items-center justify-between border-b border-[#262624] bg-[#1B1B1A] px-3.5 py-2 text-[11px] text-[#9A9993]">
         <div className="flex items-center gap-2">
-          <span className="h-2 w-2 rounded-full bg-emerald-400/80" />
-          <span className="font-mono font-semibold uppercase tracking-wider text-emerald-300">
+          <span className="font-mono font-medium uppercase tracking-wider text-[#ECEBE4]">
             {language || "code"}
           </span>
-          <span className="text-[10px] opacity-65">{lines.length} lines</span>
+          <span className="text-[10px] opacity-60">{lines.length} lines</span>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            navigator.clipboard.writeText(code);
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1600);
-          }}
-          className="flex items-center gap-1 rounded-lg px-2 py-0.5 text-[#CDE4DA] transition hover:bg-emerald-500/15 hover:text-white"
-        >
-          {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-          <span>{copied ? "Copied" : "Copy"}</span>
-        </button>
+        <div className="flex items-center gap-1.5">
+          {isFoldable && (
+            <button
+              type="button"
+              onClick={() => setExpanded(!expanded)}
+              className="flex items-center gap-1 rounded-md px-2 py-0.5 text-[#C9C6BE] transition hover:bg-white/10 hover:text-white"
+            >
+              {expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+              <span>{expanded ? "Collapse" : "Expand"}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              navigator.clipboard.writeText(code);
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1600);
+            }}
+            className="flex items-center gap-1 rounded-md px-2 py-0.5 text-[#D8D6CF] transition hover:bg-white/10 hover:text-white"
+          >
+            {copied ? <Check className="h-3.5 w-3.5 text-[#6CD4AC]" /> : <Copy className="h-3.5 w-3.5" />}
+            <span>{copied ? "Copied" : "Copy"}</span>
+          </button>
+        </div>
       </div>
-      <div className="overflow-x-auto p-4 font-mono text-xs leading-relaxed">
+
+      <div className="relative overflow-x-auto p-3.5 font-mono text-[12.5px] leading-relaxed">
         {visibleLines.map((line, i) => (
           <div key={i} className="flex">
-            <span className="mr-4 inline-block w-7 shrink-0 select-none text-right text-[11px] text-[#4C635A]">
+            <span className="mr-4 inline-block w-7 shrink-0 select-none text-right text-[11px] text-[#555551]">
               {i + 1}
             </span>
             <span className="whitespace-pre">{highlightLine(line)}</span>
           </div>
         ))}
+
+        {isFoldable && !expanded && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#141413] to-transparent" />
+        )}
       </div>
-      {isLong && (
+
+      {isFoldable && (
         <button
           type="button"
-          onClick={() => setExpanded((v) => !v)}
-          className="flex w-full items-center justify-center gap-1.5 border-t border-emerald-500/15 bg-[#0F1815] py-2 text-[11px] font-medium text-emerald-300 transition hover:bg-emerald-500/10"
+          onClick={() => setExpanded(!expanded)}
+          className="flex w-full items-center justify-center gap-1.5 border-t border-[#262624] bg-[#191918] py-1.5 text-[11px] font-medium text-[#C9C6BE] transition hover:bg-[#222220] hover:text-white"
         >
           {expanded ? (
             <>
@@ -114,7 +154,7 @@ export function SyntaxCodeBlock({
             </>
           ) : (
             <>
-              <ChevronDown className="h-3.5 w-3.5" /> Show all {lines.length} lines
+              <ChevronDown className="h-3.5 w-3.5" /> Show remaining {lines.length - FOLD_PREVIEW_LINES} lines
             </>
           )}
         </button>
