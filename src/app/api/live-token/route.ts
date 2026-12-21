@@ -28,7 +28,7 @@ export async function POST() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          uses: 1,
+          uses: 2,
           expireTime,
           newSessionExpireTime,
         }),
@@ -58,7 +58,7 @@ export async function POST() {
     return NextResponse.json({
       token,
       model: "models/gemini-4-live",
-      fallbackModel: "models/gemini-live-1",
+      fallbackModel: "models/gemini-3.8-live",
       wsUrl: `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=${encodeURIComponent(
         token
       )}`,

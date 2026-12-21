@@ -229,6 +229,7 @@ export default function DoomApp() {
   const userScrolledUpRef = useRef(false);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const recognitionRef = useRef<any>(null);
+  const dictationBaseRef = useRef("");
 
   // Apply theme
   useEffect(() => {
@@ -255,14 +256,15 @@ export default function DoomApp() {
   }, []);
 
 
-  // Optional "Hey DOOM" hands-free wake word listener (when Jarvis overlay is closed)
+  // Optional "Hey DOOM" hands-free wake word listener (pauses automatically during Jarvis or mic dictation)
   useEffect(() => {
-    if (!wakeWordOn || jarvisOpen) return;
+    if (!wakeWordOn || jarvisOpen || listening) return;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SR) return;
 
     let active = true;
+    let restartTimer: number | null = null;
     const rec = new SR();
     rec.lang = "en-IN";
     rec.continuous = true;
@@ -273,6 +275,7 @@ export default function DoomApp() {
       for (let i = ev.resultIndex; i < ev.results.length; i++) {
         const heard = String(ev.results[i]?.[0]?.transcript || "").toLowerCase();
         if (/\b(hey doom|okay doom|ok doom|wake up doom|jarvis)\b/.test(heard)) {
+          active = false;
           try {
             rec.stop();
           } catch {
@@ -285,12 +288,15 @@ export default function DoomApp() {
     };
 
     rec.onend = () => {
-      if (active && wakeWordOn && !jarvisOpen) {
-        try {
-          rec.start();
-        } catch {
-          // ignore rapid restart errors
-        }
+      if (active && wakeWordOn && !jarvisOpen && !listening) {
+        restartTimer = window.setTimeout(() => {
+          if (!active) return;
+          try {
+            rec.start();
+          } catch {
+            // ignore rapid restart errors
+          }
+        }, 350);
       }
     };
 
@@ -302,13 +308,14 @@ export default function DoomApp() {
 
     return () => {
       active = false;
+      if (restartTimer !== null) window.clearTimeout(restartTimer);
       try {
         rec.stop();
       } catch {
         // ignore
       }
     };
-  }, [wakeWordOn, jarvisOpen]);
+  }, [wakeWordOn, jarvisOpen, listening]);
 
   // Load cloud health status
   useEffect(() => {
@@ -531,34 +538,55 @@ export default function DoomApp() {
     }
   };
 
-  // Voice dictation
+  // Real-time streaming voice dictation (instant interim words as you speak — zero lag)
   const toggleVoice = () => {
     if (listening) {
-      recognitionRef.current?.stop();
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        // ignore
+      }
       setListening(false);
       return;
     }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SR) {
-      setErrorBanner("Voice dictation requires Chrome, Edge, or Safari.");
+      setErrorBanner("Live voice dictation requires Chrome, Edge, or Safari.");
       return;
     }
+    dictationBaseRef.current = input.trim();
     const rec = new SR();
     rec.lang = "en-IN";
-    rec.interimResults = false;
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     rec.onresult = (ev: any) => {
-      const transcript = ev.results?.[0]?.[0]?.transcript || "";
-      if (transcript) {
-        setInput((prev) => (prev ? `${prev} ${transcript}` : transcript));
+      let finals = "";
+      let interim = "";
+      for (let i = 0; i < ev.results.length; i++) {
+        const res = ev.results[i];
+        const txt = String(res?.[0]?.transcript || "");
+        if (res.isFinal) finals += txt + " ";
+        else interim += txt;
       }
+      const combined = [dictationBaseRef.current, finals.trim(), interim.trim()]
+        .filter(Boolean)
+        .join(" ")
+        .replace(/\s+/g, " ");
+      setInput(combined);
     };
     rec.onend = () => setListening(false);
     rec.onerror = () => setListening(false);
     recognitionRef.current = rec;
     setListening(true);
-    rec.start();
+    try {
+      rec.start();
+    } catch {
+      setListening(false);
+    }
   };
 
   // Persistence Helpers (gracefully handles older Supabase schema too)

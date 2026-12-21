@@ -5,6 +5,7 @@ import {
   Camera,
   CameraOff,
   Globe,
+  Headphones,
   Mic,
   MicOff,
   PhoneOff,
@@ -33,6 +34,54 @@ const GEMINI_VOICES = [
 type VoiceEngine = "gemini-live" | "grounded-voice";
 type OrbState = "idle" | "connecting" | "listening" | "thinking" | "searching" | "speaking" | "error";
 
+// Off-thread AudioWorklet processor (32ms @ 16kHz = 512 samples) -> zero main-thread stutter!
+const PCM_WORKLET_SOURCE = `
+class DoomPcmCaptureProcessor extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this._ratio = sampleRate / 16000;
+    this._phase = 0;
+    this._outBuf = new Int16Array(512);
+    this._outPos = 0;
+    this._energySum = 0;
+    this._energyCount = 0;
+  }
+
+  process(inputs) {
+    const input = inputs[0];
+    if (!input || !input[0] || input[0].length === 0) return true;
+    const ch = input[0];
+    const len = ch.length;
+
+    while (this._phase < len) {
+      const idx = Math.floor(this._phase);
+      const next = Math.min(idx + 1, len - 1);
+      const frac = this._phase - idx;
+      const sample = ch[idx] * (1 - frac) + ch[next] * frac;
+      const clamped = sample < -1 ? -1 : sample > 1 ? 1 : sample;
+
+      this._outBuf[this._outPos++] = clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff;
+      this._energySum += clamped * clamped;
+      this._energyCount++;
+
+      if (this._outPos >= this._outBuf.length) {
+        const rms = Math.sqrt(this._energySum / Math.max(1, this._energyCount));
+        const packet = this._outBuf;
+        this._outBuf = new Int16Array(512);
+        this._outPos = 0;
+        this._energySum = 0;
+        this._energyCount = 0;
+        this.port.postMessage({ pcm: packet.buffer, rms }, [packet.buffer]);
+      }
+      this._phase += this._ratio;
+    }
+    this._phase -= len;
+    return true;
+  }
+}
+registerProcessor("doom-pcm-capture", DoomPcmCaptureProcessor);
+`;
+
 function downsampleFloat32ToInt16(buffer: Float32Array, inputRate: number, outputRate = 16000): Int16Array {
   if (inputRate === outputRate) {
     const out = new Int16Array(buffer.length);
@@ -57,8 +106,8 @@ function downsampleFloat32ToInt16(buffer: Float32Array, inputRate: number, outpu
   return out;
 }
 
-function int16ToBase64(pcm: Int16Array): string {
-  const bytes = new Uint8Array(pcm.buffer);
+function arrayBufferToBase64(buf: ArrayBufferLike): string {
+  const bytes = new Uint8Array(buf);
   let binary = "";
   const chunkSize = 0x8000;
   for (let i = 0; i < bytes.length; i += chunkSize) {
@@ -106,56 +155,133 @@ export function JarvisVoiceOverlay({
   const [voiceName, setVoiceName] = useState("Charon");
   const [orbState, setOrbState] = useState<OrbState>("idle");
   const [muted, setMuted] = useState(false);
+  const [echoGuard, setEchoGuard] = useState(false);
   const [cameraOn, setCameraOn] = useState(false);
   const [statusNote, setStatusNote] = useState("Ready to connect");
   const [errorMsg, setErrorMsg] = useState("");
   const [liveUserCaption, setLiveUserCaption] = useState("");
   const [liveAiCaption, setLiveAiCaption] = useState("");
   const [sessionTurns, setSessionTurns] = useState<VoiceTranscriptTurn[]>([]);
-  const [audioLevel, setAudioLevel] = useState(0);
 
-  // Refs for real-time audio & WebSocket lifecycle
+  // CRITICAL FIX: Keep dynamic props in a ref so committing turns NEVER tears down the live WebSocket!
+  const propsRef = useRef({
+    memories,
+    projectContext,
+    recentTranscript,
+    onCommitTurn,
+    onGroundedTurn,
+  });
+  propsRef.current = {
+    memories,
+    projectContext,
+    recentTranscript,
+    onCommitTurn,
+    onGroundedTurn,
+  };
+
+  // DOM refs for 60fps audio-reactive ring animation (ZERO React re-renders during mic capture!)
+  const outerRingRef = useRef<HTMLDivElement | null>(null);
+  const midRingRef = useRef<HTMLDivElement | null>(null);
+  const audioLevelRef = useRef(0);
+  const rafRef = useRef<number | null>(null);
+
+  // Real-time WebSocket & Audio refs
   const wsRef = useRef<WebSocket | null>(null);
   const micStreamRef = useRef<MediaStream | null>(null);
   const captureCtxRef = useRef<AudioContext | null>(null);
-  const processorRef = useRef<ScriptProcessorNode | null>(null);
+  const workletNodeRef = useRef<AudioWorkletNode | null>(null);
+  const fallbackProcRef = useRef<ScriptProcessorNode | null>(null);
+  const workletUrlRef = useRef<string | null>(null);
   const playCtxRef = useRef<AudioContext | null>(null);
+  const playGainRef = useRef<GainNode | null>(null);
   const nextPlayTimeRef = useRef(0);
   const activeSourcesRef = useRef<AudioBufferSourceNode[]>([]);
   const mutedRef = useRef(false);
+  const echoGuardRef = useRef(false);
+  const isSpeakingRef = useRef(false);
   const pendingUserRef = useRef("");
   const pendingAiRef = useRef("");
+  const sessionIdRef = useRef(0);
+  const startLiveRef = useRef<(useFallbackModel?: boolean) => Promise<void>>(async () => {});
 
   // Camera refs
   const camStreamRef = useRef<MediaStream | null>(null);
   const videoElRef = useRef<HTMLVideoElement | null>(null);
   const camTimerRef = useRef<number | null>(null);
 
-  // Grounded voice refs
+  // Grounded voice + Auto-VAD refs
   const mediaRecRef = useRef<MediaRecorder | null>(null);
   const recChunksRef = useRef<Blob[]>([]);
   const groundedAudioRef = useRef<HTMLAudioElement | null>(null);
+  const vadCtxRef = useRef<AudioContext | null>(null);
+  const vadTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     mutedRef.current = muted;
   }, [muted]);
 
+  useEffect(() => {
+    echoGuardRef.current = echoGuard;
+  }, [echoGuard]);
+
+  // Smooth 60fps DOM animation loop for the audio-reactive Emerald Orb
+  useEffect(() => {
+    if (!open) return;
+    let smoothed = 0;
+    const tick = () => {
+      const target = audioLevelRef.current;
+      smoothed += (target - smoothed) * 0.24;
+      audioLevelRef.current *= 0.88;
+      if (outerRingRef.current) {
+        outerRingRef.current.style.transform = `scale(${(1 + smoothed * 0.24).toFixed(3)})`;
+      }
+      if (midRingRef.current) {
+        midRingRef.current.style.transform = `scale(${(1 + smoothed * 0.14).toFixed(3)})`;
+      }
+      rafRef.current = window.requestAnimationFrame(tick);
+    };
+    rafRef.current = window.requestAnimationFrame(tick);
+    return () => {
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
+  }, [open]);
+
   const stopPlaybackQueue = useCallback(() => {
-    for (const src of activeSourcesRef.current) {
+    const ctx = playCtxRef.current;
+    const gain = playGainRef.current;
+    // Quick 4ms fade-out to eliminate pops/clicks on interruption
+    if (ctx && gain) {
       try {
-        src.stop();
+        gain.gain.cancelScheduledValues(ctx.currentTime);
+        gain.gain.setValueAtTime(gain.gain.value, ctx.currentTime);
+        gain.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.004);
+      } catch {
+        // ignore
+      }
+    }
+    const sourcesToStop = [...activeSourcesRef.current];
+    activeSourcesRef.current = [];
+    for (const src of sourcesToStop) {
+      try {
+        src.stop(ctx ? ctx.currentTime + 0.005 : 0);
       } catch {
         // already stopped
       }
     }
-    activeSourcesRef.current = [];
-    if (playCtxRef.current) {
-      nextPlayTimeRef.current = playCtxRef.current.currentTime;
+    isSpeakingRef.current = false;
+    if (ctx) {
+      nextPlayTimeRef.current = ctx.currentTime;
+      if (gain) {
+        gain.gain.setValueAtTime(1, ctx.currentTime + 0.01);
+      }
     }
   }, []);
 
   const stopCamera = useCallback(() => {
-    if (camTimerRef.current) {
+    if (camTimerRef.current !== null) {
       window.clearInterval(camTimerRef.current);
       camTimerRef.current = null;
     }
@@ -164,23 +290,50 @@ export function JarvisVoiceOverlay({
     setCameraOn(false);
   }, []);
 
+  const stopVadMonitor = useCallback(() => {
+    if (vadTimerRef.current !== null) {
+      window.clearInterval(vadTimerRef.current);
+      vadTimerRef.current = null;
+    }
+    try {
+      vadCtxRef.current?.close();
+    } catch {
+      // ignore
+    }
+    vadCtxRef.current = null;
+  }, []);
+
   const cleanupAll = useCallback(() => {
+    sessionIdRef.current += 1;
     stopPlaybackQueue();
     stopCamera();
+    stopVadMonitor();
 
     try {
-      wsRef.current?.close();
+      wsRef.current?.close(1000, "closed");
     } catch {
       // ignore
     }
     wsRef.current = null;
 
     try {
-      processorRef.current?.disconnect();
+      workletNodeRef.current?.disconnect();
     } catch {
       // ignore
     }
-    processorRef.current = null;
+    workletNodeRef.current = null;
+
+    try {
+      fallbackProcRef.current?.disconnect();
+    } catch {
+      // ignore
+    }
+    fallbackProcRef.current = null;
+
+    if (workletUrlRef.current) {
+      URL.revokeObjectURL(workletUrlRef.current);
+      workletUrlRef.current = null;
+    }
 
     micStreamRef.current?.getTracks().forEach((t) => t.stop());
     micStreamRef.current = null;
@@ -198,9 +351,12 @@ export function JarvisVoiceOverlay({
       // ignore
     }
     playCtxRef.current = null;
+    playGainRef.current = null;
 
     try {
-      mediaRecRef.current?.stop();
+      if (mediaRecRef.current && mediaRecRef.current.state !== "inactive") {
+        mediaRecRef.current.stop();
+      }
     } catch {
       // ignore
     }
@@ -213,300 +369,443 @@ export function JarvisVoiceOverlay({
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
     }
-    setAudioLevel(0);
-  }, [stopCamera, stopPlaybackQueue]);
+    audioLevelRef.current = 0;
+  }, [stopCamera, stopPlaybackQueue, stopVadMonitor]);
 
-  // Schedule 24kHz PCM chunk from Gemini 4 Live
+  // Smooth, glitch-free 24kHz PCM playback queue (native device AudioContext + 65ms jitter pre-buffer)
   const enqueuePcm24k = useCallback((b64: string) => {
     if (!playCtxRef.current) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const AC = window.AudioContext || (window as any).webkitAudioContext;
-      playCtxRef.current = new AC({ sampleRate: 24000 });
-      nextPlayTimeRef.current = playCtxRef.current.currentTime;
+      const ctx = new AC(); // Use native hardware rate for zero resampling clicks
+      const gain = ctx.createGain();
+      gain.gain.value = 1;
+      gain.connect(ctx.destination);
+      playCtxRef.current = ctx;
+      playGainRef.current = gain;
+      nextPlayTimeRef.current = ctx.currentTime;
     }
     const ctx = playCtxRef.current;
-    if (ctx.state === "suspended") ctx.resume();
+    const gain = playGainRef.current;
+    if (!ctx || !gain) return;
+    if (ctx.state === "suspended") ctx.resume().catch(() => null);
 
     const floats = base64ToFloat32Pcm24k(b64);
     if (!floats.length) return;
+
+    // Tiny 3ms edge smoothing only on first chunk of a new burst to prevent clicks
+    const isFreshBurst = activeSourcesRef.current.length === 0 || nextPlayTimeRef.current < ctx.currentTime;
+    if (isFreshBurst) {
+      const rampSamples = Math.min(72, floats.length);
+      for (let i = 0; i < rampSamples; i++) {
+        floats[i] *= i / rampSamples;
+      }
+    }
 
     const audioBuffer = ctx.createBuffer(1, floats.length, 24000);
     audioBuffer.getChannelData(0).set(floats);
 
     const src = ctx.createBufferSource();
     src.buffer = audioBuffer;
-    src.connect(ctx.destination);
+    src.connect(gain);
 
-    const startAt = Math.max(ctx.currentTime + 0.02, nextPlayTimeRef.current);
+    // 65ms initial jitter buffer when starting from silence; seamless continuous scheduling afterwards
+    const startAt = isFreshBurst
+      ? ctx.currentTime + 0.065
+      : Math.max(ctx.currentTime + 0.008, nextPlayTimeRef.current);
+
     src.start(startAt);
     nextPlayTimeRef.current = startAt + audioBuffer.duration;
+    isSpeakingRef.current = true;
     activeSourcesRef.current.push(src);
+
+    // Subtle visual ripple while DOOM speaks
+    audioLevelRef.current = Math.max(audioLevelRef.current, 0.45);
 
     src.onended = () => {
       activeSourcesRef.current = activeSourcesRef.current.filter((s) => s !== src);
       if (activeSourcesRef.current.length === 0) {
+        isSpeakingRef.current = false;
         setOrbState((curr) => (curr === "speaking" ? "listening" : curr));
       }
     };
   }, []);
 
-  // Start Gemini 4 Live Real-Time Session
-  const startGeminiLive = useCallback(async () => {
-    cleanupAll();
-    setErrorMsg("");
-    setOrbState("connecting");
-    setStatusNote("Minting secure ephemeral token...");
-    pendingUserRef.current = "";
-    pendingAiRef.current = "";
+  // Connect microphone using off-thread AudioWorklet (32ms chunks) with silent-gain fallback
+  const attachMicCapture = useCallback(
+    async (stream: MediaStream, ws: WebSocket, currentSessionId: number) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const AC = window.AudioContext || (window as any).webkitAudioContext;
+      const capCtx = new AC();
+      if (capCtx.state === "suspended") await capCtx.resume().catch(() => null);
+      captureCtxRef.current = capCtx;
 
-    try {
-      // 1. Request short-lived ephemeral token from our backend
-      const tokRes = await fetch("/api/live-token", { method: "POST" });
-      const tokData = await tokRes.json();
-      if (!tokRes.ok || !tokData?.wsUrl) {
-        throw new Error(tokData?.error || "Could not start Gemini 4 Live session");
+      const source = capCtx.createMediaStreamSource(stream);
+      const silentSink = capCtx.createGain();
+      silentSink.gain.value = 0; // CRITICAL: never route mic audio to speakers!
+      silentSink.connect(capCtx.destination);
+
+      const sendChunk = (pcmBuf: ArrayBufferLike, rms: number) => {
+        if (sessionIdRef.current !== currentSessionId) return;
+        if (ws.readyState !== WebSocket.OPEN) return;
+        if (mutedRef.current) {
+          audioLevelRef.current = 0;
+          return;
+        }
+        // Optional Echo Guard: pause mic transmission while DOOM is actively speaking on speakers
+        if (echoGuardRef.current && isSpeakingRef.current) {
+          return;
+        }
+
+        audioLevelRef.current = Math.min(1, rms * 6.5);
+        ws.send(
+          JSON.stringify({
+            realtimeInput: {
+              audio: {
+                mimeType: "audio/pcm;rate=16000",
+                data: arrayBufferToBase64(pcmBuf),
+              },
+            },
+          })
+        );
+      };
+
+      // Prefer off-thread AudioWorkletNode (zero main-thread audio stutter)
+      if (capCtx.audioWorklet && typeof AudioWorkletNode !== "undefined") {
+        try {
+          const blob = new Blob([PCM_WORKLET_SOURCE], { type: "application/javascript" });
+          const blobUrl = URL.createObjectURL(blob);
+          workletUrlRef.current = blobUrl;
+          await capCtx.audioWorklet.addModule(blobUrl);
+
+          if (sessionIdRef.current !== currentSessionId) return;
+          const worklet = new AudioWorkletNode(capCtx, "doom-pcm-capture");
+          workletNodeRef.current = worklet;
+          worklet.port.onmessage = (ev: MessageEvent<{ pcm: ArrayBuffer; rms: number }>) => {
+            if (ev.data?.pcm) sendChunk(ev.data.pcm, ev.data.rms || 0);
+          };
+
+          source.connect(worklet);
+          worklet.connect(silentSink);
+          return;
+        } catch {
+          // Fall through cleanly to small-buffer ScriptProcessorNode
+        }
       }
 
-      // 2. Ask microphone permission with echo cancellation for barge-in
-      setStatusNote("Opening microphone...");
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-      });
-      micStreamRef.current = stream;
+      // Fallback: compact 1024-sample ScriptProcessor routed to zero-gain sink
+      const proc = capCtx.createScriptProcessor(1024, 1, 1);
+      fallbackProcRef.current = proc;
+      proc.onaudioprocess = (ev) => {
+        const inputData = ev.inputBuffer.getChannelData(0);
+        let sum = 0;
+        for (let i = 0; i < inputData.length; i++) sum += inputData[i] * inputData[i];
+        const rms = Math.sqrt(sum / Math.max(1, inputData.length));
+        const pcm16 = downsampleFloat32ToInt16(inputData, capCtx.sampleRate, 16000);
+        sendChunk(pcm16.buffer, rms);
+      };
+      source.connect(proc);
+      proc.connect(silentSink);
+    },
+    []
+  );
 
-      // 3. Connect directly to Gemini 4 Live WebSocket
-      setStatusNote("Connecting to Gemini 4 Live...");
-      const ws = new WebSocket(tokData.wsUrl);
-      wsRef.current = ws;
+  // Start Gemini 4 Live Real-Time Session (stable across all turns!)
+  const startGeminiLive = useCallback(
+    async (useFallbackModel = false) => {
+      cleanupAll();
+      const mySessionId = sessionIdRef.current;
 
-      const sysLines = [
-        "You are DOOM in real-time Jarvis Voice Mode — calm, sharp, intelligent, and naturally conversational like a trusted co-founder.",
-        "Keep spoken answers crisp, clear, and concise (2-4 sentences unless the user asks for deep detail). Do not read markdown symbols aloud.",
-        "CRITICAL ZERO-HALLUCINATION RULE: Whenever the user asks about a brand/startup/trademark availability, current news, prices, people, or live facts, ALWAYS call the live_web_search tool first and answer strictly from its returned results. Never guess or invent numbers, companies, or websites.",
-        projectContext ? `Active Project Context:\n${projectContext.slice(0, 4000)}` : "",
-        memories.length ? `User Memories:\n${memories.slice(0, 12).map((m) => `- ${m}`).join("\n")}` : "",
-        recentTranscript ? `Recent Chat Context:\n${recentTranscript.slice(0, 2000)}` : "",
-      ].filter(Boolean);
+      setErrorMsg("");
+      setOrbState("connecting");
+      setStatusNote(useFallbackModel ? "Connecting to Gemini 3.8 Live..." : "Starting Jarvis Live...");
+      pendingUserRef.current = "";
+      pendingAiRef.current = "";
 
-      ws.onopen = () => {
-        const setupMsg = {
-          setup: {
-            model: tokData.model || "models/gemini-4-live",
-            generationConfig: {
-              responseModalities: ["AUDIO"],
-              speechConfig: {
-                voiceConfig: {
-                  prebuiltVoiceConfig: { voiceName },
+      try {
+        // 1. Mint ephemeral token + open mic in parallel for faster connection!
+        const [tokRes, stream] = await Promise.all([
+          fetch("/api/live-token", { method: "POST" }),
+          navigator.mediaDevices.getUserMedia({
+            audio: {
+              echoCancellation: true,
+              noiseSuppression: true,
+              autoGainControl: true,
+              channelCount: 1,
+            },
+          }),
+        ]);
+
+        if (sessionIdRef.current !== mySessionId) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+
+        const tokData = await tokRes.json();
+        if (!tokRes.ok || !tokData?.wsUrl) {
+          stream.getTracks().forEach((t) => t.stop());
+          throw new Error(tokData?.error || "Could not mint Live API token");
+        }
+
+        micStreamRef.current = stream;
+
+        // Pre-warm playback AudioContext inside user-initiated flow
+        if (!playCtxRef.current) {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const AC = window.AudioContext || (window as any).webkitAudioContext;
+          const pCtx = new AC();
+          const gain = pCtx.createGain();
+          gain.gain.value = 1;
+          gain.connect(pCtx.destination);
+          playCtxRef.current = pCtx;
+          playGainRef.current = gain;
+          nextPlayTimeRef.current = pCtx.currentTime;
+        }
+
+        const activeModel = useFallbackModel
+          ? tokData.fallbackModel || "models/gemini-3.8-live"
+          : tokData.model || "models/gemini-4-live";
+
+        setStatusNote("Linking live voice channel...");
+        const ws = new WebSocket(tokData.wsUrl);
+        wsRef.current = ws;
+
+        const { memories: curMemories, projectContext: curProj, recentTranscript: curRecent } =
+          propsRef.current;
+
+        const sysLines = [
+          "You are DOOM in real-time Jarvis Voice Mode — calm, sharp, natural, and conversational.",
+          "Keep spoken answers crisp and direct (2-4 sentences unless asked for detail). Never speak markdown symbols.",
+          "ZERO-HALLUCINATION RULE: Whenever asked about startup/brand availability, current news, prices, people, or live facts, call live_web_search first and answer strictly from those results.",
+          curProj ? `Active Project Context:\n${curProj.slice(0, 3500)}` : "",
+          curMemories.length
+            ? `User Memories:\n${curMemories.slice(0, 10).map((m) => `- ${m}`).join("\n")}`
+            : "",
+          curRecent ? `Recent Chat Context:\n${curRecent.slice(0, 1800)}` : "",
+        ].filter(Boolean);
+
+        let setupCompleted = false;
+
+        ws.onopen = () => {
+          if (sessionIdRef.current !== mySessionId) return;
+          const setupMsg = {
+            setup: {
+              model: activeModel,
+              generationConfig: {
+                responseModalities: ["AUDIO"],
+                speechConfig: {
+                  voiceConfig: {
+                    prebuiltVoiceConfig: { voiceName },
+                  },
                 },
               },
-            },
-            inputAudioTranscription: {},
-            outputAudioTranscription: {},
-            systemInstruction: {
-              parts: [{ text: sysLines.join("\n\n") }],
-            },
-            tools: [
-              {
-                functionDeclarations: [
-                  {
-                    name: "live_web_search",
-                    description:
-                      "Search live Google/web results to verify startup/brand names, current news, prices, people, or real-world facts.",
-                    parameters: {
-                      type: "OBJECT",
-                      properties: {
-                        query: {
-                          type: "STRING",
-                          description: "The exact search query to look up on Google/web.",
-                        },
-                      },
-                      required: ["query"],
-                    },
-                  },
-                ],
+              realtimeInputConfig: {
+                automaticActivityDetection: {
+                  startOfSpeechSensitivity: "START_SENSITIVITY_HIGH",
+                  endOfSpeechSensitivity: "END_SENSITIVITY_HIGH",
+                  prefixPaddingMs: 120,
+                  silenceDurationMs: 550,
+                },
+                activityHandling: "START_OF_ACTIVITY_INTERRUPTS",
               },
-            ],
-          },
+              contextWindowCompression: {
+                slidingWindow: {},
+              },
+              inputAudioTranscription: {},
+              outputAudioTranscription: {},
+              systemInstruction: {
+                parts: [{ text: sysLines.join("\n\n") }],
+              },
+              tools: [
+                {
+                  functionDeclarations: [
+                    {
+                      name: "live_web_search",
+                      description:
+                        "Search live Google/web results to verify startup/brand names, current news, prices, people, or real-world facts.",
+                      parameters: {
+                        type: "OBJECT",
+                        properties: {
+                          query: {
+                            type: "STRING",
+                            description: "The exact search query to look up on Google/web.",
+                          },
+                        },
+                        required: ["query"],
+                      },
+                    },
+                  ],
+                },
+              ],
+            },
+          };
+          ws.send(JSON.stringify(setupMsg));
         };
-        ws.send(JSON.stringify(setupMsg));
-      };
 
-      ws.onmessage = async (event) => {
-        try {
-          const text =
-            typeof event.data === "string"
-              ? event.data
-              : event.data instanceof Blob
-              ? await event.data.text()
-              : "";
-          if (!text) return;
-          const msg = JSON.parse(text);
+        ws.onmessage = async (event) => {
+          if (sessionIdRef.current !== mySessionId) return;
+          try {
+            const text =
+              typeof event.data === "string"
+                ? event.data
+                : event.data instanceof Blob
+                ? await event.data.text()
+                : "";
+            if (!text) return;
+            const msg = JSON.parse(text);
 
-          // Setup complete -> begin streaming 16kHz PCM microphone audio
-          if (msg.setupComplete !== undefined) {
-            setOrbState("listening");
-            setStatusNote("Listening · Speak anytime or interrupt naturally");
+            // 1. Setup complete -> attach low-latency AudioWorklet mic stream
+            if (msg.setupComplete !== undefined) {
+              setupCompleted = true;
+              setOrbState("listening");
+              setStatusNote("Listening · Speak naturally");
+              await attachMicCapture(stream, ws, mySessionId);
+              return;
+            }
 
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const AC = window.AudioContext || (window as any).webkitAudioContext;
-            const capCtx = new AC();
-            captureCtxRef.current = capCtx;
-            const source = capCtx.createMediaStreamSource(stream);
-            const processor = capCtx.createScriptProcessor(4096, 1, 1);
-            processorRef.current = processor;
-
-            processor.onaudioprocess = (ev) => {
-              if (mutedRef.current || ws.readyState !== WebSocket.OPEN) {
-                setAudioLevel(0);
-                return;
-              }
-              const inputData = ev.inputBuffer.getChannelData(0);
-              let sum = 0;
-              for (let i = 0; i < inputData.length; i++) sum += inputData[i] * inputData[i];
-              const rms = Math.sqrt(sum / inputData.length);
-              setAudioLevel(Math.min(1, rms * 6));
-
-              const pcm16 = downsampleFloat32ToInt16(inputData, capCtx.sampleRate, 16000);
-              const b64 = int16ToBase64(pcm16);
-              ws.send(
-                JSON.stringify({
-                  realtimeInput: {
-                    audio: {
-                      mimeType: "audio/pcm;rate=16000",
-                      data: b64,
-                    },
-                  },
-                })
-              );
-            };
-
-            source.connect(processor);
-            processor.connect(capCtx.destination);
-            return;
-          }
-
-          // Handle Live Web Search Tool Calls mid-conversation!
-          if (msg.toolCall?.functionCalls?.length) {
-            setOrbState("searching");
-            const calls = msg.toolCall.functionCalls;
-            const responses: Record<string, unknown>[] = [];
-            for (const fc of calls) {
-              if (fc.name === "live_web_search") {
-                const q = String(fc.args?.query || "");
-                setStatusNote(`Searching Google: "${q.slice(0, 40)}"...`);
-                try {
-                  const sRes = await fetch("/api/search", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ query: q }),
-                  });
-                  const sData = await sRes.json();
-                  responses.push({
-                    id: fc.id,
-                    name: fc.name,
-                    response: {
-                      provider: sData.provider || "web",
-                      results: (sData.results || []).slice(0, 5),
-                    },
-                  });
-                } catch {
-                  responses.push({
-                    id: fc.id,
-                    name: fc.name,
-                    response: { results: [], error: "Search unavailable" },
-                  });
+            // 2. Live Web Search Tool Call mid-speech
+            if (msg.toolCall?.functionCalls?.length) {
+              setOrbState("searching");
+              const calls = msg.toolCall.functionCalls;
+              const responses: Record<string, unknown>[] = [];
+              for (const fc of calls) {
+                if (fc.name === "live_web_search") {
+                  const q = String(fc.args?.query || "");
+                  setStatusNote(`Checking Google: "${q.slice(0, 38)}"...`);
+                  try {
+                    const sRes = await fetch("/api/search", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ query: q }),
+                    });
+                    const sData = await sRes.json();
+                    responses.push({
+                      id: fc.id,
+                      name: fc.name,
+                      response: {
+                        provider: sData.provider || "web",
+                        results: (sData.results || []).slice(0, 5),
+                      },
+                    });
+                  } catch {
+                    responses.push({
+                      id: fc.id,
+                      name: fc.name,
+                      response: { results: [], error: "Search unavailable" },
+                    });
+                  }
                 }
               }
+              if (ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ toolResponse: { functionResponses: responses } }));
+                setStatusNote("Verified live results · Responding...");
+              }
+              return;
             }
-            if (ws.readyState === WebSocket.OPEN) {
-              ws.send(JSON.stringify({ toolResponse: { functionResponses: responses } }));
-              setStatusNote("Verified live results · Responding...");
+
+            // 3. Server audio & live captions
+            const sc = msg.serverContent;
+            if (sc) {
+              if (sc.interrupted) {
+                stopPlaybackQueue();
+                setOrbState("listening");
+                setStatusNote("Listening...");
+              }
+
+              if (sc.inputTranscription?.text) {
+                pendingUserRef.current = (pendingUserRef.current + " " + sc.inputTranscription.text)
+                  .replace(/\s+/g, " ")
+                  .trim();
+                setLiveUserCaption(pendingUserRef.current);
+              }
+
+              if (sc.outputTranscription?.text) {
+                pendingAiRef.current = (pendingAiRef.current + " " + sc.outputTranscription.text)
+                  .replace(/\s+/g, " ")
+                  .trim();
+                setLiveAiCaption(pendingAiRef.current);
+              }
+
+              const parts = sc.modelTurn?.parts || [];
+              for (const p of parts) {
+                if (p.inlineData?.data) {
+                  setOrbState("speaking");
+                  setStatusNote(
+                    echoGuardRef.current
+                      ? `DOOM (${voiceName}) speaking · Echo Guard active`
+                      : `DOOM (${voiceName}) speaking · Interrupt anytime`
+                  );
+                  enqueuePcm24k(p.inlineData.data);
+                }
+              }
+
+              if (sc.turnComplete) {
+                const uTxt = pendingUserRef.current.trim();
+                const aTxt = pendingAiRef.current.trim();
+                if (uTxt || aTxt) {
+                  const newItems: VoiceTranscriptTurn[] = [];
+                  if (uTxt) newItems.push({ role: "user", text: uTxt });
+                  if (aTxt) newItems.push({ role: "assistant", text: aTxt });
+                  setSessionTurns((prev) => [...prev, ...newItems].slice(-12));
+                  // Safe: uses propsRef so this NEVER triggers useEffect teardown!
+                  propsRef.current.onCommitTurn(
+                    uTxt || "(Spoken voice input)",
+                    aTxt || "(Spoken voice response)",
+                    `${useFallbackModel ? "Gemini 3.8 Live" : "Gemini 4 Live"} · ${voiceName}`
+                  );
+                }
+                pendingUserRef.current = "";
+                pendingAiRef.current = "";
+              }
             }
+          } catch {
+            // ignore non-JSON frames
+          }
+        };
+
+        ws.onerror = () => {
+          if (sessionIdRef.current !== mySessionId) return;
+          if (!setupCompleted && !useFallbackModel) {
+            startLiveRef.current(true);
             return;
           }
+          setErrorMsg(
+            "Gemini Live hit a connection hiccup. Tap Reconnect or switch to Grounded (PDFs + Groq)."
+          );
+          setOrbState("error");
+        };
 
-          // Handle serverContent (audio, transcripts, barge-in interruption)
-          const sc = msg.serverContent;
-          if (sc) {
-            if (sc.interrupted) {
-              stopPlaybackQueue();
-              setOrbState("listening");
-              setStatusNote("Interrupted · Listening...");
-            }
-
-            if (sc.inputTranscription?.text) {
-              pendingUserRef.current = (pendingUserRef.current + " " + sc.inputTranscription.text).trim();
-              setLiveUserCaption(pendingUserRef.current);
-            }
-
-            if (sc.outputTranscription?.text) {
-              pendingAiRef.current = (pendingAiRef.current + sc.outputTranscription.text).trim();
-              setLiveAiCaption(pendingAiRef.current);
-            }
-
-            const parts = sc.modelTurn?.parts || [];
-            for (const p of parts) {
-              if (p.inlineData?.data) {
-                setOrbState("speaking");
-                setStatusNote(`DOOM (${voiceName}) speaking · Speak anytime to interrupt`);
-                enqueuePcm24k(p.inlineData.data);
-              }
-            }
-
-            if (sc.turnComplete) {
-              const uTxt = pendingUserRef.current.trim();
-              const aTxt = pendingAiRef.current.trim();
-              if (uTxt || aTxt) {
-                const newItems: VoiceTranscriptTurn[] = [];
-                if (uTxt) newItems.push({ role: "user", text: uTxt });
-                if (aTxt) newItems.push({ role: "assistant", text: aTxt });
-                setSessionTurns((prev) => [...prev, ...newItems].slice(-12));
-                onCommitTurn(
-                  uTxt || "(Spoken voice input)",
-                  aTxt || "(Spoken voice response)",
-                  `Gemini 4 Live · ${voiceName}`
-                );
-              }
-              pendingUserRef.current = "";
-              pendingAiRef.current = "";
-            }
+        ws.onclose = (ev) => {
+          if (sessionIdRef.current !== mySessionId) return;
+          if (!setupCompleted && !useFallbackModel && ev.code !== 1000) {
+            startLiveRef.current(true);
+            return;
           }
-        } catch {
-          // ignore non-JSON frames
-        }
-      };
-
-      ws.onerror = () => {
-        setErrorMsg("Gemini 4 Live connection hit a network/quota issue. You can switch to Grounded Voice (Groq) below.");
+          if (ev.code !== 1000 && ev.code !== 1005) {
+            setStatusNote(`Session paused (${ev.code}). Tap Reconnect to resume.`);
+            setOrbState((curr) => (curr === "error" ? curr : "idle"));
+          }
+        };
+      } catch (err) {
+        if (sessionIdRef.current !== mySessionId) return;
+        const m = err instanceof Error ? err.message : "Voice setup failed";
+        setErrorMsg(m);
         setOrbState("error");
-      };
+        setStatusNote("Check mic permission or switch to Grounded (PDFs + Groq).");
+      }
+    },
+    [attachMicCapture, cleanupAll, enqueuePcm24k, stopPlaybackQueue, voiceName]
+  );
+  startLiveRef.current = startGeminiLive;
 
-      ws.onclose = (ev) => {
-        if (ev.code !== 1000 && ev.code !== 1005) {
-          setStatusNote(`Live session closed (${ev.code}). Tap Reconnect or switch to Grounded Voice.`);
-          setOrbState((curr) => (curr === "error" ? curr : "idle"));
-        }
-      };
-    } catch (err) {
-      const m = err instanceof Error ? err.message : "Voice setup failed";
-      setErrorMsg(m);
-      setOrbState("error");
-      setStatusNote("Switch to Grounded Voice (Groq) or check GEMINI_API_KEY / Mic permissions.");
-    }
-  }, [cleanupAll, enqueuePcm24k, memories, onCommitTurn, projectContext, recentTranscript, stopPlaybackQueue, voiceName]);
-
-  // Toggle Live Camera Vision inside Gemini 4 Live (1 FPS JPEG stream)
+  // Toggle Live Camera Vision inside Gemini Live
   const toggleCamera = async () => {
     if (cameraOn) {
       stopCamera();
       return;
     }
     if (engine !== "gemini-live" || wsRef.current?.readyState !== WebSocket.OPEN) {
-      setErrorMsg("Live camera vision works during an active Gemini 4 Live session.");
+      setErrorMsg("Live camera vision works during an active Jarvis Live session.");
       return;
     }
     try {
@@ -547,7 +846,7 @@ export function JarvisVoiceOverlay({
     }
   };
 
-  // Grounded Voice Mode (Groq Whisper Turbo -> Full DOOM Brain with PDFs/Google -> Groq Orpheus / Web Speech)
+  // Grounded Voice Mode (Groq Whisper Turbo with Auto-VAD + Full DOOM Brain + Orpheus / Web Speech)
   const speakGroundedReply = async (replyText: string) => {
     setOrbState("speaking");
     setStatusNote("Speaking reply...");
@@ -584,7 +883,7 @@ export function JarvisVoiceOverlay({
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(clean.slice(0, 900));
-      utter.rate = 1.0;
+      utter.rate = 1.02;
       utter.onend = () => {
         setOrbState("idle");
         setStatusNote("Tap mic to speak again");
@@ -598,6 +897,7 @@ export function JarvisVoiceOverlay({
 
   const toggleGroundedRecord = async () => {
     if (orbState === "listening" && mediaRecRef.current) {
+      stopVadMonitor();
       mediaRecRef.current.stop();
       setOrbState("thinking");
       setStatusNote("Transcribing with Groq Whisper Turbo...");
@@ -614,10 +914,20 @@ export function JarvisVoiceOverlay({
 
     setErrorMsg("");
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
       micStreamRef.current = stream;
       recChunksRef.current = [];
-      const mr = new MediaRecorder(stream);
+
+      const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+        ? "audio/webm;codecs=opus"
+        : "audio/webm";
+      const mr = new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 32000 });
       mediaRecRef.current = mr;
 
       mr.ondataavailable = (e) => {
@@ -625,8 +935,14 @@ export function JarvisVoiceOverlay({
       };
 
       mr.onstop = async () => {
+        stopVadMonitor();
         stream.getTracks().forEach((t) => t.stop());
         const blob = new Blob(recChunksRef.current, { type: "audio/webm" });
+        if (blob.size < 800) {
+          setOrbState("idle");
+          setStatusNote("Too quiet — tap mic to try again");
+          return;
+        }
         const form = new FormData();
         form.append("file", blob, "voice.webm");
 
@@ -644,7 +960,7 @@ export function JarvisVoiceOverlay({
           setOrbState("searching");
           setStatusNote("Checking PDFs & live web via DOOM Brain...");
 
-          const reply = await onGroundedTurn(spoken);
+          const reply = await propsRef.current.onGroundedTurn(spoken);
           setLiveAiCaption(reply);
           setSessionTurns((prev) => [...prev, { role: "assistant" as const, text: reply }].slice(-12));
           await speakGroundedReply(reply);
@@ -654,16 +970,52 @@ export function JarvisVoiceOverlay({
         }
       };
 
-      mr.start();
+      // Auto-VAD silence detector (auto-sends ~1.1s after user stops talking)
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const AC = window.AudioContext || (window as any).webkitAudioContext;
+      const vCtx = new AC();
+      vadCtxRef.current = vCtx;
+      const src = vCtx.createMediaStreamSource(stream);
+      const analyser = vCtx.createAnalyser();
+      analyser.fftSize = 512;
+      src.connect(analyser);
+      const buf = new Float32Array(analyser.fftSize);
+      let heardSpeech = false;
+      let silenceStart = 0;
+
+      vadTimerRef.current = window.setInterval(() => {
+        analyser.getFloatTimeDomainData(buf);
+        let sum = 0;
+        for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+        const rms = Math.sqrt(sum / buf.length);
+        audioLevelRef.current = Math.min(1, rms * 6.5);
+
+        if (rms > 0.022) {
+          heardSpeech = true;
+          silenceStart = 0;
+        } else if (heardSpeech) {
+          if (silenceStart === 0) silenceStart = Date.now();
+          else if (Date.now() - silenceStart > 1100) {
+            if (mediaRecRef.current && mediaRecRef.current.state === "recording") {
+              stopVadMonitor();
+              mediaRecRef.current.stop();
+              setOrbState("thinking");
+              setStatusNote("Transcribing with Groq Whisper Turbo...");
+            }
+          }
+        }
+      }, 90);
+
+      mr.start(250);
       setOrbState("listening");
-      setStatusNote("Listening (Groq Whisper) · Tap mic again when done");
+      setStatusNote("Listening · Auto-sends when you pause (or tap Stop)");
     } catch {
       setErrorMsg("Microphone permission denied.");
       setOrbState("error");
     }
   };
 
-  // Lifecycle when overlay opens/closes or engine switches
+  // Lifecycle ONLY depends on open, engine, and voiceName — NEVER restarts when turns commit!
   useEffect(() => {
     if (!open) {
       cleanupAll();
@@ -671,7 +1023,7 @@ export function JarvisVoiceOverlay({
       return;
     }
     if (engine === "gemini-live") {
-      startGeminiLive();
+      startGeminiLive(false);
     } else {
       cleanupAll();
       setOrbState("idle");
@@ -683,8 +1035,6 @@ export function JarvisVoiceOverlay({
   }, [open, engine, voiceName, cleanupAll, startGeminiLive]);
 
   if (!open) return null;
-
-  const scaleBoost = 1 + audioLevel * 0.22;
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col items-center justify-between overflow-hidden bg-[var(--bg-canvas)]/95 p-4 backdrop-blur-2xl sm:p-6">
@@ -750,28 +1100,30 @@ export function JarvisVoiceOverlay({
         </div>
       </div>
 
-      {/* Center Audio-Reactive DOOM Liquid Aura Orb */}
+      {/* Center Audio-Reactive DOOM Liquid Aura Orb (60fps DOM-driven, zero re-render jank) */}
       <div className="relative z-10 flex flex-col items-center justify-center gap-6 py-4">
         <div className="relative flex h-56 w-56 items-center justify-center">
-          {/* Outer Liquid Aura Ring */}
           <div
-            style={{ transform: `scale(${scaleBoost})` }}
-            className={`absolute inset-0 rounded-full border border-emerald-400/30 bg-emerald-500/10 blur-md transition-transform duration-75 ${
+            ref={outerRingRef}
+            className={`absolute inset-0 rounded-full border border-emerald-400/30 bg-emerald-500/10 blur-md will-change-transform ${
               orbState === "speaking" || orbState === "searching"
                 ? "jarvis-ring-fast"
                 : "jarvis-ring-slow"
             }`}
           />
-          {/* Middle Frosted Emerald Ring */}
           <div
-            style={{ transform: `scale(${1 + audioLevel * 0.14})` }}
-            className="absolute inset-5 rounded-full border border-emerald-400/45 bg-gradient-to-br from-emerald-500/20 via-teal-500/10 to-transparent backdrop-blur-xl transition-transform duration-75"
+            ref={midRingRef}
+            className="absolute inset-5 rounded-full border border-emerald-400/45 bg-gradient-to-br from-emerald-500/20 via-teal-500/10 to-transparent backdrop-blur-xl will-change-transform"
           />
-          {/* Core Rotating Dual-D Cipher */}
           <div className="relative z-10 flex h-28 w-28 items-center justify-center rounded-3xl border border-emerald-400/40 bg-[var(--bg-glass-strong)] shadow-[0_0_50px_rgba(39,190,139,0.35)]">
             <DoomLogo
               size={84}
-              thinking={orbState === "connecting" || orbState === "thinking" || orbState === "searching" || orbState === "speaking"}
+              thinking={
+                orbState === "connecting" ||
+                orbState === "thinking" ||
+                orbState === "searching" ||
+                orbState === "speaking"
+              }
               theme={theme}
             />
           </div>
@@ -848,6 +1200,24 @@ export function JarvisVoiceOverlay({
 
               <button
                 type="button"
+                title={
+                  echoGuard
+                    ? "Echo Guard ON (prevents speaker feedback)"
+                    : "Turn ON Echo Guard if using laptop speakers without headphones"
+                }
+                onClick={() => setEchoGuard((v) => !v)}
+                className={`flex h-12 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium transition ${
+                  echoGuard
+                    ? "border-emerald-400 bg-emerald-500/25 text-emerald-200"
+                    : "border-[var(--border-glass)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text-main)]"
+                }`}
+              >
+                <Headphones className="h-4 w-4" />
+                <span className="hidden sm:inline">{echoGuard ? "Echo Guard" : "Speakers"}</span>
+              </button>
+
+              <button
+                type="button"
                 title={cameraOn ? "Turn Off Vision Camera" : "Share Live Camera with Jarvis"}
                 onClick={toggleCamera}
                 className={`flex h-12 w-12 items-center justify-center rounded-full border transition ${
@@ -862,7 +1232,7 @@ export function JarvisVoiceOverlay({
               {orbState === "error" || orbState === "idle" ? (
                 <button
                   type="button"
-                  onClick={startGeminiLive}
+                  onClick={() => startGeminiLive(false)}
                   className="rounded-full bg-emerald-500 px-4 py-2.5 text-xs font-semibold text-white hover:bg-emerald-400"
                 >
                   Reconnect
@@ -881,7 +1251,7 @@ export function JarvisVoiceOverlay({
             >
               {orbState === "listening" ? (
                 <>
-                  <MicOff className="h-4 w-4" /> Stop & Send
+                  <MicOff className="h-4 w-4" /> Send Now
                 </>
               ) : (
                 <>
