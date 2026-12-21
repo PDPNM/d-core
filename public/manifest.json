@@ -1,11 +1,11 @@
 {
-  "name": "DOOM",
+  "name": "DOOM \u2014 Liquid Aura AI",
   "short_name": "DOOM",
-  "description": "Personal 24/7 Cloud AI Workspace",
+  "description": "Personal Liquid Aura Emerald AI Workspace with Live Web Verification & Artifacts",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#191918",
-  "theme_color": "#191918",
+  "background_color": "#0A0F0D",
+  "theme_color": "#10B981",
   "orientation": "portrait-primary",
   "icons": [
     {
