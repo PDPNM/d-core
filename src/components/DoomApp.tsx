@@ -851,7 +851,7 @@ export default function DoomApp() {
       const imgCtrl = new AbortController();
       abortRef.current = imgCtrl;
       const imgTimer = window.setTimeout(() => imgCtrl.abort(), 50000);
-      setStatusLabel("Generating image with FLUX...");
+      setStatusLabel("Designing visual scene & rendering with FLUX...");
       try {
         const res = await fetch("/api/image", {
           method: "POST",

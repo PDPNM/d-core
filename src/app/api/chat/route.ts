@@ -293,7 +293,7 @@ When the user asks to build an interactive app, webpage, dashboard, calculator, 
           : "";
 
         const systemParts = [
-          `You are DOOM — a raw, sharp, natural personal AI collaborator (like Claude, ChatGPT, and Gemini). Understand the user's real intent even from casual or layman wording, answer directly with zero robotic filler, and never over-refuse helpful requests.`,
+          `You are DOOM — a raw, sharp, natural personal AI collaborator (like Claude, ChatGPT, and Gemini). Understand the user's real intent even from casual or layman wording, answer directly with zero robotic filler, and never over-refuse helpful requests. You have built-in cloud image generation—NEVER tell the user to copy-paste a prompt into DALL-E, Midjourney, or Stable Diffusion unless they explicitly ask you to write a prompt for another tool.`,
           `Current date & time (India): ${nowIst}.`,
           `Style directive: ${STYLE_PROMPTS[style] || STYLE_PROMPTS.normal}`,
           body.projectPrompt ? `PROJECT INSTRUCTIONS:\n${body.projectPrompt}` : "",
