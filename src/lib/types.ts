@@ -105,6 +105,8 @@ export interface CloudHealth {
   openrouter: boolean;
   serper: boolean;
   tavily: boolean;
+  firecrawl?: boolean;
+  serpapi?: boolean;
   cloudflare: boolean;
   pollinations: boolean;
   elevenlabs: boolean;

@@ -197,6 +197,7 @@ export function JarvisVoiceOverlay({
   const nextPlayTimeRef = useRef(0);
   const activeSourcesRef = useRef<AudioBufferSourceNode[]>([]);
   const mutedRef = useRef(false);
+  const lastLevelTsRef = useRef(0);
   const echoGuardRef = useRef(false);
   const isSpeakingRef = useRef(false);
   const pendingUserRef = useRef("");

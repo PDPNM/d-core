@@ -13,35 +13,42 @@ export function shouldAutoSearch(prompt: string, mode: "auto" | "always" | "off"
 
   const text = prompt.trim();
   if (text.length < 8) return false;
-  if (/^(hi|hello|hey|yo|thanks|thank you|ok|okay|cool|nice|good morning|good night)[!.?\s]*$/i.test(text)) {
+  if (/^(hi|hello|hey|yo|thanks|thank you|ok|okay|cool|nice|good morning|good night|how are you)[!.?\s]*$/i.test(text)) {
     return false;
   }
-  if (/^\/(img|video)\b/i.test(text)) return false;
+  if (/^\/(img|image|video|vid)\b/i.test(text)) return false;
 
-  // Always search for brand/startup/trademark/existence/fact/current-info checks
+  // Always search for brand/startup/trademark/existence/fact/news/current-info checks
   const explicitFactCheck =
-    /\b(taken|exist|exists|available|trademark|registered|startup|company|brand|domain|website|linkedin|instagram|founder|ceo|owner|price|pricing|cost|latest|current|today|news|weather|score|2025|2026|2027|who is|what is|where is|when did|check if|anyone using|verify|search|google|compare|best|top|vs|review|official|release|download|limit|free tier|rate limit)\b/i.test(
+    /\b(taken|exist|exists|available|trademark|registered|startup|company|brand|domain|website|linkedin|instagram|founder|ceo|owner|price|pricing|cost|latest|current|today|headline|headlines|news|weather|score|match|won|winner|2025|2026|2027|who is|what is|where is|when did|check if|anyone using|verify|search|google|compare|best|top|vs|review|official|release|download|limit|free tier|rate limit)\b/i.test(
       text
     );
   if (explicitFactCheck) return true;
 
-  // Skip pure creative, coding, translation, or rewrite tasks unless factual terms appeared above
+  // Skip pure creative, coding, translation, or rewrite tasks so chat stays instant (zero search delay)
   const pureLocalTask =
-    /^(write|create|build|make|code|fix|debug|refactor|convert|translate|summarize|rewrite|explain this|proofread|paraphrase|draft an email|give me a poem|tell me a story)\b/i.test(
+    /^(write|create|build|make|code|fix|debug|refactor|convert|translate|summarize|rewrite|explain|proofread|paraphrase|draft|give me a poem|tell me a story|solve|calculate)\b/i.test(
       text
     );
   if (pureLocalTask) return false;
 
-  // Default ON for questions ("?") or medium factual prompts so DOOM verifies instead of guessing
-  return text.includes("?") || text.split(/\s+/).length >= 5;
+  // Only search on genuine questions ("?") so casual chat never lags
+  return text.includes("?");
+}
+
+function isNewsQuery(q: string): boolean {
+  const rx = /\b(news|headline|headlines|breaking|top\s+\d+\s+news|today(?:'s)?\s+news|latest\s+updates)\b/i; return rx.test(
+    q
+  );
 }
 
 function cleanSearchQuery(raw: string): string {
   return raw
     .replace(/https?:\/\/\S+/g, "")
+    .replace(/^(?:tell\s+me|give\s+me|show\s+me|what\s+are|find\s+me)\s+/i, "")
     .replace(/\s+/g, " ")
     .trim()
-    .slice(0, 260);
+    .slice(0, 220);
 }
 
 function stripHtml(html: string): string {
@@ -56,7 +63,7 @@ function stripHtml(html: string): string {
     .trim();
 }
 
-async function fetchWithTimeout(url: string, init: RequestInit, ms = 7000) {
+async function fetchWithTimeout(url: string, init: RequestInit, ms = 4200) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), ms);
   try {
@@ -76,9 +83,49 @@ export async function runLiveWebSearch(rawQuery: string): Promise<SearchRunOutpu
   const tavilyKey = (process.env.TAVILY_API_KEY || "").trim();
   const firecrawlKey = (process.env.FIRECRAWL_API_KEY || "").trim();
   const serpApiKey = (process.env.SERPAPI_API_KEY || "").trim();
+  const newsIntent = isNewsQuery(rawQuery);
 
-  // 1. Tier 1: Exact Google Search via Serper.dev (2,500 free queries, India localized)
+  // 1. Tier 1: Serper.dev (Google News endpoint for news queries + Google Web Search)
   if (serperKey) {
+    // 1a. If user asked for news/headlines, hit Serper News first for real dated headlines!
+    if (newsIntent) {
+      try {
+        const newsQ = query.replace(/\b(top\s*\d+|of\s+today|today)\b/gi, "").trim() || "India world top headlines";
+        const res = await fetchWithTimeout(
+          "https://google.serper.dev/news",
+          {
+            method: "POST",
+            headers: {
+              "X-API-KEY": serperKey,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ q: newsQ, gl: "in", hl: "en", num: 8 }),
+          },
+          4000
+        );
+        if (res.ok) {
+          const data = await res.json();
+          const newsItems = Array.isArray(data?.news) ? data.news : [];
+          const collected: WebSource[] = newsItems
+            .filter((item: { link?: string; title?: string }) => item?.link && item?.title)
+            .slice(0, 7)
+            .map((item: { title: string; link: string; snippet?: string; source?: string; date?: string }) => ({
+              title: String(item.title),
+              url: String(item.link),
+              snippet: `${item.source ? `[${item.source}${item.date ? ` · ${item.date}` : ""}] ` : ""}${String(
+                item.snippet || ""
+              )}`.trim(),
+              provider: "Google News (Serper)",
+            }));
+          if (collected.length > 0) {
+            return { results: collected, provider: "Google News (Serper)", attempted: true };
+          }
+        }
+      } catch {
+        // fall through to standard Serper Web Search
+      }
+    }
+
     try {
       const res = await fetchWithTimeout(
         "https://google.serper.dev/search",
@@ -90,7 +137,7 @@ export async function runLiveWebSearch(rawQuery: string): Promise<SearchRunOutpu
           },
           body: JSON.stringify({ q: query, gl: "in", hl: "en", num: 7 }),
         },
-        6500
+        4200
       );
 
       if (res.ok) {
@@ -142,11 +189,11 @@ export async function runLiveWebSearch(rawQuery: string): Promise<SearchRunOutpu
         }
       }
     } catch {
-      // Fail over to Tier 2 (Tavily)
+      // Fast failover to Tier 2 (Tavily)
     }
   }
 
-  // 2. Tier 2: Tavily AI Web Search (1,000 free/month forever, resets monthly)
+  // 2. Tier 2: Tavily AI Web Search (1,000 free/month, supports topic="news")
   if (tavilyKey) {
     try {
       const res = await fetchWithTimeout(
@@ -157,12 +204,13 @@ export async function runLiveWebSearch(rawQuery: string): Promise<SearchRunOutpu
           body: JSON.stringify({
             api_key: tavilyKey,
             query,
+            topic: newsIntent ? "news" : "general",
             search_depth: "basic",
             include_answer: false,
             max_results: 7,
           }),
         },
-        7000
+        4500
       );
 
       if (res.ok) {
@@ -183,11 +231,11 @@ export async function runLiveWebSearch(rawQuery: string): Promise<SearchRunOutpu
         }
       }
     } catch {
-      // Fail over to Tier 3 (Firecrawl)
+      // Fast failover to Tier 3 (Firecrawl)
     }
   }
 
-  // 3. Tier 3: Firecrawl Search (~500 free credits/month, resets monthly)
+  // 3. Tier 3: Firecrawl Search (~500 free credits/month)
   if (firecrawlKey) {
     try {
       const res = await fetchWithTimeout(
@@ -200,7 +248,7 @@ export async function runLiveWebSearch(rawQuery: string): Promise<SearchRunOutpu
           },
           body: JSON.stringify({ query, limit: 7 }),
         },
-        7500
+        4500
       );
 
       if (res.ok) {
@@ -228,24 +276,27 @@ export async function runLiveWebSearch(rawQuery: string): Promise<SearchRunOutpu
         }
       }
     } catch {
-      // Fail over to Tier 4 (SerpApi)
+      // Fast failover to Tier 4 (SerpApi)
     }
   }
 
-  // 4. Tier 4: SerpApi Google Search (250 free/month, resets monthly)
+  // 4. Tier 4: SerpApi Google Search (250 free/month)
   if (serpApiKey) {
     try {
-      const url = `https://serpapi.com/search.json?engine=google&q=${encodeURIComponent(
+      const tbm = newsIntent ? "&tbm=nws" : "";
+      const url = `https://serpapi.com/search.json?engine=google${tbm}&q=${encodeURIComponent(
         query
       )}&gl=in&hl=en&num=7&api_key=${encodeURIComponent(serpApiKey)}`;
-      const res = await fetchWithTimeout(url, { method: "GET" }, 7500);
+      const res = await fetchWithTimeout(url, { method: "GET" }, 4500);
 
       if (res.ok) {
         const data = await res.json();
-        const organic = Array.isArray(data?.organic_results)
+        const rawList = Array.isArray(data?.news_results)
+          ? data.news_results
+          : Array.isArray(data?.organic_results)
           ? data.organic_results
           : [];
-        const mapped: WebSource[] = organic
+        const mapped: WebSource[] = rawList
           .filter((r: { link?: string; title?: string }) => r?.link && r?.title)
           .slice(0, 7)
           .map((r: { title: string; link: string; snippet?: string }) => ({
@@ -264,7 +315,7 @@ export async function runLiveWebSearch(rawQuery: string): Promise<SearchRunOutpu
         }
       }
     } catch {
-      // Fail over to zero-key fallback
+      // Fast failover to zero-key fallback
     }
   }
 
@@ -279,7 +330,7 @@ export async function runLiveWebSearch(rawQuery: string): Promise<SearchRunOutpu
           "Accept-Language": "en-IN,en;q=0.9",
         },
       },
-      5000
+      3800
     );
 
     if (ddgRes.ok) {
@@ -322,7 +373,7 @@ export async function runLiveWebSearch(rawQuery: string): Promise<SearchRunOutpu
       "https://en.wikipedia.org/w/api.php?action=opensearch&limit=4&namespace=0&format=json&search=" +
         encodeURIComponent(query),
       {},
-      3500
+      3000
     );
     if (wikiRes.ok) {
       const arr = await wikiRes.json();
@@ -356,5 +407,4 @@ export async function runLiveWebSearch(rawQuery: string): Promise<SearchRunOutpu
   };
 }
 
-// Convenience alias
 export const runWebSearch = runLiveWebSearch;

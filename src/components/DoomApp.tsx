@@ -48,7 +48,7 @@ import { DoomLogo } from "./DoomLogo";
 import { RichMessageBody, extractArtifactFromContent } from "./RichMessageBody";
 import { ArtifactPreview } from "./ArtifactPreview";
 import { JarvisVoiceOverlay } from "./JarvisVoiceOverlay";
-import { extractImageIntent } from "@/lib/intentRouter";
+import { extractMediaIntent } from "@/lib/intentRouter";
 import { getSupabaseClient } from "@/lib/supabase";
 import { extractTextFromPdfFile, resizeImageToDataUrl } from "@/lib/pdfExtract";
 import type {
@@ -843,67 +843,105 @@ export default function DoomApp() {
     setStatusLabel("Connecting to DOOM Core...");
     persistMessage(userMsg);
 
-    // Auto-detect image intent (works with OR without typing /img!)
-    const imgIntent = extractImageIntent(rawPrompt);
-    if (imgIntent.isImageRequest) {
-      const imgPrompt = imgIntent.imagePrompt;
-      setStatusLabel("Generating cloud image (FLUX)...");
+    // Unified natural-language intent detection (handles layman phrasing like "generate an image of...", "generate a video of...", "/generate...", "/img", "/video")
+    const mediaIntent = currentAttachments.length === 0 ? extractMediaIntent(rawPrompt) : { kind: "chat" as const, prompt: rawPrompt };
+
+    if (mediaIntent.kind === "image") {
+      const imgPrompt = mediaIntent.prompt;
+      const imgCtrl = new AbortController();
+      abortRef.current = imgCtrl;
+      const imgTimer = window.setTimeout(() => imgCtrl.abort(), 50000);
+      setStatusLabel("Generating image with FLUX...");
       try {
         const res = await fetch("/api/image", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: imgCtrl.signal,
           body: JSON.stringify({ prompt: imgPrompt }),
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Image generation failed");
+        const rawText = await res.text();
+        let data: { imageUrl?: string; model?: string; error?: string; promptUsed?: string } = {};
+        try {
+          data = rawText ? JSON.parse(rawText) : {};
+        } catch {
+          throw new Error(`Image server returned an invalid response (HTTP ${res.status}). Please retry.`);
+        }
+        if (!res.ok || !data.imageUrl) {
+          throw new Error(data.error || `Image generation failed (HTTP ${res.status})`);
+        }
         const completed: ChatMessage = {
           ...placeholderAssistant,
-          content: `Generated image for: **${imgPrompt}**`,
+          content: `Generated image for: **${data.promptUsed || imgPrompt}**`,
           image_url: data.imageUrl,
           engine: "Cloud Image",
-          model: data.model,
+          model: data.model || "FLUX.1 Schnell",
         };
         setMessages((prev) => prev.map((m) => (m.id === assistantId ? completed : m)));
         persistMessage(completed);
       } catch (err) {
-        const msgErr = err instanceof Error ? err.message : "Image failed";
+        const isAbort = err instanceof Error && err.name === "AbortError";
+        const msgErr = isAbort
+          ? "Image generation stopped or timed out. Tap Restore prompt to try again."
+          : err instanceof Error
+          ? err.message
+          : "Image generation failed";
         setErrorBanner(msgErr);
         setLastFailedPrompt(rawPrompt);
         setMessages((prev) => prev.filter((m) => m.id !== assistantId));
       } finally {
+        window.clearTimeout(imgTimer);
+        abortRef.current = null;
         setSending(false);
         setStatusLabel("");
       }
       return;
     }
 
-    // Handle /video command
-    if (/^\/video\b/i.test(rawPrompt)) {
-      const vidPrompt = rawPrompt.replace(/^\/video\b/i, "").trim();
-      setStatusLabel("Generating cloud video (Pollinations)...");
+    if (mediaIntent.kind === "video") {
+      const vidPrompt = mediaIntent.prompt;
+      const vidCtrl = new AbortController();
+      abortRef.current = vidCtrl;
+      const vidTimer = window.setTimeout(() => vidCtrl.abort(), 55000);
+      setStatusLabel("Generating cloud video...");
       try {
         const res = await fetch("/api/video", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: vidCtrl.signal,
           body: JSON.stringify({ prompt: vidPrompt }),
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Video generation failed");
+        const rawText = await res.text();
+        let data: { videoUrl?: string; model?: string; error?: string; promptUsed?: string } = {};
+        try {
+          data = rawText ? JSON.parse(rawText) : {};
+        } catch {
+          throw new Error(`Video server returned an invalid response (HTTP ${res.status}).`);
+        }
+        if (!res.ok || !data.videoUrl) {
+          throw new Error(data.error || `Video generation failed (HTTP ${res.status})`);
+        }
         const completed: ChatMessage = {
           ...placeholderAssistant,
-          content: `Generated video for: **${vidPrompt}**`,
+          content: `Generated video for: **${data.promptUsed || vidPrompt}**`,
           video_url: data.videoUrl,
           engine: "Cloud Video",
-          model: data.model,
+          model: data.model || "Wan Video",
         };
         setMessages((prev) => prev.map((m) => (m.id === assistantId ? completed : m)));
         persistMessage(completed);
       } catch (err) {
-        const msgErr = err instanceof Error ? err.message : "Video failed";
+        const isAbort = err instanceof Error && err.name === "AbortError";
+        const msgErr = isAbort
+          ? "Video generation stopped or timed out."
+          : err instanceof Error
+          ? err.message
+          : "Video generation failed";
         setErrorBanner(msgErr);
         setLastFailedPrompt(rawPrompt);
         setMessages((prev) => prev.filter((m) => m.id !== assistantId));
       } finally {
+        window.clearTimeout(vidTimer);
+        abortRef.current = null;
         setSending(false);
         setStatusLabel("");
       }
@@ -964,75 +1002,91 @@ export default function DoomApp() {
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buf = "";
+      let rafId: number | null = null;
 
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buf += decoder.decode(value, { stream: true });
-        const events = buf.split("\n\n");
-        buf = events.pop() || "";
+      // Smooth frame-batched flush so ultra-fast Groq LPU streams never lag the browser
+      const flushStreamUi = () => {
+        rafId = null;
+        let displayContent = accContent;
+        let extractedThink = accReasoning;
+        const thinkMatch = accContent.match(/<think>([\s\S]*?)(?:<\/think>|$)/i);
+        if (thinkMatch) {
+          extractedThink = (accReasoning ? accReasoning + "\n" : "") + thinkMatch[1].trim();
+          displayContent = accContent.replace(thinkMatch[0], "").trim();
+        }
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantId
+              ? { ...m, content: displayContent, reasoning: extractedThink }
+              : m
+          )
+        );
+      };
 
-        for (const ev of events) {
-          const line = ev.trim();
-          if (!line.startsWith("data:")) continue;
-          try {
-            const parsed = JSON.parse(line.slice(5).trim());
-            if (parsed.type === "status" && parsed.label) {
-              setStatusLabel(parsed.label);
-            } else if (parsed.type === "meta") {
-              if (parsed.engine) metaEngine = parsed.engine;
-              if (parsed.model) metaModel = parsed.model;
-              if (Array.isArray(parsed.sources)) metaSources = parsed.sources;
-              if (typeof parsed.searchVerified === "boolean") metaVerified = parsed.searchVerified;
-              if (Array.isArray(parsed.toolsUsed)) metaTools = parsed.toolsUsed;
+      const scheduleFlush = () => {
+        if (rafId === null) {
+          rafId = window.requestAnimationFrame(flushStreamUi);
+        }
+      };
 
-              setMessages((prev) =>
-                prev.map((m) =>
-                  m.id === assistantId
-                    ? {
-                        ...m,
-                        engine: metaEngine || m.engine,
-                        model: metaModel || m.model,
-                        sources: metaSources,
-                        search_verified: metaVerified,
-                        tools_used: metaTools,
-                      }
-                    : m
-                )
-              );
-            } else if (parsed.type === "reasoning" && parsed.delta) {
-              accReasoning += parsed.delta;
-              setMessages((prev) =>
-                prev.map((m) => (m.id === assistantId ? { ...m, reasoning: accReasoning } : m))
-              );
-            } else if (parsed.type === "delta" && parsed.delta) {
-              accContent += parsed.delta;
-              // Split inline <think>...</think> blocks if model emits them inside content
-              let displayContent = accContent;
-              let extractedThink = accReasoning;
-              const thinkMatch = accContent.match(/<think>([\s\S]*?)(?:<\/think>|$)/i);
-              if (thinkMatch) {
-                extractedThink = (accReasoning ? accReasoning + "\n" : "") + thinkMatch[1].trim();
-                displayContent = accContent.replace(thinkMatch[0], "").trim();
+      try {
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += decoder.decode(value, { stream: true });
+          const events = buf.split("\n\n");
+          buf = events.pop() || "";
+
+          for (const ev of events) {
+            const line = ev.trim();
+            if (!line.startsWith("data:")) continue;
+            try {
+              const parsed = JSON.parse(line.slice(5).trim());
+              if (parsed.type === "status" && parsed.label) {
+                setStatusLabel(parsed.label);
+              } else if (parsed.type === "meta") {
+                if (parsed.engine) metaEngine = parsed.engine;
+                if (parsed.model) metaModel = parsed.model;
+                if (Array.isArray(parsed.sources)) metaSources = parsed.sources;
+                if (typeof parsed.searchVerified === "boolean") metaVerified = parsed.searchVerified;
+                if (Array.isArray(parsed.toolsUsed)) metaTools = parsed.toolsUsed;
+
+                setMessages((prev) =>
+                  prev.map((m) =>
+                    m.id === assistantId
+                      ? {
+                          ...m,
+                          engine: metaEngine || m.engine,
+                          model: metaModel || m.model,
+                          sources: metaSources,
+                          search_verified: metaVerified,
+                          tools_used: metaTools,
+                        }
+                      : m
+                  )
+                );
+              } else if (parsed.type === "reasoning" && parsed.delta) {
+                accReasoning += parsed.delta;
+                scheduleFlush();
+              } else if (parsed.type === "delta" && parsed.delta) {
+                accContent += parsed.delta;
+                scheduleFlush();
+              } else if (parsed.type === "error") {
+                throw new Error(parsed.error || "Model stream failed");
               }
-
-              setMessages((prev) =>
-                prev.map((m) =>
-                  m.id === assistantId
-                    ? { ...m, content: displayContent, reasoning: extractedThink }
-                    : m
-                )
-              );
-            } else if (parsed.type === "error") {
-              throw new Error(parsed.error || "Model stream failed");
-            }
-          } catch (innerErr) {
-            if (innerErr instanceof Error && innerErr.message !== "Unexpected end of JSON input") {
-              if (innerErr.message.includes("All configured") || innerErr.message.includes("No AI provider")) {
-                throw innerErr;
+            } catch (innerErr) {
+              if (innerErr instanceof Error && innerErr.message !== "Unexpected end of JSON input") {
+                if (innerErr.message.includes("All configured") || innerErr.message.includes("No AI provider")) {
+                  throw innerErr;
+                }
               }
             }
           }
+        }
+      } finally {
+        if (rafId !== null) {
+          window.cancelAnimationFrame(rafId);
+          rafId = null;
         }
       }
 
@@ -1263,7 +1317,7 @@ export default function DoomApp() {
   });
   const groupedThreads = useMemo(() => groupThreadsByDate(filteredThreads), [filteredThreads]);
   const activeModelMeta = MODEL_OPTIONS.find((m) => m.id === modelRoute) || MODEL_OPTIONS[0];
-  const hasSearchKey = Boolean(health?.serper || health?.tavily);
+  const hasSearchKey = Boolean(health?.serper || health?.tavily || health?.firecrawl || health?.serpapi);
 
   // Loading Splash
   if (!authReady) {
@@ -1850,6 +1904,8 @@ export default function DoomApp() {
                         ["OpenRouter", health?.openrouter],
                         ["Serper Google", health?.serper],
                         ["Tavily Web", health?.tavily],
+                        ["Firecrawl Web", health?.firecrawl],
+                        ["SerpApi Google", health?.serpapi],
                         ["Cloudflare FLUX", health?.cloudflare],
                         ["Pollinations", health?.pollinations],
                         ["ElevenLabs", health?.elevenlabs],
@@ -2405,7 +2461,7 @@ export default function DoomApp() {
                       sendMessage();
                     }
                   }}
-                  placeholder="Ask DOOM anything, say 'draw a...', drop a PDF, or tap Talk for Jarvis Voice..."
+                  placeholder="Ask DOOM anything, say 'generate an image of...', drop a PDF, or tap Talk..."
                   className="max-h-44 w-full resize-none bg-transparent px-3 py-2 text-sm text-[var(--text-main)] placeholder:text-[var(--text-muted)] outline-none"
                 />
 

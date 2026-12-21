@@ -259,22 +259,24 @@ export async function POST(req: NextRequest) {
           (m.attachments || []).some((a) => a.kind === "image" && Boolean(a.dataUrl))
         );
 
-        // 4. Construct Strict Anti-Hallucination System Prompt + Artifact Protocol
+        // 4. Raw, Natural Intelligence + Smart Grounding (no robotic over-refusal!)
         const groundingBlock = searchVerified
-          ? `LIVE WEB SEARCH RESULTS (${searchProvider} — STRICT GROUNDING REQUIRED):
-Use ONLY these verified search results for real-world facts, brand/startup/trademark availability, people, prices, and recent events. Cite exact URLs inline as [Title](URL).
-NEVER invent trademark numbers, registration IDs, non-profit societies, domains, or company profiles that do not appear in these results. If a specific registry record does not appear below, explicitly say "No matching record appeared in live search results."
+          ? `LIVE WEB SEARCH RESULTS (${searchProvider}):
+Answer the user's request directly, naturally, and helpfully using these live results—just like Claude, ChatGPT, or Gemini.
+- Cite sources cleanly inline as [Source](URL).
+- For broad requests (like "top 5 news headlines today" or "latest updates"), synthesize the clearest stories and facts directly from the titles and snippets below instead of refusing just because no single link lists everything together.
+- Zero-Hallucination Guardrail: Never invent URLs, statistics, trademark numbers, registration IDs, or companies that do not appear below. Only state that no matching record was found when the user specifically asks to check whether a brand/startup/trademark exists and nothing matches.
 
 ${sources
   .map((s, i) => `[${i + 1}] ${s.title}\nURL: ${s.url}\nSnippet: ${s.snippet}`)
   .join("\n\n")}`
-          : `NO LIVE WEB RESULTS WERE RETURNED FOR THIS TURN${searchError ? ` (${searchError})` : ""}:
-STRICT ANTI-HALLUCINATION RULE: You are FORBIDDEN from fabricating specific company registrations, Indian/global trademark numbers, domain statuses, active websites, prices, or live news you cannot verify.
-If the user asked whether a startup name, brand, trademark, or domain is taken/available—or asked for current real-time facts—you MUST state clearly: "I couldn't verify this online right now (${
+          : `NO LIVE WEB RESULTS WERE ATTACHED FOR THIS TURN${searchError ? ` (${searchError})` : ""}:
+Answer general knowledge, coding, writing, math, and reasoning questions directly and naturally without robotic disclaimers.
+Only when the user asks to verify real-time facts (today's news, live prices, scores, or whether a specific brand/trademark/domain is taken), do NOT guess or fabricate registration numbers—be upfront that live search didn't return results (${
               searchMode === "off"
                 ? "Web Search is turned off"
-                : "live web search returned no results—check Google directly or add a free SERPER_API_KEY / TAVILY_API_KEY in Vercel"
-            })." Never invent fake tables or placeholder numbers.`;
+                : "check Google directly or verify search keys in Vercel"
+            }).`;
 
         const artifactGuide = `ARTIFACTS STUDIO PROTOCOL:
 When the user asks to build an interactive app, webpage, dashboard, calculator, React component, SVG illustration, Mermaid diagram, spreadsheet/CSV, or substantial standalone document, wrap that deliverable inside a single XML tag so DOOM renders it live in the Split-Screen Artifacts Studio:
@@ -291,7 +293,7 @@ When the user asks to build an interactive app, webpage, dashboard, calculator, 
           : "";
 
         const systemParts = [
-          `You are DOOM — a sharp, trustworthy, original personal AI workspace built for high-clarity thinking, coding, research, and document analysis.`,
+          `You are DOOM — a raw, sharp, natural personal AI collaborator (like Claude, ChatGPT, and Gemini). Understand the user's real intent even from casual or layman wording, answer directly with zero robotic filler, and never over-refuse helpful requests.`,
           `Current date & time (India): ${nowIst}.`,
           `Style directive: ${STYLE_PROMPTS[style] || STYLE_PROMPTS.normal}`,
           body.projectPrompt ? `PROJECT INSTRUCTIONS:\n${body.projectPrompt}` : "",
@@ -359,17 +361,25 @@ When the user asks to build an interactive app, webpage, dashboard, calculator, 
               ...(provider.extraHeaders || {}),
             };
 
-            const upstream = await fetch(provider.url, {
-              method: "POST",
-              headers,
-              body: JSON.stringify({
-                model: provider.model,
-                messages: buildApiMessages(provider.supportsVision),
-                stream: true,
-                temperature: searchVerified ? 0.25 : 0.6,
-                max_tokens: 4096,
-              }),
-            });
+            const upCtrl = new AbortController();
+            const upTimer = setTimeout(() => upCtrl.abort(), 18000);
+            let upstream: Response;
+            try {
+              upstream = await fetch(provider.url, {
+                method: "POST",
+                headers,
+                signal: upCtrl.signal,
+                body: JSON.stringify({
+                  model: provider.model,
+                  messages: buildApiMessages(provider.supportsVision),
+                  stream: true,
+                  temperature: searchVerified ? 0.3 : 0.65,
+                  max_tokens: 4096,
+                }),
+              });
+            } finally {
+              clearTimeout(upTimer);
+            }
 
             if (!upstream.ok || !upstream.body) {
               const errTxt = await upstream.text().catch(() => "");

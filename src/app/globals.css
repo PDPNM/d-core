@@ -71,10 +71,14 @@ body {
 .liquid-aura-orb-1 {
   background: radial-gradient(circle, var(--aura-1) 0%, transparent 70%);
   animation: auraDriftOne 18s ease-in-out infinite;
+  will-change: transform;
+  contain: layout paint;
 }
 
 .liquid-aura-orb-2 {
   background: radial-gradient(circle, var(--aura-2) 0%, transparent 70%);
+  will-change: transform;
+  contain: layout paint;
   animation: auraDriftTwo 22s ease-in-out infinite;
 }
 
