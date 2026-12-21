@@ -1,120 +1,104 @@
-"use client";
-
-declare global {
-  interface Window {
-    pdfjsLib?: {
-      GlobalWorkerOptions: { workerSrc: string };
-      getDocument: (src: { data: ArrayBuffer }) => {
-        promise: Promise<{
-          numPages: number;
-          getPage: (n: number) => Promise<{
-            getTextContent: () => Promise<{ items: Array<{ str?: string }> }>;
-          }>;
-        }>;
-      };
-    };
-  }
+export interface ExtractedPdfResult {
+  text: string;
+  pageCount: number;
+  warning?: string;
 }
 
-let pdfJsLoadPromise: Promise<void> | null = null;
+export async function extractTextFromPdfFile(file: File): Promise<ExtractedPdfResult> {
+  const arrayBuffer = await file.arrayBuffer();
 
-function loadPdfJs(): Promise<void> {
-  if (typeof window === "undefined") return Promise.resolve();
-  if (window.pdfjsLib) return Promise.resolve();
-  if (pdfJsLoadPromise) return pdfJsLoadPromise;
+  try {
+    const pdfjsUrl = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/pdf.min.mjs";
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const pdfjs: any = await Function("u", "return import(u)")(pdfjsUrl);
+    pdfjs.GlobalWorkerOptions.workerSrc =
+      "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/pdf.worker.min.mjs";
 
-  pdfJsLoadPromise = new Promise((resolve, reject) => {
-    const script = document.createElement("script");
-    script.src = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
-    script.async = true;
-    script.onload = () => {
-      if (window.pdfjsLib) {
-        window.pdfjsLib.GlobalWorkerOptions.workerSrc =
-          "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
-        resolve();
-      } else {
-        reject(new Error("pdf.js loaded but pdfjsLib was unavailable."));
+    const doc = await pdfjs.getDocument({ data: arrayBuffer }).promise;
+    const totalPages: number = doc.numPages || 0;
+    const maxPages = Math.min(totalPages, 60);
+    const pages: string[] = [];
+
+    for (let pageNum = 1; pageNum <= maxPages; pageNum++) {
+      const page = await doc.getPage(pageNum);
+      const content = await page.getTextContent();
+      const strings = content.items
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        .map((item: any) => (typeof item.str === "string" ? item.str : ""))
+        .filter(Boolean);
+      const pageText = strings.join(" ").trim();
+      if (pageText) {
+        pages.push(`--- Page ${pageNum} ---\n${pageText}`);
       }
-    };
-    script.onerror = () => reject(new Error("Could not load PDF parser."));
-    document.head.appendChild(script);
-  });
-
-  return pdfJsLoadPromise;
-}
-
-export async function extractPdfText(file: File, maxChars = 65000): Promise<string> {
-  await loadPdfJs();
-  if (!window.pdfjsLib) {
-    throw new Error("PDF engine unavailable in this browser.");
-  }
-
-  const buffer = await file.arrayBuffer();
-  const pdf = await window.pdfjsLib.getDocument({ data: buffer }).promise;
-  const pageCount = pdf.numPages;
-  const parts: string[] = [`[PDF Document: ${file.name} | Total Pages: ${pageCount}]`];
-  let charCount = parts[0].length;
-
-  for (let p = 1; p <= pageCount; p++) {
-    const page = await pdf.getPage(p);
-    const content = await page.getTextContent();
-    const pageText = content.items
-      .map((item) => item.str || "")
-      .join(" ")
-      .replace(/\s+/g, " ")
-      .trim();
-
-    if (pageText) {
-      const block = `\n--- Page ${p} ---\n${pageText}`;
-      if (charCount + block.length > maxChars) {
-        parts.push(block.slice(0, Math.max(0, maxChars - charCount)));
-        parts.push(`\n[Truncated at ${maxChars} characters; ${pageCount - p} pages omitted]`);
-        break;
-      }
-      parts.push(block);
-      charCount += block.length;
     }
-  }
 
-  const result = parts.join("\n").trim();
-  if (result.length < 40) {
-    return `[PDF Document: ${file.name} (${pageCount} pages) appears to be a scanned image PDF without selectable text. Tip: paste a screenshot of key pages with Ctrl+V for Vision to read them.]`;
+    const joined = pages.join("\n\n").trim();
+    if (joined.length >= 20) {
+      return {
+        text: joined.slice(0, 120000),
+        pageCount: totalPages,
+        warning:
+          totalPages > maxPages
+            ? `Extracted first ${maxPages} of ${totalPages} pages.`
+            : undefined,
+      };
+    }
+
+    return {
+      text: `[PDF uploaded: ${file.name} (${totalPages} pages) — No selectable text found. This appears to be a scanned image PDF. Take screenshots of key pages and paste them with Ctrl+V for vision reading.]`,
+      pageCount: totalPages,
+      warning: "Scanned PDF detected (no selectable text). Paste page screenshots with Ctrl+V for vision OCR.",
+    };
+  } catch {
+    const raw = new TextDecoder("latin1").decode(arrayBuffer);
+    const readable = raw.match(/[A-Za-z0-9 ,.;:()\-_/'"%$₹?!]{14,}/g) || [];
+    const fallback = readable
+      .filter((chunk) => !/^(obj|endobj|stream|endstream|xref|trailer)/i.test(chunk.trim()))
+      .slice(0, 350)
+      .join("\n");
+
+    if (fallback.length >= 25) {
+      return { text: fallback, pageCount: 1 };
+    }
+    return {
+      text: `[PDF uploaded: ${file.name} — Could not extract text automatically. If scanned, paste page screenshots with Ctrl+V.]`,
+      pageCount: 0,
+      warning: "Could not read selectable text from this PDF.",
+    };
   }
-  return result;
 }
 
-export async function resizeImageToDataUrl(
-  file: File | Blob,
-  maxDim = 1280,
-  quality = 0.85
-): Promise<{ dataUrl: string; mimeType: string }> {
+export async function resizeImageToDataUrl(file: File, maxDim = 1280): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onerror = () => reject(new Error("Failed to read image."));
     reader.onload = () => {
       const img = new Image();
-      img.onerror = () => reject(new Error("Invalid image format."));
       img.onload = () => {
         let { width, height } = img;
         if (width > maxDim || height > maxDim) {
-          const ratio = Math.min(maxDim / width, maxDim / height);
-          width = Math.round(width * ratio);
-          height = Math.round(height * ratio);
+          if (width >= height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
         }
         const canvas = document.createElement("canvas");
         canvas.width = width;
         canvas.height = height;
         const ctx = canvas.getContext("2d");
         if (!ctx) {
-          resolve({ dataUrl: String(reader.result), mimeType: "image/jpeg" });
+          resolve(String(reader.result));
           return;
         }
         ctx.drawImage(img, 0, 0, width, height);
-        const dataUrl = canvas.toDataURL("image/jpeg", quality);
-        resolve({ dataUrl, mimeType: "image/jpeg" });
+        resolve(canvas.toDataURL("image/jpeg", 0.86));
       };
+      img.onerror = () => resolve(String(reader.result));
       img.src = String(reader.result);
     };
+    reader.onerror = () => reject(new Error("Could not read image"));
     reader.readAsDataURL(file);
   });
 }

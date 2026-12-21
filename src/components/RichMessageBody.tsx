@@ -1,50 +1,30 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { SyntaxCodeBlock } from "@/components/SyntaxCodeBlock";
+import { Layers } from "lucide-react";
+import { SyntaxCodeBlock } from "./SyntaxCodeBlock";
+import type { ArtifactItem, ArtifactType } from "@/lib/types";
 
-let katexPromise: Promise<unknown> | null = null;
-
-function ensureKatexLoaded(): Promise<unknown> {
-  if (typeof window === "undefined") return Promise.resolve(null);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  if ((window as any).katex) return Promise.resolve((window as any).katex);
-  if (katexPromise) return katexPromise;
-
-  katexPromise = new Promise((resolve) => {
-    if (!document.getElementById("doom-katex-css")) {
-      const link = document.createElement("link");
-      link.id = "doom-katex-css";
-      link.rel = "stylesheet";
-      link.href = "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css";
-      document.head.appendChild(link);
-    }
-    const script = document.createElement("script");
-    script.src = "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js";
-    script.async = true;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    script.onload = () => resolve((window as any).katex || null);
-    script.onerror = () => resolve(null);
-    document.head.appendChild(script);
-  });
+// Lightweight runtime KaTeX loader via CDN
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+let katexPromise: Promise<any> | null = null;
+function loadKatex() {
+  if (!katexPromise && typeof window !== "undefined") {
+    katexPromise = Function("u", "return import(u)")(
+      "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.mjs"
+    ).catch(() => null);
+  }
   return katexPromise;
 }
 
 function MathSpan({ tex, display = false }: { tex: string; display?: boolean }) {
   const [html, setHtml] = useState<string | null>(null);
-
   useEffect(() => {
     let active = true;
-    ensureKatexLoaded().then((katex) => {
-      if (!active || !katex) return;
+    loadKatex()?.then((katex) => {
+      if (!active || !katex?.renderToString) return;
       try {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const rendered = (katex as any).renderToString(tex, {
-          displayMode: display,
-          throwOnError: false,
-          strict: false,
-        });
-        setHtml(rendered);
+        setHtml(katex.renderToString(tex, { displayMode: display, throwOnError: false }));
       } catch {
         setHtml(null);
       }
@@ -55,264 +35,322 @@ function MathSpan({ tex, display = false }: { tex: string; display?: boolean }) 
   }, [tex, display]);
 
   if (html) {
-    if (display) {
-      return (
-        <div
-          className="my-3 overflow-x-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 py-3 text-center"
-          dangerouslySetInnerHTML={{ __html: html }}
-        />
-      );
-    }
-    return <span className="inline-block align-baseline" dangerouslySetInnerHTML={{ __html: html }} />;
+    return display ? (
+      <div className="my-3 overflow-x-auto py-1 text-center" dangerouslySetInnerHTML={{ __html: html }} />
+    ) : (
+      <span dangerouslySetInnerHTML={{ __html: html }} />
+    );
   }
-
   return display ? (
-    <div className="my-2 overflow-x-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3.5 py-2.5 text-center font-mono text-xs">
-      {tex}
-    </div>
+    <pre className="my-2 overflow-x-auto rounded-xl bg-[var(--bg-elevated)] p-3 font-mono text-xs">{tex}</pre>
   ) : (
     <code className="rounded bg-[var(--bg-elevated)] px-1 py-0.5 font-mono text-xs">{tex}</code>
   );
 }
 
-function renderInlineFormatting(text: string): React.ReactNode[] {
-  const tokens = text.split(
-    /(`[^`]+`|\$\$[^$]+\$\$|\$[^$\n]+?\$|\*\*[^*]+\*\*|\[[^\]]+\]\(https?:\/\/[^)]+\))/g
-  );
+function renderInline(text: string): React.ReactNode[] {
+  const regex =
+    /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\((https?:\/\/[^\s)]+)\)|\$(?!\$)([^$\n]+?)\$|\*[^*\n]+\*)/g;
+  const out: React.ReactNode[] = [];
+  let last = 0;
+  let match: RegExpExecArray | null;
+  let k = 0;
 
-  return tokens.map((tok, i) => {
-    if (tok.startsWith("`") && tok.endsWith("`") && tok.length > 2) {
-      return (
+  while ((match = regex.exec(text)) !== null) {
+    if (match.index > last) {
+      out.push(<React.Fragment key={k++}>{text.slice(last, match.index)}</React.Fragment>);
+    }
+    const tok = match[0];
+    if (tok.startsWith("**") && tok.endsWith("**")) {
+      out.push(<strong key={k++} className="font-semibold text-[var(--text-main)]">{tok.slice(2, -2)}</strong>);
+    } else if (tok.startsWith("`") && tok.endsWith("`")) {
+      out.push(
         <code
-          key={i}
-          className="rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-1.5 py-0.5 font-mono text-[13px] text-[var(--text-main)]"
+          key={k++}
+          className="rounded-md border border-[var(--border-glass)] bg-[var(--bg-elevated)] px-1.5 py-0.5 font-mono text-[0.84em] text-[var(--accent)]"
         >
           {tok.slice(1, -1)}
         </code>
       );
-    }
-    if (tok.startsWith("$$") && tok.endsWith("$$") && tok.length > 4) {
-      return <MathSpan key={i} tex={tok.slice(2, -2).trim()} display />;
-    }
-    if (tok.startsWith("$") && tok.endsWith("$") && tok.length > 2 && !/^\$\d/.test(tok)) {
-      return <MathSpan key={i} tex={tok.slice(1, -1).trim()} />;
-    }
-    if (tok.startsWith("**") && tok.endsWith("**") && tok.length > 4) {
-      return (
-        <strong key={i} className="font-semibold text-[var(--text-main)]">
-          {tok.slice(2, -2)}
-        </strong>
-      );
-    }
-    const linkMatch = tok.match(/^\[([^\]]+)\]\((https?:\/\/[^)]+)\)$/);
-    if (linkMatch) {
-      return (
-        <a
-          key={i}
-          href={linkMatch[2]}
-          target="_blank"
-          rel="noreferrer"
-          className="text-[var(--accent)] underline underline-offset-2 hover:opacity-80"
-        >
-          {linkMatch[1]}
-        </a>
-      );
-    }
-    return <React.Fragment key={i}>{tok}</React.Fragment>;
-  });
-}
-
-function isTableSeparator(line: string): boolean {
-  const t = line.trim();
-  return /^\|?(\s*:?-{2,}:?\s*\|)+\s*:?-{2,}:?\s*\|?$/.test(t);
-}
-
-function splitTableRow(line: string): string[] {
-  return line
-    .trim()
-    .replace(/^\|/, "")
-    .replace(/\|$/, "")
-    .split("|")
-    .map((c) => c.trim());
-}
-
-function MarkdownBlocks({ segment }: { segment: string }) {
-  const lines = segment.split("\n");
-  const elements: React.ReactNode[] = [];
-  let i = 0;
-
-  while (i < lines.length) {
-    const rawLine = lines[i];
-    const trimmed = rawLine.trim();
-
-    if (trimmed === "$$" || (trimmed.startsWith("$$") && !trimmed.endsWith("$$"))) {
-      const mathLines: string[] = [];
-      if (trimmed.length > 2) mathLines.push(trimmed.slice(2));
-      i++;
-      while (i < lines.length && !lines[i].trim().endsWith("$$")) {
-        mathLines.push(lines[i]);
-        i++;
+    } else if (tok.startsWith("[")) {
+      const m = tok.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/);
+      if (m) {
+        out.push(
+          <a
+            key={k++}
+            href={m[2]}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium text-[var(--accent)] underline decoration-emerald-500/40 underline-offset-2 transition hover:decoration-emerald-400"
+          >
+            {m[1]}
+          </a>
+        );
+      } else {
+        out.push(<React.Fragment key={k++}>{tok}</React.Fragment>);
       }
-      if (i < lines.length) {
-        const endLine = lines[i].trim();
-        if (endLine.length > 2) mathLines.push(endLine.slice(0, -2));
-        i++;
-      }
-      elements.push(<MathSpan key={`math-${i}`} tex={mathLines.join("\n").trim()} display />);
-      continue;
+    } else if (tok.startsWith("$") && tok.endsWith("$")) {
+      out.push(<MathSpan key={k++} tex={match[3] || tok.slice(1, -1)} />);
+    } else if (tok.startsWith("*") && tok.endsWith("*")) {
+      out.push(<em key={k++} className="italic">{tok.slice(1, -1)}</em>);
+    } else {
+      out.push(<React.Fragment key={k++}>{tok}</React.Fragment>);
     }
-
-    if (trimmed.startsWith("$$") && trimmed.endsWith("$$") && trimmed.length > 4) {
-      elements.push(<MathSpan key={`math1-${i}`} tex={trimmed.slice(2, -2).trim()} display />);
-      i++;
-      continue;
-    }
-
-    if (trimmed.includes("|") && i + 1 < lines.length && isTableSeparator(lines[i + 1])) {
-      const headers = splitTableRow(trimmed);
-      i += 2;
-      const bodyRows: string[][] = [];
-      while (i < lines.length && lines[i].trim().includes("|") && lines[i].trim() !== "") {
-        bodyRows.push(splitTableRow(lines[i]));
-        i++;
-      }
-      elements.push(
-        <div
-          key={`tbl-${i}`}
-          className="my-3.5 overflow-x-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]"
-        >
-          <table className="w-full border-collapse text-left text-[13.5px]">
-            <thead>
-              <tr className="border-b border-[var(--border-strong)] bg-[var(--bg-elevated)]">
-                {headers.map((h, hIdx) => (
-                  <th key={hIdx} className="px-3.5 py-2.5 font-semibold text-[var(--text-main)]">
-                    {renderInlineFormatting(h)}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border-subtle)]">
-              {bodyRows.map((row, rIdx) => (
-                <tr key={rIdx} className="hover:bg-[var(--bg-elevated)]/40">
-                  {headers.map((_, cIdx) => (
-                    <td key={cIdx} className="px-3.5 py-2.5 text-[var(--text-main)]">
-                      {renderInlineFormatting(row[cIdx] || "")}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      );
-      continue;
-    }
-
-    if (!trimmed) {
-      elements.push(<div key={`sp-${i}`} className="h-1.5" />);
-      i++;
-      continue;
-    }
-
-    if (/^---+$/.test(trimmed)) {
-      elements.push(<hr key={`hr-${i}`} className="my-3 border-[var(--border-subtle)]" />);
-      i++;
-      continue;
-    }
-    if (trimmed.startsWith("### ")) {
-      elements.push(
-        <h4 key={`h4-${i}`} className="pt-2.5 text-[15px] font-semibold text-[var(--text-main)]">
-          {renderInlineFormatting(trimmed.slice(4))}
-        </h4>
-      );
-      i++;
-      continue;
-    }
-    if (trimmed.startsWith("## ")) {
-      elements.push(
-        <h3 key={`h3-${i}`} className="pt-3 font-serif text-[19px] font-medium text-[var(--text-main)]">
-          {renderInlineFormatting(trimmed.slice(3))}
-        </h3>
-      );
-      i++;
-      continue;
-    }
-    if (trimmed.startsWith("# ")) {
-      elements.push(
-        <h2 key={`h2-${i}`} className="pt-3 font-serif text-[22px] font-medium text-[var(--text-main)]">
-          {renderInlineFormatting(trimmed.slice(2))}
-        </h2>
-      );
-      i++;
-      continue;
-    }
-    if (trimmed.startsWith("> ")) {
-      elements.push(
-        <blockquote
-          key={`bq-${i}`}
-          className="border-l-2 border-[var(--border-strong)] py-0.5 pl-3.5 text-[14px] text-[var(--text-muted)]"
-        >
-          {renderInlineFormatting(trimmed.slice(2))}
-        </blockquote>
-      );
-      i++;
-      continue;
-    }
-    if (/^[-*•]\s+/.test(trimmed)) {
-      elements.push(
-        <div key={`ul-${i}`} className="flex items-start gap-2.5 pl-1">
-          <span className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--text-muted)]" />
-          <div className="min-w-0 flex-1">
-            {renderInlineFormatting(trimmed.replace(/^[-*•]\s+/, ""))}
-          </div>
-        </div>
-      );
-      i++;
-      continue;
-    }
-    if (/^\d+\.\s+/.test(trimmed)) {
-      const num = trimmed.match(/^(\d+\.)/)?.[1] || "1.";
-      elements.push(
-        <div key={`ol-${i}`} className="flex items-start gap-2.5 pl-1">
-          <span className="shrink-0 font-mono text-xs font-medium text-[var(--text-muted)]">
-            {num}
-          </span>
-          <div className="min-w-0 flex-1">
-            {renderInlineFormatting(trimmed.replace(/^\d+\.\s+/, ""))}
-          </div>
-        </div>
-      );
-      i++;
-      continue;
-    }
-
-    elements.push(<p key={`p-${i}`}>{renderInlineFormatting(rawLine)}</p>);
-    i++;
+    last = match.index + tok.length;
   }
-
-  return <div className="space-y-2">{elements}</div>;
+  if (last < text.length) {
+    out.push(<React.Fragment key={k++}>{text.slice(last)}</React.Fragment>);
+  }
+  return out;
 }
 
-export function RichMessageBody({ content }: { content: string }) {
-  const hasOpenForge = content.includes("<forge") && !content.includes("</forge>");
-  const displayContent = hasOpenForge
-    ? `${content.slice(0, content.indexOf("<forge")).trim()}\n\n> Building artifact in side panel...`
-    : content;
+export function extractArtifactFromContent(raw: string): {
+  cleanMarkdown: string;
+  artifact: ArtifactItem | null;
+} {
+  const regex = /<doom_artifact\s+([^>]+)>([\s\S]*?)(?:<\/doom_artifact>|$)/i;
+  const match = raw.match(regex);
+  if (!match) return { cleanMarkdown: raw, artifact: null };
 
-  const segments = displayContent.split(/(```[\s\S]*?```)/g);
+  const attrs = match[1] || "";
+  const body = (match[2] || "").trim();
+  const titleMatch = attrs.match(/title=["']([^"']+)["']/i);
+  const typeMatch = attrs.match(/type=["']([^"']+)["']/i);
+  const langMatch = attrs.match(/language=["']([^"']+)["']/i);
+
+  const rawType = (typeMatch?.[1] || "html").toLowerCase();
+  const validTypes: ArtifactType[] = ["html", "react", "svg", "mermaid", "csv", "markdown", "code"];
+  const type: ArtifactType = validTypes.includes(rawType as ArtifactType)
+    ? (rawType as ArtifactType)
+    : "code";
+
+  const artifact: ArtifactItem = {
+    id: `art_${Date.now()}`,
+    title: titleMatch?.[1] || "DOOM Studio Artifact",
+    type,
+    language: langMatch?.[1],
+    content: body,
+    version: 1,
+    createdAt: new Date().toISOString(),
+  };
+
+  const cleanMarkdown = raw.replace(match[0], "").trim();
+  return { cleanMarkdown, artifact };
+}
+
+export function RichMessageBody({
+  content,
+  artifact,
+  onOpenArtifact,
+}: {
+  content: string;
+  artifact?: ArtifactItem | null;
+  onOpenArtifact?: (art: ArtifactItem) => void;
+}) {
+  const { cleanMarkdown, artifact: inlineArt } = extractArtifactFromContent(content);
+  const effectiveArtifact = artifact || inlineArt;
+
+  // Split by fenced code blocks or display math $$...$$
+  const segments = cleanMarkdown.split(/(```[\s\S]*?```|\$\$[\s\S]*?\$\$)/g);
 
   return (
-    <div className="space-y-3 text-[15.5px] leading-[1.72] text-[var(--text-main)]">
-      {segments.map((segment, idx) => {
-        if (segment.startsWith("```") && segment.endsWith("```")) {
-          const inner = segment.slice(3, -3);
-          const firstNewline = inner.indexOf("\n");
-          const lang = firstNewline >= 0 ? inner.slice(0, firstNewline).trim() : "";
-          const code = firstNewline >= 0 ? inner.slice(firstNewline + 1) : inner;
+    <div className="space-y-2.5 text-[15px] leading-7 text-[var(--text-main)]">
+      {segments.map((seg, idx) => {
+        if (!seg) return null;
+
+        if (seg.startsWith("```") && seg.endsWith("```")) {
+          const inner = seg.slice(3, -3);
+          const firstNl = inner.indexOf("\n");
+          const lang = firstNl > -1 ? inner.slice(0, firstNl).trim() : "";
+          const code = firstNl > -1 ? inner.slice(firstNl + 1) : inner;
           return <SyntaxCodeBlock key={idx} language={lang} code={code} />;
         }
-        return <MarkdownBlocks key={idx} segment={segment} />;
+
+        if (seg.startsWith("$$") && seg.endsWith("$$")) {
+          return <MathSpan key={idx} tex={seg.slice(2, -2).trim()} display />;
+        }
+
+        // Parse markdown blocks (tables, headings, lists, blockquotes, paragraphs)
+        const lines = seg.split("\n");
+        const blocks: React.ReactNode[] = [];
+        let i = 0;
+
+        while (i < lines.length) {
+          const line = lines[i];
+          const trimmed = line.trim();
+
+          if (!trimmed) {
+            i++;
+            continue;
+          }
+
+          // Horizontal rule
+          if (/^[-*_]{3,}$/.test(trimmed)) {
+            blocks.push(<hr key={i} className="my-4 border-[var(--border-glass)]" />);
+            i++;
+            continue;
+          }
+
+          // Markdown table detection
+          if (trimmed.includes("|") && i + 1 < lines.length && /^\s*\|?[\s:-]+\|[\s|:-]*$/.test(lines[i + 1])) {
+            const headers = trimmed
+              .replace(/^\||\|$/g, "")
+              .split("|")
+              .map((c) => c.trim());
+            i += 2;
+            const rows: string[][] = [];
+            while (i < lines.length && lines[i].trim().includes("|")) {
+              rows.push(
+                lines[i]
+                  .trim()
+                  .replace(/^\||\|$/g, "")
+                  .split("|")
+                  .map((c) => c.trim())
+              );
+              i++;
+            }
+            blocks.push(
+              <div
+                key={`tbl_${i}`}
+                className="my-3 overflow-x-auto rounded-2xl border border-[var(--border-glass)] bg-[var(--bg-glass)]"
+              >
+                <table className="w-full border-collapse text-left text-[13px]">
+                  <thead>
+                    <tr className="border-b border-[var(--border-glass)] bg-[var(--accent-soft)]">
+                      {headers.map((h, hi) => (
+                        <th key={hi} className="px-3.5 py-2.5 font-semibold text-[var(--text-main)]">
+                          {renderInline(h)}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((r, ri) => (
+                      <tr
+                        key={ri}
+                        className="border-b border-[var(--border-glass)] last:border-b-0 hover:bg-emerald-500/5"
+                      >
+                        {headers.map((_, ci) => (
+                          <td key={ci} className="px-3.5 py-2.5 align-top text-[var(--text-main)]">
+                            {renderInline(r[ci] || "")}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
+            continue;
+          }
+
+          // Headings
+          const hMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
+          if (hMatch) {
+            const lvl = hMatch[1].length;
+            const cls =
+              lvl === 1
+                ? "mt-5 font-serif text-2xl font-semibold tracking-tight"
+                : lvl === 2
+                ? "mt-4 font-serif text-xl font-semibold tracking-tight"
+                : "mt-3 text-base font-semibold";
+            blocks.push(
+              <div key={i} className={cls}>
+                {renderInline(hMatch[2])}
+              </div>
+            );
+            i++;
+            continue;
+          }
+
+          // Blockquote
+          if (trimmed.startsWith(">")) {
+            const quoteLines: string[] = [];
+            while (i < lines.length && lines[i].trim().startsWith(">")) {
+              quoteLines.push(lines[i].trim().replace(/^>\s?/, ""));
+              i++;
+            }
+            blocks.push(
+              <blockquote
+                key={`q_${i}`}
+                className="my-2.5 rounded-r-xl border-l-2 border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-2 text-sm text-[var(--text-main)]"
+              >
+                {renderInline(quoteLines.join(" "))}
+              </blockquote>
+            );
+            continue;
+          }
+
+          // Bullet list
+          if (/^[-*•]\s+/.test(trimmed)) {
+            const items: string[] = [];
+            while (i < lines.length && /^[-*•]\s+/.test(lines[i].trim())) {
+              items.push(lines[i].trim().replace(/^[-*•]\s+/, ""));
+              i++;
+            }
+            blocks.push(
+              <ul key={`ul_${i}`} className="my-2 list-disc space-y-1.5 pl-5 marker:text-[var(--accent)]">
+                {items.map((it, ii) => (
+                  <li key={ii}>{renderInline(it)}</li>
+                ))}
+              </ul>
+            );
+            continue;
+          }
+
+          // Numbered list
+          if (/^\d+\.\s+/.test(trimmed)) {
+            const items: string[] = [];
+            while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
+              items.push(lines[i].trim().replace(/^\d+\.\s+/, ""));
+              i++;
+            }
+            blocks.push(
+              <ol key={`ol_${i}`} className="my-2 list-decimal space-y-1.5 pl-5 marker:font-semibold marker:text-[var(--accent)]">
+                {items.map((it, ii) => (
+                  <li key={ii}>{renderInline(it)}</li>
+                ))}
+              </ol>
+            );
+            continue;
+          }
+
+          // Regular paragraph
+          blocks.push(
+            <p key={i} className="whitespace-pre-wrap">
+              {renderInline(line)}
+            </p>
+          );
+          i++;
+        }
+
+        return <React.Fragment key={idx}>{blocks}</React.Fragment>;
       })}
+
+      {effectiveArtifact && onOpenArtifact && (
+        <button
+          type="button"
+          onClick={() => onOpenArtifact(effectiveArtifact)}
+          className="mt-3 flex w-full max-w-md items-center justify-between gap-3 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-glass)] px-4 py-3 text-left transition hover:border-emerald-400/60 hover:bg-[var(--accent-soft)]"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-[var(--accent)]">
+              <Layers className="h-4 w-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="truncate text-sm font-semibold text-[var(--text-main)]">
+                {effectiveArtifact.title}
+              </div>
+              <div className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                {effectiveArtifact.type} · Open in Liquid Studio
+              </div>
+            </div>
+          </div>
+          <span className="rounded-lg bg-emerald-500/20 px-2.5 py-1 text-xs font-medium text-[var(--accent)]">
+            Open
+          </span>
+        </button>
+      )}
     </div>
   );
 }
