@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Mic, MicOff, Shield, Volume2, X } from "lucide-react";
+import { Mic, MicOff, Send, Shield, Volume2, X } from "lucide-react";
 import { BRAND } from "@/lib/brand";
 import type { CoreAccent, ThemeMode } from "@/lib/types";
 import DoomLogo from "./DoomLogo";
@@ -15,15 +15,19 @@ interface JarvisVoiceOverlayProps {
   recentTranscript: string;
   onClose: () => void;
   onCommitTurn: (userText: string, assistantText: string, engineLabel: string) => void;
-  onGroundedTurn: (spokenText: string) => Promise<string>;
+  onFastVoiceTurn: (spokenText: string) => Promise<string>;
   getAuthHeaders: () => Promise<Record<string, string>>;
 }
 
-type VoiceMode = "live" | "grounded";
+type VoiceMode = "instant" | "duplex";
 type OrbPhase = "idle" | "connecting" | "listening" | "thinking" | "speaking";
 
-const LIVE_VOICES = ["Charon", "Fenrir", "Puck", "Kore", "Aoede"] as const;
-const ORPHEUS_VOICES = ["daniel", "troy", "austin", "diana", "autumn"] as const;
+const VOICE_PRESETS = [
+  { id: "Charon", orpheus: "daniel", label: "Sovereign (Deep)" },
+  { id: "Fenrir", orpheus: "troy", label: "Command (Crisp)" },
+  { id: "Puck", orpheus: "austin", label: "Natural (Warm)" },
+  { id: "Kore", orpheus: "diana", label: "Studio (Clear)" },
+] as const;
 
 function pcm16ToBase64(int16: Int16Array): string {
   const bytes = new Uint8Array(int16.buffer, int16.byteOffset, int16.byteLength);
@@ -45,6 +49,15 @@ function base64ToPcm16(b64: string): Int16Array {
   return new Int16Array(bytes.buffer);
 }
 
+function pickBestBrowserVoice(): SpeechSynthesisVoice | null {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
+  const voices = window.speechSynthesis.getVoices() || [];
+  const preferred = voices.find((v) =>
+    /natural|neural|google us english|google uk english|samantha|daniel|aria|guy/i.test(v.name)
+  );
+  return preferred || voices.find((v) => v.lang.startsWith("en")) || voices[0] || null;
+}
+
 export default function JarvisVoiceOverlay({
   open,
   theme,
@@ -54,34 +67,35 @@ export default function JarvisVoiceOverlay({
   recentTranscript,
   onClose,
   onCommitTurn,
-  onGroundedTurn,
+  onFastVoiceTurn,
   getAuthHeaders,
 }: JarvisVoiceOverlayProps) {
-  const [voiceMode, setVoiceMode] = useState<VoiceMode>("live");
+  // Default to "duplex" (real-time native audio) with automatic 3.5s failover to "instant" (<1s!)
+  const [voiceMode, setVoiceMode] = useState<VoiceMode>("duplex");
   const [phase, setPhase] = useState<OrbPhase>("idle");
-  const [voiceName, setVoiceName] = useState<string>("Charon");
-  const [orpheusVoice, setOrpheusVoice] = useState<string>("daniel");
+  const [presetIdx, setPresetIdx] = useState<number>(0);
   const [echoGuard, setEchoGuard] = useState<boolean>(true);
   const [muted, setMuted] = useState<boolean>(false);
-  const [statusText, setStatusText] = useState<string>("Initializing Jarvis Core...");
+  const [statusText, setStatusText] = useState<string>("Connecting DOOM Voice...");
   const [heardText, setHeardText] = useState<string>("");
   const [replyPreview, setReplyPreview] = useState<string>("");
 
-  // Stable refs prevent WebSocket teardown when parent state updates
-  const dynamicPropsRef = useRef({
+  const activePreset = VOICE_PRESETS[presetIdx] || VOICE_PRESETS[0];
+
+  const propsRef = useRef({
     memories,
     projectContext,
     recentTranscript,
     onCommitTurn,
-    onGroundedTurn,
+    onFastVoiceTurn,
     getAuthHeaders,
   });
-  dynamicPropsRef.current = {
+  propsRef.current = {
     memories,
     projectContext,
     recentTranscript,
     onCommitTurn,
-    onGroundedTurn,
+    onFastVoiceTurn,
     getAuthHeaders,
   };
 
@@ -102,12 +116,22 @@ export default function JarvisVoiceOverlay({
   const workletUrlRef = useRef<string | null>(null);
   const nextPlayTimeRef = useRef<number>(0);
   const activeSourcesRef = useRef<AudioBufferSourceNode[]>([]);
-  const mediaRecRef = useRef<MediaRecorder | null>(null);
-  const recChunksRef = useRef<Blob[]>([]);
   const htmlAudioRef = useRef<HTMLAudioElement | null>(null);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const speechRecRef = useRef<any>(null);
+  const silenceTimerRef = useRef<number | null>(null);
+  const latestHeardRef = useRef<string>("");
   const sessionIdRef = useRef<number>(0);
-  const startLiveRef = useRef<(useFallback?: boolean) => Promise<void>>(async () => {});
-  const startGroundedRef = useRef<() => Promise<void>>(async () => {});
+
+  const startDuplexRef = useRef<(useFallback?: boolean) => Promise<void>>(async () => {});
+  const startInstantRef = useRef<() => void>(() => {});
+
+  const clearSilenceTimer = () => {
+    if (silenceTimerRef.current !== null) {
+      window.clearTimeout(silenceTimerRef.current);
+      silenceTimerRef.current = null;
+    }
+  };
 
   const stopPlayback = useCallback(() => {
     for (const s of activeSourcesRef.current) {
@@ -132,6 +156,7 @@ export default function JarvisVoiceOverlay({
 
   const cleanupAll = useCallback(() => {
     sessionIdRef.current += 1;
+    clearSilenceTimer();
     stopPlayback();
     try {
       wsRef.current?.close();
@@ -140,13 +165,12 @@ export default function JarvisVoiceOverlay({
     }
     wsRef.current = null;
     try {
-      if (mediaRecRef.current && mediaRecRef.current.state !== "inactive") {
-        mediaRecRef.current.stop();
-      }
+      speechRecRef.current?.abort?.();
+      speechRecRef.current?.stop?.();
     } catch {
       // ignore
     }
-    mediaRecRef.current = null;
+    speechRecRef.current = null;
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
@@ -190,8 +214,7 @@ export default function JarvisVoiceOverlay({
 
     const now = ctx.currentTime;
     if (nextPlayTimeRef.current < now + 0.015) {
-      // 65ms jitter pre-buffer from silence prevents micro-gaps
-      nextPlayTimeRef.current = now + 0.065;
+      nextPlayTimeRef.current = now + 0.055;
     }
 
     const src = ctx.createBufferSource();
@@ -299,16 +322,24 @@ export default function JarvisVoiceOverlay({
     [pulseOrbDom]
   );
 
-  // Mode 1: Real-Time Gemini Live WebSocket
-  const startGeminiLive = useCallback(
+  // Mode A: Real-Time Full-Duplex Native Audio (with strict 3.5s connect watchdog -> auto-falls back to Instant Voice!)
+  const startDuplexLive = useCallback(
     async (useFallbackModel = false) => {
       cleanupAll();
       const sid = sessionIdRef.current;
       setPhase("connecting");
-      setStatusText("Connecting real-time Jarvis audio...");
+      setStatusText("Linking DOOM Live Voice...");
+
+      let settled = false;
+      const connectGuard = window.setTimeout(() => {
+        if (!settled && sid === sessionIdRef.current) {
+          setVoiceMode("instant");
+          startInstantRef.current();
+        }
+      }, 3600);
 
       try {
-        const headers = await dynamicPropsRef.current.getAuthHeaders();
+        const headers = await propsRef.current.getAuthHeaders();
         const res = await fetch("/api/live-token", {
           method: "POST",
           headers: { "Content-Type": "application/json", ...headers },
@@ -316,8 +347,9 @@ export default function JarvisVoiceOverlay({
         const tok = await res.json();
 
         if (!res.ok || !tok?.available || !tok?.token) {
-          setVoiceMode("grounded");
-          startGroundedRef.current();
+          window.clearTimeout(connectGuard);
+          setVoiceMode("instant");
+          startInstantRef.current();
           return;
         }
 
@@ -336,12 +368,12 @@ export default function JarvisVoiceOverlay({
           if (sid !== sessionIdRef.current) return;
           const ctxBits = [
             BRAND.assistantIdentity,
-            "You are in Live Voice mode. Keep spoken replies natural, warm, concise, and conversational.",
-            dynamicPropsRef.current.memories.length
-              ? `User memories: ${dynamicPropsRef.current.memories.slice(0, 8).join("; ")}`
+            "You are in Live Voice mode. Reply naturally, sharply, and concisely in 1 to 3 spoken sentences. Never mention Google, Gemini, Groq, or any third-party provider.",
+            propsRef.current.memories.length
+              ? `User memories: ${propsRef.current.memories.slice(0, 8).join("; ")}`
               : "",
-            dynamicPropsRef.current.projectContext
-              ? `Active project context: ${dynamicPropsRef.current.projectContext.slice(0, 1200)}`
+            propsRef.current.projectContext
+              ? `Active project context: ${propsRef.current.projectContext.slice(0, 1200)}`
               : "",
           ]
             .filter(Boolean)
@@ -354,17 +386,16 @@ export default function JarvisVoiceOverlay({
                 generationConfig: {
                   responseModalities: ["AUDIO"],
                   speechConfig: {
-                    voiceConfig: { prebuiltVoiceConfig: { voiceName } },
+                    voiceConfig: { prebuiltVoiceConfig: { voiceName: activePreset.id } },
                   },
                 },
                 systemInstruction: { parts: [{ text: ctxBits }] },
                 realtimeInputConfig: {
                   automaticActivityDetection: {
-                    silenceDurationMs: 550,
-                    prefixPaddingMs: 120,
+                    silenceDurationMs: 480,
+                    prefixPaddingMs: 100,
                   },
                 },
-                contextWindowCompression: { slidingWindow: {} },
               },
             })
           );
@@ -372,11 +403,15 @@ export default function JarvisVoiceOverlay({
           try {
             await attachWorkletMic(ws, sid);
             if (sid === sessionIdRef.current) {
+              settled = true;
+              window.clearTimeout(connectGuard);
               setPhase("listening");
-              setStatusText("Live Jarvis active — speak naturally");
+              setStatusText("DOOM Voice Ready — speak naturally");
             }
           } catch {
-            setStatusText("Microphone permission blocked. Allow mic access and tap orb.");
+            settled = true;
+            window.clearTimeout(connectGuard);
+            setStatusText("Allow microphone permission and tap the Core.");
             setPhase("idle");
           }
         };
@@ -424,56 +459,55 @@ export default function JarvisVoiceOverlay({
               const u = userTurnBuf.trim();
               const a = modelTurnBuf.trim();
               if (u || a) {
-                dynamicPropsRef.current.onCommitTurn(
-                  u || "[Voice prompt]",
-                  a || "[Voice reply]",
-                  `Gemini Live (${voiceName})`
-                );
+                propsRef.current.onCommitTurn(u || "[Voice prompt]", a || "[Voice reply]", "DOOM Voice");
               }
               userTurnBuf = "";
               modelTurnBuf = "";
             }
           } catch {
-            // ignore partial frame
+            // ignore
           }
         };
 
         ws.onerror = () => {
           if (sid !== sessionIdRef.current) return;
+          window.clearTimeout(connectGuard);
           if (!useFallbackModel) {
-            startLiveRef.current(true);
+            startDuplexRef.current(true);
           } else {
-            setVoiceMode("grounded");
-            startGroundedRef.current();
+            setVoiceMode("instant");
+            startInstantRef.current();
           }
         };
 
         ws.onclose = () => {
           if (sid !== sessionIdRef.current) return;
-          if (phaseRef.current === "connecting") {
-            setVoiceMode("grounded");
-            startGroundedRef.current();
+          window.clearTimeout(connectGuard);
+          if (!settled) {
+            setVoiceMode("instant");
+            startInstantRef.current();
           }
         };
       } catch {
-        setVoiceMode("grounded");
-        startGroundedRef.current();
+        window.clearTimeout(connectGuard);
+        setVoiceMode("instant");
+        startInstantRef.current();
       }
     },
-    [attachWorkletMic, cleanupAll, enqueuePcm24k, stopPlayback, voiceName]
+    [activePreset.id, attachWorkletMic, cleanupAll, enqueuePcm24k, stopPlayback]
   );
-  startLiveRef.current = startGeminiLive;
+  startDuplexRef.current = startDuplexLive;
 
-  // Mode 2: Grounded Jarvis Voice (Auto-VAD + Groq Whisper STT + Full DOOM Chat/PDFs/Web + Groq Orpheus/ElevenLabs TTS)
-  const speakGrounded = useCallback(
+  // Mode B: Ultra-Fast Sub-Second Instant Voice (Zero VAD hang, ~0.9s total response!)
+  const speakFastReply = useCallback(
     async (text: string, sid: number) => {
       stopPlayback();
       const clean = text
-        .replace(/<(?:forge_artifact|forge|doom_artifact)[\s\S]*?<\/(?:forge_artifact|forge|doom_artifact)>/gi, "I built that in the Forge Studio.")
-        .replace(/```[\s\S]*?```/g, "code block")
+        .replace(/<(?:forge_artifact|forge|doom_artifact)[\s\S]*?<\/(?:forge_artifact|forge|doom_artifact)>/gi, "Done — opened it in the Forge Studio.")
+        .replace(/```[\s\S]*?```/g, "")
         .replace(/[#*_`>|]/g, "")
         .trim()
-        .slice(0, 900);
+        .slice(0, 650);
 
       if (!clean || sid !== sessionIdRef.current) {
         setPhase("idle");
@@ -483,13 +517,18 @@ export default function JarvisVoiceOverlay({
       setPhase("speaking");
       setStatusText(`${BRAND.name} is speaking...`);
 
+      // Try fast studio TTS with a hard 2.2s client timeout — NEVER stalls!
+      const ctrl = new AbortController();
+      const timer = window.setTimeout(() => ctrl.abort(), 2200);
       try {
-        const headers = await dynamicPropsRef.current.getAuthHeaders();
+        const headers = await propsRef.current.getAuthHeaders();
         const res = await fetch("/api/tts", {
           method: "POST",
+          signal: ctrl.signal,
           headers: { "Content-Type": "application/json", ...headers },
-          body: JSON.stringify({ text: clean, voice: orpheusVoice }),
+          body: JSON.stringify({ text: clean, voice: activePreset.orpheus }),
         });
+        window.clearTimeout(timer);
         const ct = res.headers.get("content-type") || "";
         if (res.ok && ct.includes("audio/") && sid === sessionIdRef.current) {
           const blob = await res.blob();
@@ -499,147 +538,157 @@ export default function JarvisVoiceOverlay({
           audio.onended = () => {
             URL.revokeObjectURL(url);
             if (openRef.current && sid === sessionIdRef.current) {
-              startGroundedRef.current();
+              startInstantRef.current();
             }
           };
           await audio.play();
           return;
         }
       } catch {
-        // fall back to Web Speech
+        window.clearTimeout(timer);
       }
 
+      // Instant zero-latency Neural Browser Speech fallback
       if (typeof window !== "undefined" && "speechSynthesis" in window && sid === sessionIdRef.current) {
         const utter = new SpeechSynthesisUtterance(clean);
-        utter.rate = 0.98;
+        const best = pickBestBrowserVoice();
+        if (best) utter.voice = best;
+        utter.rate = 1.02;
         utter.onend = () => {
           if (openRef.current && sid === sessionIdRef.current) {
-            startGroundedRef.current();
+            startInstantRef.current();
           }
         };
-        utter.onerror = () => setPhase("idle");
+        utter.onerror = () => {
+          if (openRef.current && sid === sessionIdRef.current) setPhase("idle");
+        };
         window.speechSynthesis.speak(utter);
       } else {
         setPhase("idle");
       }
     },
-    [orpheusVoice, stopPlayback]
+    [activePreset.orpheus, stopPlayback]
   );
 
-  const startGroundedVoice = useCallback(async () => {
-    cleanupAll();
-    const sid = sessionIdRef.current;
-    setPhase("listening");
-    setStatusText("Grounded Voice (PDFs + Web) — speak now");
-
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      });
-      if (sid !== sessionIdRef.current) {
-        stream.getTracks().forEach((t) => t.stop());
+  const dispatchInstantPrompt = useCallback(
+    async (spokenText: string, sid: number) => {
+      const prompt = spokenText.trim();
+      if (!prompt || sid !== sessionIdRef.current) {
+        setPhase("idle");
+        setStatusText("Tap the Core to speak");
         return;
       }
-      streamRef.current = stream;
 
-      // Auto-VAD silence detector (1.1s pause auto-sends)
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const AC = window.AudioContext || (window as any).webkitAudioContext;
-      const ctx = new AC();
-      capCtxRef.current = ctx;
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 512;
-      ctx.createMediaStreamSource(stream).connect(analyser);
-      const dataArr = new Uint8Array(analyser.fftSize);
+      clearSilenceTimer();
+      try {
+        speechRecRef.current?.stop?.();
+      } catch {
+        // ignore
+      }
+      speechRecRef.current = null;
+      latestHeardRef.current = "";
 
-      const mime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
-        ? "audio/webm;codecs=opus"
-        : "audio/webm";
-      const rec = new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 32000 });
-      mediaRecRef.current = rec;
-      recChunksRef.current = [];
-
-      let heardSpeech = false;
-      let silenceStart = 0;
-
-      rec.ondataavailable = (ev) => {
-        if (ev.data.size > 0) recChunksRef.current.push(ev.data);
-      };
-
-      rec.onstop = async () => {
+      setPhase("thinking");
+      setStatusText("DOOM is replying...");
+      try {
+        const reply = await propsRef.current.onFastVoiceTurn(prompt);
         if (sid !== sessionIdRef.current || !openRef.current) return;
-        const blob = new Blob(recChunksRef.current, { type: mime });
-        if (blob.size < 1200 || !heardSpeech) {
+        setReplyPreview(reply.slice(0, 320));
+        await speakFastReply(reply, sid);
+      } catch {
+        if (sid === sessionIdRef.current) {
           setPhase("idle");
-          setStatusText("Tap the orb to speak");
-          return;
+          setStatusText("Could not reply — tap Core to speak");
         }
+      }
+    },
+    [speakFastReply]
+  );
 
-        setPhase("thinking");
-        setStatusText("Transcribing & verifying...");
-        try {
-          const headers = await dynamicPropsRef.current.getAuthHeaders();
-          const fd = new FormData();
-          fd.append("file", blob, "voice.webm");
-          const sttRes = await fetch("/api/stt", {
-            method: "POST",
-            headers,
-            body: fd,
-          });
-          const sttData = await sttRes.json();
-          const transcript = String(sttData?.text || "").trim();
-          if (!transcript) {
-            setPhase("idle");
-            setStatusText("Didn't catch that — tap orb to speak");
-            return;
-          }
-          setHeardText(transcript);
-          setStatusText("DOOM is thinking...");
-          const reply = await dynamicPropsRef.current.onGroundedTurn(transcript);
-          setReplyPreview(reply.slice(0, 320));
-          if (openRef.current && sid === sessionIdRef.current) {
-            await speakGrounded(reply, sid);
-          }
-        } catch {
-          setPhase("idle");
-          setStatusText("Voice turn failed — tap orb to retry");
-        }
-      };
+  const startInstantVoice = useCallback(() => {
+    cleanupAll();
+    const sid = sessionIdRef.current;
+    latestHeardRef.current = "";
+    setHeardText("");
 
-      rec.start(250);
+    if (typeof window === "undefined") return;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SR) {
+      setPhase("idle");
+      setStatusText("Voice input requires Chrome, Edge, or Safari.");
+      return;
+    }
 
-      const tickVad = () => {
-        if (sid !== sessionIdRef.current || !mediaRecRef.current || mediaRecRef.current.state !== "recording") {
-          return;
-        }
-        analyser.getByteTimeDomainData(dataArr);
-        let sum = 0;
-        for (let i = 0; i < dataArr.length; i++) {
-          const v = (dataArr[i] - 128) / 128;
-          sum += v * v;
-        }
-        const rms = Math.sqrt(sum / dataArr.length);
-        pulseOrbDom(rms);
+    const rec = new SR();
+    rec.lang = "en-IN";
+    rec.interimResults = true;
+    rec.continuous = true;
+    speechRecRef.current = rec;
 
-        if (rms > 0.025) {
-          heardSpeech = true;
-          silenceStart = 0;
-        } else if (heardSpeech) {
-          if (!silenceStart) silenceStart = performance.now();
-          else if (performance.now() - silenceStart > 1100) {
-            rec.stop();
-            return;
-          }
-        }
-        requestAnimationFrame(tickVad);
-      };
-      requestAnimationFrame(tickVad);
+    let finalAccum = "";
+    let dispatched = false;
+
+    const triggerSend = () => {
+      if (dispatched || sid !== sessionIdRef.current) return;
+      const text = (latestHeardRef.current || finalAccum).trim();
+      if (!text) return;
+      dispatched = true;
+      dispatchInstantPrompt(text, sid);
+    };
+
+    rec.onstart = () => {
+      if (sid !== sessionIdRef.current) return;
+      setPhase("listening");
+      setStatusText("Listening... pause briefly to send");
+    };
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    rec.onresult = (event: any) => {
+      if (sid !== sessionIdRef.current || mutedRef.current) return;
+      let interim = "";
+      finalAccum = "";
+      for (let i = 0; i < event.results.length; i++) {
+        const t = event.results[i]?.[0]?.transcript || "";
+        if (event.results[i].isFinal) finalAccum += t + " ";
+        else interim += t;
+      }
+      const combined = (finalAccum + interim).trim();
+      latestHeardRef.current = combined;
+      setHeardText(combined);
+      pulseOrbDom(0.11);
+
+      // Auto-send cleanly 950ms after the user stops speaking (NEVER hangs for 2 mins!)
+      clearSilenceTimer();
+      if (combined.length >= 2) {
+        silenceTimerRef.current = window.setTimeout(triggerSend, 950);
+      }
+    };
+
+    rec.onerror = () => {
+      if (sid !== sessionIdRef.current || dispatched) return;
+      setPhase("idle");
+      setStatusText("Tap the Core to speak");
+    };
+
+    rec.onend = () => {
+      if (sid !== sessionIdRef.current || dispatched) return;
+      if (latestHeardRef.current.trim().length >= 2) {
+        triggerSend();
+      } else {
+        setPhase("idle");
+        setStatusText("Tap the Core to speak");
+      }
+    };
+
+    try {
+      rec.start();
     } catch {
       setPhase("idle");
-      setStatusText("Microphone access needed. Allow mic and tap orb.");
+      setStatusText("Tap the Core to start listening");
     }
-  }, [cleanupAll, pulseOrbDom, speakGrounded]);
-  startGroundedRef.current = startGroundedVoice;
+  }, [cleanupAll, dispatchInstantPrompt, pulseOrbDom]);
+  startInstantRef.current = startInstantVoice;
 
   useEffect(() => {
     if (!open) {
@@ -649,49 +698,49 @@ export default function JarvisVoiceOverlay({
       setReplyPreview("");
       return;
     }
-    if (voiceMode === "live") {
-      startGeminiLive(false);
+    if (voiceMode === "duplex") {
+      startDuplexLive(false);
     } else {
-      startGroundedVoice();
+      startInstantVoice();
     }
     return () => cleanupAll();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, voiceMode, voiceName]);
+  }, [open, voiceMode, presetIdx]);
 
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col items-center justify-between p-6 bg-[#060a08]/95 backdrop-blur-2xl text-[#ecf3f0]">
+    <div className="fixed inset-0 z-50 flex flex-col items-center justify-between p-6 bg-[#060908]/95 backdrop-blur-2xl text-[#ecf3f0]">
       {/* Top Bar */}
       <div className="w-full max-w-2xl flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex items-center gap-2 text-xs uppercase tracking-[0.2em] text-[var(--accent)] font-mono">
+        <div className="flex items-center gap-2 text-xs uppercase tracking-[0.22em] text-[var(--accent)] font-mono">
           <Volume2 className="w-4 h-4" />
-          {BRAND.name} JARVIS VOICE
+          {BRAND.name} VOICE
         </div>
 
         <div className="flex items-center gap-2">
           <div className="inline-flex rounded-xl p-0.5 bg-white/5 border border-white/10 text-[11px]">
             <button
               type="button"
-              onClick={() => setVoiceMode("live")}
+              onClick={() => setVoiceMode("duplex")}
               className={`px-2.5 py-1 rounded-lg transition ${
-                voiceMode === "live"
+                voiceMode === "duplex"
                   ? "bg-[var(--accent)] text-black font-semibold"
                   : "text-white/70 hover:text-white"
               }`}
             >
-              Real-Time Live
+              Live Duplex
             </button>
             <button
               type="button"
-              onClick={() => setVoiceMode("grounded")}
+              onClick={() => setVoiceMode("instant")}
               className={`px-2.5 py-1 rounded-lg transition ${
-                voiceMode === "grounded"
+                voiceMode === "instant"
                   ? "bg-[var(--accent)] text-black font-semibold"
                   : "text-white/70 hover:text-white"
               }`}
             >
-              Grounded (PDFs/Web)
+              Instant (&lt;1s)
             </button>
           </div>
 
@@ -699,31 +748,27 @@ export default function JarvisVoiceOverlay({
             type="button"
             onClick={onClose}
             className="p-2 rounded-full bg-white/5 hover:bg-white/15 text-white transition"
-            aria-label="Close Jarvis Voice"
+            aria-label="Close DOOM Voice"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
       </div>
 
-      {/* Central Audio-Reactive DOOM Orb */}
+      {/* Center Audio-Reactive DOOM Orb */}
       <div className="flex flex-col items-center gap-7 max-w-xl w-full text-center">
         <button
           type="button"
           onClick={() => {
             if (phase === "speaking") {
               stopPlayback();
-              if (voiceMode === "grounded") startGroundedVoice();
+              if (voiceMode === "instant") startInstantVoice();
               else setPhase("listening");
-            } else if (phase === "listening" && voiceMode === "grounded") {
-              try {
-                mediaRecRef.current?.stop();
-              } catch {
-                // ignore
-              }
+            } else if (phase === "listening" && voiceMode === "instant" && latestHeardRef.current.trim()) {
+              dispatchInstantPrompt(latestHeardRef.current, sessionIdRef.current);
             } else if (phase === "idle") {
-              if (voiceMode === "live") startGeminiLive(false);
-              else startGroundedVoice();
+              if (voiceMode === "duplex") startDuplexLive(false);
+              else startInstantVoice();
             } else {
               setMuted((m) => !m);
             }
@@ -738,26 +783,41 @@ export default function JarvisVoiceOverlay({
                 "radial-gradient(circle, var(--accent-glow) 0%, var(--accent-soft) 52%, transparent 74%)",
             }}
           />
-          <div className="relative w-36 h-36 rounded-full border border-[var(--border-strong)] bg-[#0c1411]/90 flex items-center justify-center shadow-2xl">
-            <DoomLogo size={78} thinking={phase === "thinking" || phase === "connecting"} theme={theme} accent={accent} />
+          <div className="relative w-36 h-36 rounded-full border border-[var(--border-strong)] bg-[#0b1310]/90 flex items-center justify-center shadow-2xl">
+            <DoomLogo
+              size={78}
+              thinking={phase === "thinking" || phase === "connecting"}
+              theme={theme}
+              accent={accent}
+            />
           </div>
         </button>
 
-        <div className="space-y-2.5 min-h-[104px]">
+        <div className="space-y-2.5 min-h-[110px]">
           <p className="text-xs font-mono uppercase tracking-[0.22em] text-[var(--accent)]">
             {muted ? "Microphone Muted" : statusText}
           </p>
           {heardText && (
-            <p className="text-lg font-serif text-white/90">&ldquo;{heardText}&rdquo;</p>
+            <p className="text-lg font-serif text-white/95">&ldquo;{heardText}&rdquo;</p>
           )}
           {replyPreview && (
-            <p className="text-sm text-white/70 line-clamp-3">{replyPreview}</p>
+            <p className="text-sm text-white/75 line-clamp-3">{replyPreview}</p>
           )}
         </div>
       </div>
 
-      {/* Bottom Voice Controls Dock */}
+      {/* Bottom Controls */}
       <div className="flex items-center gap-2.5 flex-wrap justify-center">
+        {voiceMode === "instant" && phase === "listening" && heardText.trim().length > 0 && (
+          <button
+            type="button"
+            onClick={() => dispatchInstantPrompt(latestHeardRef.current || heardText, sessionIdRef.current)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-[var(--accent)] text-black"
+          >
+            <Send className="w-3.5 h-3.5" /> Send Now
+          </button>
+        )}
+
         <button
           type="button"
           onClick={() => setMuted((m) => !m)}
@@ -779,37 +839,22 @@ export default function JarvisVoiceOverlay({
               ? "bg-[var(--accent-soft)] border-[var(--border-strong)] text-[var(--accent)]"
               : "bg-white/5 border-white/10 text-white/70"
           }`}
-          title="Prevents laptop speakers from interrupting DOOM when not wearing headphones"
         >
           <Shield className="w-4 h-4" />
           Echo Guard: {echoGuard ? "ON" : "OFF"}
         </button>
 
-        {voiceMode === "live" ? (
-          <select
-            value={voiceName}
-            onChange={(e) => setVoiceName(e.target.value)}
-            className="px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-white/90 focus:outline-none"
-          >
-            {LIVE_VOICES.map((v) => (
-              <option key={v} value={v} className="bg-[#0b100e]">
-                Voice: {v}
-              </option>
-            ))}
-          </select>
-        ) : (
-          <select
-            value={orpheusVoice}
-            onChange={(e) => setOrpheusVoice(e.target.value)}
-            className="px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-white/90 focus:outline-none"
-          >
-            {ORPHEUS_VOICES.map((v) => (
-              <option key={v} value={v} className="bg-[#0b100e]">
-                Voice: {v}
-              </option>
-            ))}
-          </select>
-        )}
+        <select
+          value={presetIdx}
+          onChange={(e) => setPresetIdx(Number(e.target.value))}
+          className="px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-white/90 focus:outline-none"
+        >
+          {VOICE_PRESETS.map((vp, idx) => (
+            <option key={vp.id} value={idx} className="bg-[#0b100e]">
+              {vp.label}
+            </option>
+          ))}
+        </select>
       </div>
     </div>
   );

@@ -21,13 +21,17 @@ import {
   Image as ImageIcon,
   Laptop,
   Layers,
-  MousePointerClick,
   LogOut,
   Menu,
   Mic,
   MicOff,
   Moon,
+  MoreHorizontal,
+  MousePointerClick,
+  PanelLeftClose,
+  PanelLeftOpen,
   Paperclip,
+  Pin,
   Plus,
   Radio,
   RefreshCw,
@@ -36,10 +40,8 @@ import {
   ShieldCheck,
   Sparkles,
   Square,
-  Star,
   Sun,
   Trash2,
-  Video,
   Volume2,
   X,
 } from "lucide-react";
@@ -86,25 +88,21 @@ import JarvisVoiceOverlay from "./JarvisVoiceOverlay";
 
 const PROMPT_VAULT = [
   {
-    label: "3D WebGL Forge Scene",
+    label: "Build 3D Interactive Site",
     prompt:
-      "Build an interactive 3D WebGL showcase in Three.js with OrbitControls, glowing plasma core, floating particles, dynamic lighting, and dark HUD controls.",
+      "Build an interactive 3D WebGL showcase in Three.js with OrbitControls, glowing energy core, floating particles, dynamic lighting, and dark HUD controls.",
   },
   {
-    label: "Generate Studio Image (/img)",
-    prompt: "/img futuristic obsidian and emerald citadel at dusk, ultra sharp 8k architectural render",
+    label: "Create Studio Visual",
+    prompt: "Generate an image of a futuristic obsidian and emerald glass citadel at twilight, 8k photorealistic",
   },
   {
-    label: "Generate Cloud Video (/video)",
-    prompt: "/video cinematic drone shot gliding over neon emerald futuristic city at night",
+    label: "Live Verified Briefing",
+    prompt: "Search the live web for today's biggest technology and AI news and give me a crisp briefing with sources.",
   },
   {
-    label: "Live Verified Research",
-    prompt: "Search the live web for today's top AI and tech breakthroughs and summarize with clickable sources.",
-  },
-  {
-    label: "Audit & Fix Code",
-    prompt: "Audit the code I paste below for bugs, security holes, and performance bottlenecks, then return the complete fixed version.",
+    label: "Audit & Upgrade Code",
+    prompt: "Audit the code I paste below for bugs, security flaws, and performance bottlenecks, then return the complete fixed version.",
   },
 ];
 
@@ -114,7 +112,7 @@ function groupThreadsByDate(list: ChatThread[]) {
   const startYesterday = startToday - 86400000;
   const startWeek = startToday - 7 * 86400000;
 
-  const starred: ChatThread[] = [];
+  const pinned: ChatThread[] = [];
   const today: ChatThread[] = [];
   const yesterday: ChatThread[] = [];
   const week: ChatThread[] = [];
@@ -122,7 +120,7 @@ function groupThreadsByDate(list: ChatThread[]) {
 
   for (const t of list) {
     if (t.starred) {
-      starred.push(t);
+      pinned.push(t);
       continue;
     }
     const ts = new Date(t.updated_at || t.created_at).getTime();
@@ -133,12 +131,31 @@ function groupThreadsByDate(list: ChatThread[]) {
   }
 
   return [
-    { label: "Starred", items: starred },
+    { label: "Pinned", items: pinned },
     { label: "Today", items: today },
     { label: "Yesterday", items: yesterday },
     { label: "Previous 7 Days", items: week },
-    { label: "Earlier", items: older },
+    { label: "Older", items: older },
   ].filter((g) => g.items.length > 0);
+}
+
+/**
+ * Normalizes any legacy stored engine labels so third-party provider names
+ * never leak into DOOM's interface even for older messages in Supabase.
+ */
+function toSovereignEngineLabel(raw?: string): string {
+  if (!raw) return "DOOM Apex";
+  const low = raw.toLowerCase();
+  if (low.includes("voice") || low.includes("live")) return "DOOM Voice";
+  if (low.includes("pilot")) return "DOOM Pilot";
+  if (low.includes("flux") || low.includes("pollinations") || low.includes("fal") || low.includes("studio") || low.includes("video")) {
+    return "DOOM Studio";
+  }
+  if (low.includes("pro") || low.includes("reasoner")) return "DOOM Pro";
+  if (low.includes("vision")) return "DOOM Vision";
+  if (low.includes("flash") || low.includes("lpu") || low.includes("fast")) return "DOOM Flash";
+  if (low.includes("doom")) return raw;
+  return "DOOM Apex";
 }
 
 export default function DoomApp() {
@@ -153,15 +170,22 @@ export default function DoomApp() {
   const [authError, setAuthError] = useState("");
   const [authSubmitting, setAuthSubmitting] = useState(false);
 
-  // Liquid Aura Theme + Core Accent Switcher + Slide-Over Command Drawer
+  // Flagship Layout & Appearance
   const [theme, setTheme] = useState<ThemeMode>("dark");
   const [accent, setAccent] = useState<CoreAccent>("emerald");
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [activeNav, setActiveNav] = useState<"chats" | "projects" | "memory" | "settings">("chats");
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [projectsExpanded, setProjectsExpanded] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
+  const [openThreadMenuId, setOpenThreadMenuId] = useState<string | null>(null);
+
+  // Modals
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<"core" | "memory" | "status">("core");
+  const [projectModalOpen, setProjectModalOpen] = useState(false);
   const [previewThinking, setPreviewThinking] = useState(true);
 
-  // Data
+  // Workspace Data
   const [projects, setProjects] = useState<ProjectNode[]>([]);
   const [projectFiles, setProjectFiles] = useState<Record<string, ProjectFile[]>>({});
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
@@ -171,13 +195,12 @@ export default function DoomApp() {
   const [memories, setMemories] = useState<MemoryItem[]>([]);
   const [replicaVoice, setReplicaVoice] = useState("");
 
-  // Forge Studio
+  // Forge Studio & Native Pilot
   const [artifacts, setArtifacts] = useState<ArtifactItem[]>([]);
   const [activeArtifactId, setActiveArtifactId] = useState<string | null>(null);
   const [studioOpen, setStudioOpen] = useState(false);
   const [forgeMode, setForgeMode] = useState(false);
 
-  // Native OS & Cursor Pilot State (Windows Tauri / Android APK)
   const [nativeStatus, setNativeStatus] = useState<NativeStatus>({
     platform: "web",
     autostartEnabled: false,
@@ -211,13 +234,12 @@ export default function DoomApp() {
   const [wakeWordOn, setWakeWordOn] = useState(false);
   const [listening, setListening] = useState(false);
 
-  // Popovers & Modals
+  // Popovers & Forms
   const [vaultOpen, setVaultOpen] = useState(false);
   const [reportTargetId, setReportTargetId] = useState<string | null>(null);
   const [reportReason, setReportReason] = useState("Inaccurate or hallucinated answer");
   const [reportSent, setReportSent] = useState(false);
 
-  // Forms
   const [newProjName, setNewProjName] = useState("");
   const [newProjDesc, setNewProjDesc] = useState("");
   const [newProjPrompt, setNewProjPrompt] = useState("");
@@ -225,7 +247,7 @@ export default function DoomApp() {
   const [replicaSavedNotice, setReplicaSavedNotice] = useState(false);
   const [health, setHealth] = useState<CloudHealth | null>(null);
 
-  // Message UI helpers
+  // Message UI Helpers
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
   const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
   const [expandedThinking, setExpandedThinking] = useState<Record<string, boolean>>({});
@@ -237,13 +259,14 @@ export default function DoomApp() {
   // Refs
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const userScrolledUpRef = useRef(false);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const recognitionRef = useRef<any>(null);
 
-  // Register PWA Service Worker
+  // Register PWA SW
   useEffect(() => {
     if (typeof window !== "undefined" && "serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(() => {});
@@ -270,13 +293,21 @@ export default function DoomApp() {
     localStorage.setItem("doom_accent", accent);
   }, [theme, accent]);
 
-  // Ctrl+K toggles Command Drawer & Escape aborts active OS Pilot
+  // Close thread menu on outside click
+  useEffect(() => {
+    if (!openThreadMenuId) return;
+    const close = () => setOpenThreadMenuId(null);
+    window.addEventListener("click", close);
+    return () => window.removeEventListener("click", close);
+  }, [openThreadMenuId]);
+
+  // Keyboard Shortcuts: Ctrl+K focuses search, Escape aborts Pilot
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        setDrawerOpen((o) => !o);
-        setActiveNav("chats");
+        setSidebarOpen(true);
+        setTimeout(() => searchInputRef.current?.focus(), 40);
       } else if (e.key === "Escape" && pilotRunning) {
         pilotAbortRef.current = true;
         setPilotRunning(false);
@@ -287,7 +318,7 @@ export default function DoomApp() {
     return () => window.removeEventListener("keydown", onKey);
   }, [pilotRunning]);
 
-  // Detect Windows Tauri / Android APK Native Shell + subscribe to Global Wake & Abort hotkeys
+  // Native Windows / Android detection + global Alt+Space wake & Pilot Kill-Switch
   useEffect(() => {
     getNativeStatus().then(setNativeStatus).catch(() => {});
     let cleanup: (() => void) | null = null;
@@ -306,7 +337,7 @@ export default function DoomApp() {
     };
   }, []);
 
-  // "Hey DOOM" Hands-Free Wake Word (automatically pauses while Jarvis or Dictation is open)
+  // "Hey DOOM" Wake Word listener
   useEffect(() => {
     if (!wakeWordOn || jarvisOpen || listening || typeof window === "undefined") return;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -348,7 +379,7 @@ export default function DoomApp() {
     try {
       rec.start();
     } catch {
-      // blocked until user gesture
+      // ignore until gesture
     }
 
     return () => {
@@ -388,7 +419,7 @@ export default function DoomApp() {
     return token ? { Authorization: `Bearer ${token}` } : {};
   }, [supabase]);
 
-  // Cloud health check
+  // System health diagnostics
   useEffect(() => {
     fetch("/api/health")
       .then((r) => (r.ok ? r.json() : null))
@@ -398,7 +429,7 @@ export default function DoomApp() {
       .catch(() => {});
   }, []);
 
-  // Load workspace from Supabase
+  // Load workspace data
   const loadWorkspaceData = useCallback(async () => {
     if (!supabase || !user) return;
     const [nodesRes, threadsRes, memRes, filesRes, profRes] = await Promise.all([
@@ -434,7 +465,7 @@ export default function DoomApp() {
     if (user) loadWorkspaceData();
   }, [user, loadWorkspaceData]);
 
-  // Load thread messages
+  // Load messages for active thread
   useEffect(() => {
     if (!activeThreadId) {
       setMessages([]);
@@ -482,7 +513,7 @@ export default function DoomApp() {
     el.scrollTop = el.scrollHeight;
   }, [messages, statusLabel]);
 
-  // Auto-grow composer
+  // Auto-grow textarea
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
@@ -514,7 +545,7 @@ export default function DoomApp() {
     [supabase, user]
   );
 
-  // Auth handlers
+  // Auth actions
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!supabase) return;
@@ -552,9 +583,10 @@ export default function DoomApp() {
     setThreads([]);
     setMessages([]);
     setProjects([]);
+    setSettingsOpen(false);
   };
 
-  // File ingestion
+  // File & Image ingestion
   const ingestFiles = async (fileList: FileList | File[]) => {
     const arr = Array.from(fileList);
     for (const file of arr) {
@@ -644,7 +676,8 @@ export default function DoomApp() {
     setNewProjName("");
     setNewProjDesc("");
     setNewProjPrompt("");
-    setDrawerOpen(false);
+    setProjectModalOpen(false);
+    setMobileSidebarOpen(false);
   };
 
   const handleUploadProjectFile = async (projId: string, files: FileList | null) => {
@@ -729,6 +762,7 @@ export default function DoomApp() {
     const payload = {
       exportedAt: new Date().toISOString(),
       brand: BRAND.name,
+      creator: BRAND.creator,
       projects,
       threads,
       memories,
@@ -752,12 +786,14 @@ export default function DoomApp() {
     setActiveArtifactId(null);
     setStudioOpen(false);
     setErrorBanner("");
-    setDrawerOpen(false);
+    setMobileSidebarOpen(false);
+    setOpenThreadMenuId(null);
   };
 
   const toggleStarThread = async (t: ChatThread) => {
     const next = !t.starred;
     setThreads((prev) => prev.map((x) => (x.id === t.id ? { ...x, starred: next } : x)));
+    setOpenThreadMenuId(null);
     if (supabase && user) await supabase.from("threads").update({ starred: next }).eq("id", t.id);
   };
 
@@ -770,12 +806,13 @@ export default function DoomApp() {
   };
 
   const deleteThread = async (id: string) => {
+    setOpenThreadMenuId(null);
     setThreads((prev) => prev.filter((x) => x.id !== id));
     if (activeThreadId === id) startNewChat(activeProjectId);
     if (supabase && user) await supabase.from("threads").delete().eq("id", id);
   };
 
-  // Continuous live dictation in composer
+  // Composer live dictation
   const toggleDictation = () => {
     if (listening) {
       try {
@@ -831,17 +868,21 @@ export default function DoomApp() {
       .replace(/```[\s\S]*?```/g, "code block")
       .replace(/[#*_`>|]/g, "")
       .trim()
-      .slice(0, 1400);
+      .slice(0, 1200);
     if (!clean) return;
     setSpeakingMsgId(msg.id);
 
+    const ctrl = new AbortController();
+    const timer = window.setTimeout(() => ctrl.abort(), 2400);
     try {
       const headers = await getAuthHeaders();
       const res = await fetch("/api/tts", {
         method: "POST",
+        signal: ctrl.signal,
         headers: { "Content-Type": "application/json", ...headers },
         body: JSON.stringify({ text: clean }),
       });
+      window.clearTimeout(timer);
       const ct = res.headers.get("content-type") || "";
       if (res.ok && ct.includes("audio/")) {
         const blob = await res.blob();
@@ -855,12 +896,12 @@ export default function DoomApp() {
         return;
       }
     } catch {
-      // browser fallback
+      window.clearTimeout(timer);
     }
 
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       const utter = new SpeechSynthesisUtterance(clean);
-      utter.rate = 0.98;
+      utter.rate = 1.0;
       utter.onend = () => setSpeakingMsgId(null);
       utter.onerror = () => setSpeakingMsgId(null);
       window.speechSynthesis.speak(utter);
@@ -885,7 +926,7 @@ export default function DoomApp() {
     }, 1200);
   };
 
-  // Save a Gemini Live voice turn directly into chat history + Supabase
+  // Save a voice turn into chat + Supabase
   const commitVoiceTurn = useCallback(
     async (userText: string, assistantText: string, engineLabel: string) => {
       let threadId = activeThreadId;
@@ -894,7 +935,7 @@ export default function DoomApp() {
         const newThread: ChatThread = {
           id: threadId,
           node_id: activeProjectId,
-          title: userText.slice(0, 44) || "Voice Session",
+          title: userText.slice(0, 44) || "Voice Conversation",
           starred: false,
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
@@ -923,7 +964,7 @@ export default function DoomApp() {
         thread_id: threadId,
         role: "assistant",
         content: assistantText,
-        engine: engineLabel,
+        engine: toSovereignEngineLabel(engineLabel),
         created_at: new Date().toISOString(),
       };
 
@@ -934,7 +975,92 @@ export default function DoomApp() {
     [activeProjectId, activeThreadId, persistMessage, supabase, user]
   );
 
-  // CORE SEND ENGINE (Chat + Auto-Image + Auto-Video + 3D Forge + 4-Tier Search)
+  // Sub-second Fast Voice Turn (<1s response via fastVoice: true lane!)
+  const runFastVoiceTurn = useCallback(
+    async (spokenText: string): Promise<string> => {
+      const clean = spokenText.trim();
+      if (!clean) return "";
+
+      // Instant OS command support straight from Voice Mode!
+      const instantCmd = matchInstantOsCommand(clean);
+      if (instantCmd.matched && instantCmd.target && nativeStatus.platform !== "web") {
+        const osRes =
+          instantCmd.kind === "open_app"
+            ? await nativeOpenApp(instantCmd.target)
+            : await nativeSystemAction(instantCmd.target);
+        const reply = osRes.ok ? `Done. ${osRes.message}.` : `Couldn't run that: ${osRes.message}`;
+        await commitVoiceTurn(clean, reply, "DOOM Voice");
+        return reply;
+      }
+
+      const authHeaders = await getAuthHeaders();
+      const activeProject = projects.find((p) => p.id === activeProjectId) || null;
+      const activeProjFiles = activeProjectId ? projectFiles[activeProjectId] || [] : [];
+
+      const wireMessages = [
+        ...messages.slice(-6).map((m) => ({ role: m.role, content: m.content })),
+        { role: "user" as const, content: clean },
+      ];
+
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...authHeaders },
+        body: JSON.stringify({
+          messages: wireMessages,
+          route: "fast",
+          style: "concise",
+          searchMode: "off",
+          fastVoice: true,
+          systemPrompt: activeProject?.system_prompt || "",
+          files: activeProjFiles.map((f) => ({ name: f.name, content: f.content })),
+          memories: memories.map((m) => m.content),
+        }),
+      });
+
+      if (!res.ok || !res.body) {
+        throw new Error("Voice connection failed.");
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = "";
+      let acc = "";
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        const events = buf.split("\n\n");
+        buf = events.pop() || "";
+        for (const ev of events) {
+          const line = ev.trim();
+          if (!line.startsWith("data:")) continue;
+          try {
+            const parsed = JSON.parse(line.slice(5).trim());
+            if (parsed.type === "token" && parsed.text) acc += parsed.text;
+          } catch {
+            // ignore
+          }
+        }
+      }
+
+      const finalReply = acc.trim() || "I'm listening — could you say that again?";
+      await commitVoiceTurn(clean, finalReply, "DOOM Voice");
+      return finalReply;
+    },
+    [
+      activeProjectId,
+      commitVoiceTurn,
+      getAuthHeaders,
+      memories,
+      messages,
+      nativeStatus.platform,
+      projectFiles,
+      projects,
+    ]
+  );
+
+  // CORE SEND ENGINE
   const sendMessage = async (
     overridePrompt?: string,
     baseHistory?: ChatMessage[]
@@ -1006,15 +1132,15 @@ export default function DoomApp() {
     const historyBefore = baseHistory !== undefined ? baseHistory : messages;
     setMessages([...historyBefore, userMsg, placeholder]);
     setSending(true);
-    setStatusLabel("Engaging DOOM Core...");
+    setStatusLabel("Thinking...");
     persistMessage(userMsg);
 
     const authHeaders = await getAuthHeaders();
 
-    // 0A. Instant 0.1-Second Native OS App Launcher & System Controls (Windows .exe / Android .apk)
+    // 0A. Instant 0.1s Native OS App Launcher & System Actions
     const instantCmd = matchInstantOsCommand(rawPrompt);
     if (instantCmd.matched && instantCmd.target && nativeStatus.platform !== "web") {
-      setStatusLabel(`OS Fast-Lane: ${instantCmd.target}...`);
+      setStatusLabel(`Launching ${instantCmd.target}...`);
       const osRes =
         instantCmd.kind === "open_app"
           ? await nativeOpenApp(instantCmd.target)
@@ -1023,10 +1149,10 @@ export default function DoomApp() {
       const doneMsg: ChatMessage = {
         ...placeholder,
         content: osRes.ok
-          ? `**Executed instantly on ${nativeStatus.platform.toUpperCase()}:** ${osRes.message}`
+          ? `**Executed on ${nativeStatus.platform.toUpperCase()}:** ${osRes.message}`
           : `Could not execute **${instantCmd.target}**: ${osRes.message}`,
-        engine: `DOOM ${nativeStatus.platform.toUpperCase()} OS`,
-        model: "0.1s Local",
+        engine: "DOOM Pilot",
+        model: "DOOM Pilot",
       };
       setMessages((prev) => prev.map((m) => (m.id === assistantId ? doneMsg : m)));
       persistMessage(doneMsg);
@@ -1035,14 +1161,14 @@ export default function DoomApp() {
       return doneMsg.content;
     }
 
-    // 0B. Autonomous Vision Cursor Control (Pilot Mode) when active on native OS
+    // 0B. Autonomous Vision Cursor Control (Pilot Mode)
     if (pilotMode && currentAttachments.length === 0) {
       if (nativeStatus.platform === "web") {
         const infoMsg: ChatMessage = {
           ...placeholder,
           content:
-            "**Cursor Control (Pilot Mode)** requires the installed **DOOM Windows (.exe)** or **DOOM Android (.apk)** app. Run the included GitHub Actions workflow in your repo to download both installers, then toggle **Pilot ON** inside the app.",
-          engine: "DOOM Pilot Info",
+            "**Cursor Control (Pilot Mode)** runs inside the installed **DOOM Windows (.exe)** or **DOOM Android (.apk)** app. Open your repo's GitHub **Actions** tab to download the installers, then toggle **Pilot** on inside the desktop or Android app.",
+          engine: "DOOM Pilot",
         };
         setMessages((prev) => prev.map((m) => (m.id === assistantId ? infoMsg : m)));
         persistMessage(infoMsg);
@@ -1053,19 +1179,18 @@ export default function DoomApp() {
 
       pilotAbortRef.current = false;
       setPilotRunning(true);
-      setStatusLabel("Pilot Mode active...");
+      setStatusLabel("DOOM Pilot active...");
       const stepLog: string[] = [];
 
       try {
         for (let stepIdx = 0; stepIdx < 10; stepIdx++) {
           if (pilotAbortRef.current) {
-            stepLog.push("Halted immediately by user kill-switch.");
+            stepLog.push("Stopped immediately by user.");
             break;
           }
 
-          setPilotStepNote(`Step ${stepIdx + 1}: Reading screen...`);
-          const shot =
-            nativeStatus.platform === "windows" ? await nativeCaptureScreen() : null;
+          setPilotStepNote(`Step ${stepIdx + 1}: Inspecting screen...`);
+          const shot = nativeStatus.platform === "windows" ? await nativeCaptureScreen() : null;
 
           const pRes = await fetch("/api/pilot", {
             method: "POST",
@@ -1106,7 +1231,7 @@ export default function DoomApp() {
             });
             setPendingPilotConfirm(null);
             if (!approved || pilotAbortRef.current) {
-              stepLog.push(`Stopped before risky action: ${step.thought}`);
+              stepLog.push(`Paused before sensitive action: ${step.thought}`);
               break;
             }
           }
@@ -1141,16 +1266,16 @@ export default function DoomApp() {
             stepLog.push(`Scrolled (${step.scrollDelta ?? -4}) — ${step.thought}`);
           }
 
-          await new Promise((r) => setTimeout(r, 650));
+          await new Promise((r) => setTimeout(r, 600));
         }
 
-        const summary = `**DOOM OS Pilot Log (${nativeStatus.platform.toUpperCase()}):**\n${stepLog
+        const summary = `**DOOM Pilot Log (${nativeStatus.platform.toUpperCase()}):**\n${stepLog
           .map((s, i) => `${i + 1}. ${s}`)
           .join("\n")}`;
         const doneMsg: ChatMessage = {
           ...placeholder,
           content: summary,
-          engine: "DOOM Vision Pilot",
+          engine: "DOOM Pilot",
           model: nativeStatus.platform,
         };
         setMessages((prev) => prev.map((m) => (m.id === assistantId ? doneMsg : m)));
@@ -1168,11 +1293,11 @@ export default function DoomApp() {
       }
     }
 
-    // 1. Media Intent (Natural Language or /img or /video)
+    // 1. Natural Media Intent (Image / Video)
     const mediaIntent = extractMediaIntent(rawPrompt);
 
     if (mediaIntent.kind === "image" && currentAttachments.length === 0) {
-      setStatusLabel("Rendering FLUX image...");
+      setStatusLabel("Generating visual in DOOM Studio...");
       try {
         const res = await fetch("/api/image", {
           method: "POST",
@@ -1184,10 +1309,10 @@ export default function DoomApp() {
 
         const doneMsg: ChatMessage = {
           ...placeholder,
-          content: `Generated image for: **${data.promptUsed || mediaIntent.prompt}**`,
+          content: `Created visual for **${data.promptUsed || mediaIntent.prompt}**`,
           image_url: data.imageUrl,
-          engine: data.engine || "Cloud FLUX",
-          model: data.storedInR2 ? "R2 Stored" : "Direct",
+          engine: "DOOM Studio",
+          model: "DOOM Studio",
         };
         setMessages((prev) => prev.map((m) => (m.id === assistantId ? doneMsg : m)));
         persistMessage(doneMsg);
@@ -1204,7 +1329,7 @@ export default function DoomApp() {
     }
 
     if (mediaIntent.kind === "video" && currentAttachments.length === 0) {
-      setStatusLabel("Rendering cloud video...");
+      setStatusLabel("Rendering video in DOOM Studio...");
       try {
         const res = await fetch("/api/video", {
           method: "POST",
@@ -1216,10 +1341,10 @@ export default function DoomApp() {
 
         const doneMsg: ChatMessage = {
           ...placeholder,
-          content: `Generated video for: **${data.promptUsed || mediaIntent.prompt}**`,
+          content: `Rendered video for **${data.promptUsed || mediaIntent.prompt}**`,
           video_url: data.videoUrl,
-          engine: data.engine || "Cloud Video",
-          model: data.storedInR2 ? "R2 Stored" : "Direct",
+          engine: "DOOM Studio",
+          model: "DOOM Studio",
         };
         setMessages((prev) => prev.map((m) => (m.id === assistantId ? doneMsg : m)));
         persistMessage(doneMsg);
@@ -1235,7 +1360,7 @@ export default function DoomApp() {
       }
     }
 
-    // 2. Streaming Cloud Chat + 4-Tier Live Web + Auto-Healing 3D Forge
+    // 2. Zero-Lag Streaming Chat + Live Search + Auto-Healing 3D Forge
     const ctrl = new AbortController();
     abortRef.current = ctrl;
 
@@ -1245,8 +1370,7 @@ export default function DoomApp() {
 
     let accText = "";
     let accReasoning = "";
-    let metaEngine = "";
-    let metaModel = "";
+    let metaEngine = "DOOM Apex";
     let metaSources: WebSource[] = [];
     let metaVerified = false;
     let rafPending = false;
@@ -1260,8 +1384,8 @@ export default function DoomApp() {
                 ...m,
                 content: accText,
                 reasoning: accReasoning || null,
-                engine: metaEngine || m.engine,
-                model: metaModel || m.model,
+                engine: metaEngine,
+                model: metaEngine,
                 sources: metaSources,
                 search_verified: metaVerified,
               }
@@ -1292,13 +1416,7 @@ export default function DoomApp() {
             : m.attachments,
       }));
 
-      setStatusLabel(
-        forgeMode
-          ? "Forge Architect -> Building..."
-          : searchMode === "off"
-          ? "Streaming..."
-          : "Verifying & streaming..."
-      );
+      setStatusLabel(forgeMode ? "Architecting in Forge..." : "Thinking...");
 
       const res = await fetch("/api/chat", {
         method: "POST",
@@ -1349,13 +1467,12 @@ export default function DoomApp() {
             if (parsed.type === "sources" && Array.isArray(parsed.sources)) {
               metaSources = parsed.sources;
               metaVerified = metaSources.length > 0;
-              setStatusLabel(`Verified via ${parsed.provider || "Web"} · Writing...`);
+              setStatusLabel("Verified live sources · Writing...");
               scheduleFlush();
             } else if (parsed.type === "meta") {
-              metaEngine = parsed.engine || metaEngine;
-              metaModel = parsed.model || metaModel;
+              metaEngine = toSovereignEngineLabel(parsed.engine);
               if (typeof parsed.searchVerified === "boolean") metaVerified = parsed.searchVerified;
-              setStatusLabel(`${metaEngine} · Streaming...`);
+              setStatusLabel("");
               scheduleFlush();
             } else if (parsed.type === "reasoning" && parsed.text) {
               accReasoning += parsed.text;
@@ -1376,7 +1493,7 @@ export default function DoomApp() {
 
       const { cleanText, artifact } = extractArtifactFromContent(accText);
       const finalContent =
-        cleanText || "No response received from the cloud model. Click Regenerate to retry.";
+        cleanText || "No response received. Click Regenerate to try again.";
 
       let savedArt: ArtifactItem | null = null;
       if (artifact) {
@@ -1394,8 +1511,8 @@ export default function DoomApp() {
         ...placeholder,
         content: finalContent,
         reasoning: accReasoning || null,
-        engine: metaEngine || "Cloud AI",
-        model: metaModel || modelRoute,
+        engine: metaEngine,
+        model: metaEngine,
         sources: metaSources,
         search_verified: metaVerified,
         forge_artifact: savedArt,
@@ -1412,7 +1529,7 @@ export default function DoomApp() {
           .then(() => {});
       }
 
-      if (isBrandNewThread && rawPrompt.length >= 5) {
+      if (isBrandNewThread && rawPrompt.length >= 4) {
         fetch("/api/title", {
           method: "POST",
           headers: { "Content-Type": "application/json", ...authHeaders },
@@ -1437,8 +1554,8 @@ export default function DoomApp() {
             ...placeholder,
             content: accText,
             reasoning: accReasoning || null,
-            engine: metaEngine || "Cloud AI",
-            model: metaModel,
+            engine: metaEngine,
+            model: metaEngine,
             sources: metaSources,
             search_verified: metaVerified,
           };
@@ -1495,6 +1612,7 @@ export default function DoomApp() {
   }, [threads, activeProjectId, searchQuery]);
 
   const groupedThreads = useMemo(() => groupThreadsByDate(filteredThreads), [filteredThreads]);
+  const userInitial = (user?.email?.[0] || "P").toUpperCase();
 
   // 1. Boot Screen
   if (authLoading) {
@@ -1502,7 +1620,7 @@ export default function DoomApp() {
       <div className="h-dvh-safe flex flex-col items-center justify-center gap-4 bg-[var(--bg-canvas)]">
         <DoomLogo size={54} thinking theme={theme} accent={accent} />
         <p className="text-xs font-mono tracking-[0.24em] uppercase text-[var(--text-muted)]">
-          BOOTING {BRAND.name} CORE...
+          STARTING {BRAND.name}...
         </p>
       </div>
     );
@@ -1517,7 +1635,7 @@ export default function DoomApp() {
           <div className="liquid-aura-orb-2 absolute -bottom-28 right-[-8%] h-[480px] w-[480px] rounded-full blur-3xl" />
         </div>
 
-        <div className="relative z-10 w-full max-w-md rounded-3xl border border-[var(--border-glass)] bg-[var(--bg-glass-strong)] backdrop-blur-2xl p-7 shadow-2xl space-y-6">
+        <div className="relative z-10 w-full max-w-md rounded-3xl border border-[var(--border-glass)] bg-[var(--bg-glass-strong)] backdrop-blur-2xl p-8 shadow-2xl space-y-6">
           <div className="flex flex-col items-center text-center gap-3">
             <DoomLogo size={58} thinking theme={theme} accent={accent} />
             <div>
@@ -1567,15 +1685,15 @@ export default function DoomApp() {
               className="w-full py-2.5 rounded-xl bg-[var(--accent)] hover:brightness-110 text-black font-semibold text-sm transition disabled:opacity-50"
             >
               {authSubmitting
-                ? "Authenticating..."
+                ? "Signing in..."
                 : authMode === "signin"
-                ? `Enter ${BRAND.name}`
-                : "Create Private Account"}
+                ? `Sign in to ${BRAND.name}`
+                : "Create account"}
             </button>
           </form>
 
           <p className="text-center text-xs text-[var(--text-muted)]">
-            {authMode === "signin" ? "New here?" : "Already have an account?"}{" "}
+            {authMode === "signin" ? "New to DOOM?" : "Already have an account?"}{" "}
             <button
               type="button"
               onClick={() => {
@@ -1592,7 +1710,285 @@ export default function DoomApp() {
     );
   }
 
-  // 3. Main Liquid Aura Tactical Command Deck
+  // Reusable Sidebar Content (Rendered in Desktop Collapsible Rail + Mobile Sheet)
+  const sidebarBody = (
+    <div className="flex flex-col h-full bg-[var(--bg-glass-strong)] backdrop-blur-2xl border-r border-[var(--border-glass)]">
+      {/* Brand Header */}
+      <div className="h-14 px-4 flex items-center justify-between shrink-0">
+        <button
+          type="button"
+          onClick={() => startNewChat(null)}
+          className="flex items-center gap-2.5 text-left group"
+        >
+          <DoomLogo size={28} theme={theme} accent={accent} />
+          <span className="font-serif font-semibold tracking-[0.14em] text-[15px]">
+            {BRAND.name}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setSidebarOpen(false);
+            setMobileSidebarOpen(false);
+          }}
+          title="Collapse sidebar"
+          className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-white/5 transition"
+        >
+          <PanelLeftClose className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* New Chat + Clean Search */}
+      <div className="px-3 pb-3 space-y-2 shrink-0">
+        <button
+          type="button"
+          onClick={() => startNewChat(activeProjectId)}
+          className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-[var(--accent)] hover:brightness-110 text-black font-semibold text-[13px] shadow-sm transition"
+        >
+          <Plus className="w-4 h-4 stroke-[2.5]" /> New Chat
+        </button>
+
+        <div className="relative">
+          <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-[var(--text-muted)]" />
+          <input
+            ref={searchInputRef}
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search conversations..."
+            className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-[var(--bg-canvas)]/80 border border-[var(--border-glass)] text-[12.5px] text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--border-strong)] transition"
+          />
+        </div>
+      </div>
+
+      {/* Collapsible Projects Rail */}
+      <div className="px-3 pb-2 shrink-0">
+        <div className="flex items-center justify-between px-1.5 py-1">
+          <button
+            type="button"
+            onClick={() => setProjectsExpanded((v) => !v)}
+            className="inline-flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)] hover:text-[var(--text-main)]"
+          >
+            {projectsExpanded ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+            Projects
+          </button>
+          <button
+            type="button"
+            onClick={() => setProjectModalOpen(true)}
+            title="New Project"
+            className="p-1 rounded-md text-[var(--text-muted)] hover:text-[var(--accent)] hover:bg-[var(--accent-soft)] transition"
+          >
+            <FolderPlus className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        {projectsExpanded && (
+          <div className="mt-1 space-y-0.5 max-h-32 overflow-y-auto">
+            {activeProjectId && (
+              <button
+                type="button"
+                onClick={() => startNewChat(null)}
+                className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs text-[var(--text-muted)] hover:bg-white/5"
+              >
+                ← All Conversations
+              </button>
+            )}
+            {projects.length === 0 ? (
+              <button
+                type="button"
+                onClick={() => setProjectModalOpen(true)}
+                className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-white/5 transition"
+              >
+                + Create a project vault
+              </button>
+            ) : (
+              projects.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => startNewChat(p.id)}
+                  className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[13px] transition ${
+                    activeProjectId === p.id
+                      ? "bg-[var(--accent-soft)] text-[var(--accent)] font-medium"
+                      : "text-[var(--text-muted)] hover:bg-white/5 hover:text-[var(--text-main)]"
+                  }`}
+                >
+                  <span className="truncate">{p.name}</span>
+                  <span className="text-[11px] opacity-70">
+                    {(projectFiles[p.id] || []).length}
+                  </span>
+                </button>
+              ))
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="mx-3 my-1.5 h-px bg-[var(--border-glass)]" />
+
+      {/* Flagship Breathable Chat History */}
+      <div className="flex-1 overflow-y-auto px-2.5 py-1 space-y-4">
+        {groupedThreads.length === 0 ? (
+          <div className="px-3 py-10 text-center space-y-1">
+            <p className="text-xs font-medium text-[var(--text-muted)]">No chats yet</p>
+            <p className="text-[11px] text-[var(--text-muted)]/70">
+              Your recent conversations will appear here.
+            </p>
+          </div>
+        ) : (
+          groupedThreads.map((group) => (
+            <div key={group.label} className="space-y-0.5">
+              <div className="px-2.5 pb-1 text-[11px] font-medium text-[var(--text-muted)]/80">
+                {group.label}
+              </div>
+              {group.items.map((t) => {
+                const isActive = activeThreadId === t.id;
+                const menuOpen = openThreadMenuId === t.id;
+                return (
+                  <div
+                    key={t.id}
+                    onClick={() => {
+                      setActiveThreadId(t.id);
+                      setMobileSidebarOpen(false);
+                    }}
+                    className={`group relative flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-xl text-[13.5px] cursor-pointer transition ${
+                      isActive
+                        ? "bg-[var(--bg-elevated)] text-[var(--text-main)] font-medium"
+                        : "text-[var(--text-muted)] hover:bg-white/[0.04] hover:text-[var(--text-main)]"
+                    }`}
+                  >
+                    {isActive && (
+                      <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-full bg-[var(--accent)]" />
+                    )}
+
+                    {renamingThreadId === t.id ? (
+                      <input
+                        autoFocus
+                        value={renamingTitle}
+                        onChange={(e) => setRenamingTitle(e.target.value)}
+                        onBlur={() => commitRenameThread(t.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") commitRenameThread(t.id);
+                          if (e.key === "Escape") setRenamingThreadId(null);
+                        }}
+                        onClick={(e) => e.stopPropagation()}
+                        className="flex-1 bg-[var(--bg-canvas)] px-2 py-0.5 rounded-lg border border-[var(--border-strong)] text-[13px] focus:outline-none"
+                      />
+                    ) : (
+                      <span className="truncate flex-1 pl-1">{t.title}</span>
+                    )}
+
+                    {/* Clean 3-Dot Overflow Button (Zero Clutter) */}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setOpenThreadMenuId(menuOpen ? null : t.id);
+                      }}
+                      className={`p-1 rounded-lg transition shrink-0 ${
+                        menuOpen || isActive
+                          ? "opacity-100 text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-white/10"
+                          : "opacity-0 group-hover:opacity-100 text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-white/10"
+                      }`}
+                      aria-label="Conversation options"
+                    >
+                      <MoreHorizontal className="w-4 h-4" />
+                    </button>
+
+                    {menuOpen && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute right-2 top-9 z-30 w-36 rounded-xl border border-[var(--border-glass)] bg-[var(--bg-glass-strong)] backdrop-blur-xl shadow-2xl p-1 text-xs"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => toggleStarThread(t)}
+                          className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-white/10 text-[var(--text-main)]"
+                        >
+                          <Pin className="w-3.5 h-3.5 text-[var(--accent)]" />
+                          {t.starred ? "Unpin" : "Pin chat"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenThreadMenuId(null);
+                            setRenamingThreadId(t.id);
+                            setRenamingTitle(t.title);
+                          }}
+                          className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-white/10 text-[var(--text-main)]"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          Rename
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteThread(t.id)}
+                          className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-red-500/15 text-red-400"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          Delete
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Profile & Settings Footer */}
+      <div className="p-3 border-t border-[var(--border-glass)] flex items-center justify-between gap-2 shrink-0">
+        <button
+          type="button"
+          onClick={() => {
+            setSettingsTab("core");
+            setSettingsOpen(true);
+            setMobileSidebarOpen(false);
+          }}
+          className="flex items-center gap-2.5 min-w-0 flex-1 p-1.5 rounded-xl hover:bg-white/5 transition text-left"
+        >
+          <span className="w-8 h-8 rounded-full bg-[var(--accent-soft)] border border-[var(--border-strong)] text-[var(--accent)] font-semibold text-xs flex items-center justify-center shrink-0">
+            {userInitial}
+          </span>
+          <div className="min-w-0">
+            <div className="text-xs font-semibold truncate text-[var(--text-main)]">
+              {user?.email ? user.email.split("@")[0] : BRAND.creator}
+            </div>
+            <div className="text-[10px] text-[var(--text-muted)] truncate">
+              {BRAND.name} v{BRAND.version}
+            </div>
+          </div>
+        </button>
+
+        <div className="flex items-center gap-0.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+            title="Toggle Light / Dark theme"
+            className="p-2 rounded-xl text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-white/5 transition"
+          >
+            {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setSettingsTab("core");
+              setSettingsOpen(true);
+              setMobileSidebarOpen(false);
+            }}
+            title="Settings"
+            className="p-2 rounded-xl text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-white/5 transition"
+          >
+            <Settings className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  // 3. Main Flagship Workspace
   return (
     <div
       className="h-dvh-safe relative flex overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-main)]"
@@ -1607,744 +2003,242 @@ export default function DoomApp() {
         if (e.dataTransfer.files?.length) ingestFiles(e.dataTransfer.files);
       }}
     >
-      {/* Ambient Liquid Aura Orbs */}
-      <div className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className="liquid-aura-orb-1 absolute -left-28 -top-28 h-[520px] w-[520px] rounded-full blur-3xl" />
-        <div className="liquid-aura-orb-2 absolute -bottom-36 right-[-8%] h-[560px] w-[560px] rounded-full blur-3xl" />
-        <div className="liquid-aura-orb-3 absolute left-1/3 top-1/3 h-[380px] w-[380px] rounded-full blur-3xl" />
+      {/* Subtle Ambient Aura */}
+      <div className="pointer-events-none fixed inset-0 overflow-hidden opacity-75">
+        <div className="liquid-aura-orb-1 absolute -left-32 -top-32 h-[480px] w-[480px] rounded-full blur-3xl" />
+        <div className="liquid-aura-orb-2 absolute -bottom-40 right-[-10%] h-[520px] w-[520px] rounded-full blur-3xl" />
       </div>
 
-      {/* Drag & Drop Glass Overlay */}
+      {/* Drag & Drop Overlay */}
       {draggingFiles && (
-        <div className="fixed inset-4 z-50 flex flex-col items-center justify-center gap-3 rounded-3xl border-2 border-dashed border-[var(--accent)] bg-black/75 backdrop-blur-xl pointer-events-none">
+        <div className="fixed inset-4 z-50 flex flex-col items-center justify-center gap-3 rounded-3xl border-2 border-dashed border-[var(--accent)] bg-black/80 backdrop-blur-xl pointer-events-none">
           <Paperclip className="w-10 h-10 text-[var(--accent)]" />
-          <p className="text-lg font-serif font-semibold">Drop PDFs, screenshots, or code into {BRAND.name}</p>
+          <p className="text-lg font-serif font-semibold">Drop PDFs, images, or code into {BRAND.name}</p>
         </div>
       )}
 
-      {/* Slide-Over Liquid Glass Command Drawer (Ctrl+K — No Generic Sidebar Clutter) */}
-      {drawerOpen && (
+      {/* Desktop Collapsible Sidebar */}
+      <aside
+        className={`relative z-20 hidden md:block shrink-0 transition-all duration-200 overflow-hidden ${
+          sidebarOpen ? "w-[276px]" : "w-0"
+        }`}
+      >
+        <div className="w-[276px] h-full">{sidebarBody}</div>
+      </aside>
+
+      {/* Mobile Slide-Over Sidebar */}
+      {mobileSidebarOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/55 backdrop-blur-sm flex"
-          onClick={() => setDrawerOpen(false)}
+          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm md:hidden flex"
+          onClick={() => setMobileSidebarOpen(false)}
         >
-          <aside
-            onClick={(e) => e.stopPropagation()}
-            className="w-[330px] max-w-[90vw] h-full flex flex-col bg-[var(--bg-glass-strong)] backdrop-blur-2xl border-r border-[var(--border-glass)] shadow-2xl"
-          >
-            {/* Drawer Header */}
-            <div className="p-4 flex items-center justify-between border-b border-[var(--border-glass)]">
-              <div className="flex items-center gap-2.5">
-                <DoomLogo size={32} theme={theme} accent={accent} />
-                <div>
-                  <div className="font-serif font-semibold tracking-wider text-base leading-none">
-                    {BRAND.name}
-                  </div>
-                  <div className="text-[10px] font-mono tracking-[0.2em] text-[var(--accent)]">
-                    {BRAND.subtitle} · v{BRAND.version}
-                  </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setDrawerOpen(false)}
-                className="p-1.5 rounded-lg hover:bg-[var(--accent-soft)] text-[var(--text-muted)]"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Drawer 4-Tab Nav */}
-            <div className="grid grid-cols-4 gap-1 p-2 border-b border-[var(--border-glass)] text-[11px]">
-              {(
-                [
-                  ["chats", "Chats"],
-                  ["projects", "Projects"],
-                  ["memory", "Memory"],
-                  ["settings", "Core"],
-                ] as const
-              ).map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setActiveNav(id)}
-                  className={`py-1.5 rounded-xl font-medium transition ${
-                    activeNav === id
-                      ? "bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--border-strong)]"
-                      : "text-[var(--text-muted)] hover:text-[var(--text-main)]"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            {/* Drawer Body */}
-            <div className="flex-1 overflow-y-auto p-3.5 space-y-4">
-              {activeNav === "chats" && (
-                <>
-                  <div className="flex gap-2">
-                    <div className="relative flex-1">
-                      <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-[var(--text-muted)]" />
-                      <input
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="Search chats..."
-                        className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)] text-xs focus:outline-none focus:border-[var(--border-strong)]"
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => startNewChat(activeProjectId)}
-                      className="px-3 py-1.5 rounded-xl bg-[var(--accent)] text-black font-semibold text-xs inline-flex items-center gap-1"
-                    >
-                      <Plus className="w-3.5 h-3.5" /> New
-                    </button>
-                  </div>
-
-                  {groupedThreads.length === 0 ? (
-                    <p className="text-xs text-center text-[var(--text-muted)] py-8">
-                      No conversations yet
-                    </p>
-                  ) : (
-                    groupedThreads.map((group) => (
-                      <div key={group.label}>
-                        <div className="px-2 mb-1 text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
-                          {group.label}
-                        </div>
-                        <div className="space-y-1">
-                          {group.items.map((t) => (
-                            <div
-                              key={t.id}
-                              onClick={() => {
-                                setActiveThreadId(t.id);
-                                setDrawerOpen(false);
-                              }}
-                              className={`group flex items-center justify-between gap-1 px-2.5 py-2 rounded-xl text-xs cursor-pointer transition ${
-                                activeThreadId === t.id
-                                  ? "bg-[var(--accent-soft)] text-[var(--text-main)] border border-[var(--border-strong)]"
-                                  : "text-[var(--text-muted)] hover:bg-white/5 hover:text-[var(--text-main)]"
-                              }`}
-                            >
-                              {renamingThreadId === t.id ? (
-                                <input
-                                  autoFocus
-                                  value={renamingTitle}
-                                  onChange={(e) => setRenamingTitle(e.target.value)}
-                                  onBlur={() => commitRenameThread(t.id)}
-                                  onKeyDown={(e) => {
-                                    if (e.key === "Enter") commitRenameThread(t.id);
-                                    if (e.key === "Escape") setRenamingThreadId(null);
-                                  }}
-                                  onClick={(e) => e.stopPropagation()}
-                                  className="flex-1 bg-[var(--bg-canvas)] px-1.5 py-0.5 rounded border border-[var(--border-strong)] focus:outline-none"
-                                />
-                              ) : (
-                                <span className="truncate flex-1">{t.title}</span>
-                              )}
-
-                              <div
-                                className="hidden group-hover:flex items-center gap-0.5 shrink-0"
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                <button
-                                  type="button"
-                                  onClick={() => toggleStarThread(t)}
-                                  className="p-1 rounded hover:bg-white/10"
-                                  title="Star"
-                                >
-                                  <Star
-                                    className={`w-3 h-3 ${
-                                      t.starred ? "fill-amber-400 text-amber-400" : "text-[var(--text-muted)]"
-                                    }`}
-                                  />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setRenamingThreadId(t.id);
-                                    setRenamingTitle(t.title);
-                                  }}
-                                  className="p-1 rounded hover:bg-white/10"
-                                  title="Rename"
-                                >
-                                  <Edit3 className="w-3 h-3" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => deleteThread(t.id)}
-                                  className="p-1 rounded hover:bg-red-500/20 hover:text-red-400"
-                                  title="Delete"
-                                >
-                                  <Trash2 className="w-3 h-3" />
-                                </button>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </>
-              )}
-
-              {activeNav === "projects" && (
-                <div className="space-y-4">
-                  <form onSubmit={handleCreateProject} className="space-y-2.5 p-3 rounded-2xl bg-[var(--bg-canvas)] border border-[var(--border-glass)]">
-                    <div className="text-[11px] font-mono uppercase tracking-wider text-[var(--accent)] flex items-center gap-1.5">
-                      <FolderPlus className="w-3.5 h-3.5" /> New Project Vault
-                    </div>
-                    <input
-                      required
-                      value={newProjName}
-                      onChange={(e) => setNewProjName(e.target.value)}
-                      placeholder="Project name (e.g. Semester Finals)"
-                      className="w-full px-3 py-1.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-glass)] text-xs focus:outline-none"
-                    />
-                    <input
-                      value={newProjDesc}
-                      onChange={(e) => setNewProjDesc(e.target.value)}
-                      placeholder="Short description (optional)"
-                      className="w-full px-3 py-1.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-glass)] text-xs focus:outline-none"
-                    />
-                    <textarea
-                      rows={3}
-                      value={newProjPrompt}
-                      onChange={(e) => setNewProjPrompt(e.target.value)}
-                      placeholder="Custom instructions for every chat in this project..."
-                      className="w-full px-3 py-1.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-glass)] text-xs focus:outline-none"
-                    />
-                    <button
-                      type="submit"
-                      className="w-full py-1.5 rounded-lg bg-[var(--accent)] text-black font-semibold text-xs"
-                    >
-                      Create Project
-                    </button>
-                  </form>
-
-                  <div className="space-y-1.5">
-                    {activeProjectId && (
-                      <button
-                        type="button"
-                        onClick={() => startNewChat(null)}
-                        className="w-full text-left px-3 py-2 rounded-xl text-xs text-[var(--text-muted)] hover:bg-white/5"
-                      >
-                        ← Switch to All General Chats
-                      </button>
-                    )}
-                    {projects.length === 0 ? (
-                      <p className="text-xs text-center text-[var(--text-muted)] py-4">
-                        No projects yet. Create one above to attach PDFs & instructions.
-                      </p>
-                    ) : (
-                      projects.map((p) => (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() => startNewChat(p.id)}
-                          className={`w-full text-left px-3 py-2.5 rounded-xl border transition ${
-                            activeProjectId === p.id
-                              ? "bg-[var(--accent-soft)] border-[var(--border-strong)]"
-                              : "bg-[var(--bg-canvas)] border-[var(--border-glass)] hover:border-[var(--border-strong)]"
-                          }`}
-                        >
-                          <div className="flex items-center justify-between text-xs font-semibold">
-                            <span className="truncate">{p.name}</span>
-                            <span className="text-[10px] text-[var(--accent)]">
-                              {(projectFiles[p.id] || []).length} files
-                            </span>
-                          </div>
-                          {p.description && (
-                            <p className="text-[11px] text-[var(--text-muted)] truncate mt-0.5">
-                              {p.description}
-                            </p>
-                          )}
-                        </button>
-                      ))
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {activeNav === "memory" && (
-                <div className="space-y-4">
-                  <div className="space-y-2">
-                    <div className="text-[11px] font-mono uppercase tracking-wider text-[var(--accent)]">
-                      Persistent Memory Vault ({memories.length})
-                    </div>
-                    <div className="flex gap-1.5">
-                      <input
-                        value={newMemoryText}
-                        onChange={(e) => setNewMemoryText(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") handleAddMemory();
-                        }}
-                        placeholder="Save a persistent memory..."
-                        className="flex-1 px-3 py-1.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)] text-xs focus:outline-none"
-                      />
-                      <button
-                        type="button"
-                        onClick={handleAddMemory}
-                        className="px-3 py-1.5 rounded-xl bg-[var(--accent)] text-black font-semibold text-xs"
-                      >
-                        Add
-                      </button>
-                    </div>
-                    <div className="space-y-1.5">
-                      {memories.map((m) => (
-                        <div
-                          key={m.id}
-                          className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)] text-xs"
-                        >
-                          <span className="text-[var(--text-muted)]">{m.content}</span>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteMemory(m.id)}
-                            className="text-[var(--text-muted)] hover:text-red-400 shrink-0"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="space-y-2 pt-3 border-t border-[var(--border-glass)]">
-                    <div className="text-[11px] font-mono uppercase tracking-wider text-[var(--accent)]">
-                      Personal Replica Voice
-                    </div>
-                    <textarea
-                      rows={3}
-                      value={replicaVoice}
-                      onChange={(e) => setReplicaVoice(e.target.value)}
-                      placeholder="Describe how you write or paste 2-3 samples (used when Style = My Replica)..."
-                      className="w-full p-2.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)] text-xs focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleSaveReplicaVoice}
-                      className="px-3.5 py-1.5 rounded-lg bg-[var(--accent)] text-black font-semibold text-xs"
-                    >
-                      {replicaSavedNotice ? "Saved!" : "Save Voice"}
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {activeNav === "settings" && (
-                <div className="space-y-4">
-                  {/* Live Dual-D Thinking Preview */}
-                  <div className="flex items-center justify-between rounded-2xl border border-[var(--border-glass)] bg-[var(--bg-canvas)] p-3">
-                    <div className="flex items-center gap-3">
-                      <DoomLogo size={42} thinking={previewThinking} theme={theme} accent={accent} />
-                      <div>
-                        <div className="text-xs font-semibold">Cipher Dual-D Animation</div>
-                        <div className="text-[10px] text-[var(--text-muted)]">
-                          Counter-rotate & rejoin while thinking
-                        </div>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setPreviewThinking((v) => !v)}
-                      className="px-2.5 py-1 rounded-lg border border-[var(--border-glass)] text-[11px]"
-                    >
-                      {previewThinking ? "Pause" : "Play"}
-                    </button>
-                  </div>
-
-                  {/* Native OS Controls (Windows Boot Autostart / Android Accessibility Pilot) */}
-                  <div className="rounded-2xl border border-[var(--border-glass)] bg-[var(--bg-canvas)] p-3 space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2 text-xs font-semibold">
-                        <Laptop className="w-4 h-4 text-[var(--accent)]" />
-                        <span>
-                          OS Runtime:{" "}
-                          <span className="uppercase text-[var(--accent)]">
-                            {nativeStatus.platform}
-                          </span>
-                        </span>
-                      </div>
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-mono ${
-                          nativeStatus.pilotReady
-                            ? "bg-emerald-500/20 text-emerald-300"
-                            : "bg-white/5 text-[var(--text-muted)]"
-                        }`}
-                      >
-                        {nativeStatus.pilotReady ? "PILOT READY" : "WEB SHELL"}
-                      </span>
-                    </div>
-
-                    {nativeStatus.platform === "windows" && (
-                      <div className="flex items-center justify-between text-xs pt-1 border-t border-[var(--border-glass)]">
-                        <div>
-                          <div className="font-medium">Wake After Windows Restart</div>
-                          <div className="text-[10px] text-[var(--text-muted)]">
-                            Auto-start DOOM in System Tray · Alt+Space summons anywhere
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            const next = !nativeStatus.autostartEnabled;
-                            const ok = await nativeSetAutostart(next);
-                            if (ok) {
-                              setNativeStatus((s) => ({ ...s, autostartEnabled: next }));
-                            }
-                          }}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold ${
-                            nativeStatus.autostartEnabled
-                              ? "bg-[var(--accent)] text-black"
-                              : "bg-white/10 text-[var(--text-main)]"
-                          }`}
-                        >
-                          {nativeStatus.autostartEnabled ? "ON" : "OFF"}
-                        </button>
-                      </div>
-                    )}
-
-                    {nativeStatus.platform === "android" && !nativeStatus.pilotReady && (
-                      <button
-                        type="button"
-                        onClick={openAndroidPilotSettings}
-                        className="w-full py-1.5 rounded-xl bg-amber-500 text-black font-semibold text-xs"
-                      >
-                        Enable Android Screen-Pilot Accessibility Service
-                      </button>
-                    )}
-
-                    {nativeStatus.platform === "web" && (
-                      <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">
-                        Install <strong>DOOM-Windows-Setup.exe</strong> or <strong>DOOM-Android.apk</strong> (built automatically in your repo&apos;s GitHub Actions tab) to unlock boot auto-wake, 0.1s app launching, and cursor control.
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Cloud & Anti-Hack Health Grid */}
-                  {health && (
-                    <div className="space-y-2">
-                      <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-[var(--accent)]">
-                        <ShieldCheck className="w-3.5 h-3.5" /> Live Core Diagnostics
-                      </div>
-                      <div className="grid grid-cols-1 gap-1.5 text-xs">
-                        {[
-                          ["Gemini Cloud & Live Voice", health.providers.gemini],
-                          ["DeepSeek Fast / Pro", health.providers.deepseek],
-                          ["Groq LPU & Whisper Voice", health.providers.groq],
-                          ["OpenRouter Failover", health.providers.openrouter],
-                          ["Serper Google Search/News", health.search.serper],
-                          ["Tavily / Firecrawl / SerpApi", health.search.tavily || health.search.firecrawl || health.search.serpapi],
-                          ["FLUX Images (CF / fal / Poll)", health.media.cloudflareFlux || health.media.fal || health.media.pollinations],
-                          ["Cloudflare R2 Storage", health.media.r2Storage],
-                          ["Upstash Anti-Spam Shield", health.security.upstashRateLimit],
-                        ].map(([label, ok]) => (
-                          <div
-                            key={String(label)}
-                            className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)]"
-                          >
-                            <span className="truncate">{String(label)}</span>
-                            <span
-                              className={`w-2 h-2 rounded-full ${
-                                ok ? "bg-emerald-400" : "bg-white/20"
-                              }`}
-                            />
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="flex items-center justify-between pt-2 border-t border-[var(--border-glass)]">
-                    <button
-                      type="button"
-                      onClick={handleExportBackup}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)] text-xs"
-                    >
-                      <Download className="w-3.5 h-3.5" /> Backup JSON
-                    </button>
-                    {supabase && user && (
-                      <button
-                        type="button"
-                        onClick={handleSignOut}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-red-500/15 text-red-400 text-xs"
-                      >
-                        <LogOut className="w-3.5 h-3.5" /> Sign out
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-          </aside>
+          <div className="w-[290px] max-w-[85vw] h-full" onClick={(e) => e.stopPropagation()}>
+            {sidebarBody}
+          </div>
         </div>
       )}
 
-      {/* Main Tactical Viewport + Optional Auto-Healing Forge Split */}
+      {/* Main Content + Optional Forge Split */}
       <div className="relative z-10 flex-1 flex min-w-0">
         <main className="flex-1 flex flex-col min-w-0 h-full">
-          {/* Floating Frosted Glass Command Header */}
-          <header className="px-3 sm:px-5 pt-3 pb-2 shrink-0">
-            <div className="max-w-5xl mx-auto flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-[var(--bg-glass)] backdrop-blur-xl border border-[var(--border-glass)] shadow-lg">
-              <div className="flex items-center gap-2 min-w-0">
+          {/* Clean, Uncluttered Flagship Top Bar */}
+          <header className="h-14 px-3 sm:px-5 flex items-center justify-between gap-2 border-b border-[var(--border-glass)] bg-[var(--bg-canvas)]/70 backdrop-blur-xl shrink-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <button
+                type="button"
+                onClick={() => setMobileSidebarOpen(true)}
+                className="p-2 rounded-xl hover:bg-white/5 md:hidden"
+                aria-label="Open sidebar"
+              >
+                <Menu className="w-5 h-5" />
+              </button>
+
+              {!sidebarOpen && (
                 <button
                   type="button"
-                  onClick={() => setDrawerOpen(true)}
-                  title="Open Command Drawer (Ctrl+K)"
-                  className="p-1.5 rounded-xl hover:bg-[var(--accent-soft)] text-[var(--text-main)]"
+                  onClick={() => setSidebarOpen(true)}
+                  title="Open sidebar"
+                  className="hidden md:inline-flex p-2 rounded-xl text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-white/5 transition"
                 >
-                  <Menu className="w-4 h-4" />
+                  <PanelLeftOpen className="w-4 h-4" />
                 </button>
+              )}
 
+              {/* Sovereign DOOM Engine Picker (Zero Third-Party Names!) */}
+              <select
+                value={modelRoute}
+                onChange={(e) => setModelRoute(e.target.value as ModelRoute)}
+                className="text-[13px] font-semibold rounded-xl px-3 py-1.5 bg-transparent hover:bg-white/5 border border-transparent hover:border-[var(--border-glass)] text-[var(--text-main)] focus:outline-none cursor-pointer transition"
+              >
+                <option value="auto" className="bg-[#0b100e]">DOOM Apex (Auto)</option>
+                <option value="fast" className="bg-[#0b100e]">DOOM Flash (Instant)</option>
+                <option value="pro" className="bg-[#0b100e]">DOOM Pro (Code &amp; 3D)</option>
+                <option value="vision" className="bg-[#0b100e]">DOOM Vision</option>
+              </select>
+
+              {activeProject && (
+                <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--border-strong)] truncate max-w-[180px]">
+                  <BookOpen className="w-3 h-3 shrink-0" />
+                  {activeProject.name}
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setForgeMode((f) => !f)}
+                title="Forge Mode: Build 3D & Interactive Web Apps"
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium border transition ${
+                  forgeMode
+                    ? "bg-[var(--accent)] text-black border-[var(--accent)]"
+                    : "bg-transparent text-[var(--text-muted)] border-[var(--border-glass)] hover:text-[var(--text-main)]"
+                }`}
+              >
+                <Hammer className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Forge</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setPilotMode((p) => !p)}
+                title="Pilot Mode: Cursor Control & App Automation"
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium border transition ${
+                  pilotMode
+                    ? "bg-amber-500 text-black border-amber-400"
+                    : "bg-transparent text-[var(--text-muted)] border-[var(--border-glass)] hover:text-[var(--text-main)]"
+                }`}
+              >
+                <MousePointerClick className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Pilot</span>
+                {nativeStatus.platform !== "web" && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                )}
+              </button>
+
+              {artifacts.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => startNewChat(activeProjectId)}
-                  className="flex items-center gap-2"
-                >
-                  <DoomLogo size={26} thinking={sending} theme={theme} accent={accent} />
-                  <span className="font-serif font-semibold tracking-wider text-sm hidden sm:inline">
-                    {BRAND.name}
-                  </span>
-                </button>
-
-                <select
-                  value={modelRoute}
-                  onChange={(e) => setModelRoute(e.target.value as ModelRoute)}
-                  className="text-[11px] font-medium rounded-xl px-2.5 py-1 bg-[var(--bg-canvas)] border border-[var(--border-glass)] text-[var(--text-main)] focus:outline-none"
-                >
-                  <option value="auto">Auto Route</option>
-                  <option value="fast">Fast LPU</option>
-                  <option value="pro">Pro Code/3D</option>
-                  <option value="vision">Vision</option>
-                </select>
-
-                <button
-                  type="button"
-                  onClick={() => setForgeMode((f) => !f)}
-                  title="Forge Mode: Architect -> Build -> Verify 3D & Interactive Apps"
-                  className={`hidden md:inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-medium border transition ${
-                    forgeMode
+                  onClick={() => setStudioOpen((s) => !s)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition ${
+                    studioOpen
                       ? "bg-[var(--accent)] text-black border-[var(--accent)]"
-                      : "bg-[var(--bg-canvas)] text-[var(--text-muted)] border-[var(--border-glass)] hover:text-[var(--text-main)]"
+                      : "bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--border-strong)]"
                   }`}
                 >
-                  <Hammer className="w-3 h-3" />
-                  Forge {forgeMode ? "ON" : "Mode"}
+                  <Layers className="w-3.5 h-3.5" />
+                  <span>{artifacts.length}</span>
                 </button>
-
-                <button
-                  type="button"
-                  onClick={() => setPilotMode((p) => !p)}
-                  title={
-                    nativeStatus.platform === "web"
-                      ? "Pilot Mode (Cursor Control & App Automation — active inside Windows .exe & Android .apk)"
-                      : `Cursor Pilot Ready on ${nativeStatus.platform.toUpperCase()} (Ctrl+Shift+X emergency stop)`
-                  }
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-medium border transition ${
-                    pilotMode
-                      ? "bg-amber-500 text-black border-amber-400"
-                      : "bg-[var(--bg-canvas)] text-[var(--text-muted)] border-[var(--border-glass)] hover:text-[var(--text-main)]"
-                  }`}
-                >
-                  <MousePointerClick className="w-3 h-3" />
-                  <span className="hidden sm:inline">Pilot</span> {pilotMode ? "ON" : ""}
-                </button>
-
-                {activeProject && (
-                  <span className="hidden lg:inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--border-strong)] truncate max-w-[160px]">
-                    <BookOpen className="w-3 h-3 shrink-0" />
-                    {activeProject.name}
-                  </span>
-                )}
-              </div>
-
-              <div className="flex items-center gap-1.5">
-                {/* Instant Core Accent Switcher (Emerald / Crimson / Cobalt) */}
-                <div className="hidden sm:flex items-center gap-1 px-2 py-1 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)]">
-                  {(
-                    [
-                      ["emerald", "#27BE8B", "Latverian Emerald"],
-                      ["crimson", "#F43F5E", "Ultron Crimson"],
-                      ["cobalt", "#38BDF8", "Arc Cobalt"],
-                    ] as const
-                  ).map(([id, color, label]) => (
-                    <button
-                      key={id}
-                      type="button"
-                      title={label}
-                      onClick={() => {
-                        setTheme("dark");
-                        setAccent(id);
-                      }}
-                      className={`w-3.5 h-3.5 rounded-full transition ${
-                        accent === id && theme === "dark" ? "ring-2 ring-white scale-110" : "opacity-65 hover:opacity-100"
-                      }`}
-                      style={{ backgroundColor: color }}
-                    />
-                  ))}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setWakeWordOn((w) => !w)}
-                  title="Toggle hands-free Hey DOOM wake word"
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] border transition ${
-                    wakeWordOn
-                      ? "bg-[var(--accent-soft)] border-[var(--border-strong)] text-[var(--accent)]"
-                      : "bg-[var(--bg-canvas)] border-[var(--border-glass)] text-[var(--text-muted)]"
-                  }`}
-                >
-                  <Radio className={`w-3 h-3 ${wakeWordOn ? "animate-pulse" : ""}`} />
-                  <span className="hidden md:inline">Hey DOOM</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
-                  title="Toggle Light/Dark Mode"
-                  className="p-1.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)] text-[var(--text-muted)] hover:text-[var(--text-main)]"
-                >
-                  {theme === "dark" ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveNav("settings");
-                    setDrawerOpen(true);
-                  }}
-                  title="Core Settings & Diagnostics"
-                  className="p-1.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)] text-[var(--text-muted)] hover:text-[var(--text-main)]"
-                >
-                  <Settings className="w-3.5 h-3.5" />
-                </button>
-
-                {artifacts.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setStudioOpen((s) => !s)}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-semibold border transition ${
-                      studioOpen
-                        ? "bg-[var(--accent)] text-black border-[var(--accent)]"
-                        : "bg-[var(--bg-canvas)] text-[var(--accent)] border-[var(--border-strong)]"
-                    }`}
-                  >
-                    <Layers className="w-3.5 h-3.5" />
-                    Forge ({artifacts.length})
-                  </button>
-                )}
-              </div>
+              )}
             </div>
           </header>
 
-          {/* Active Project Knowledge Vault Strip */}
+          {/* Active Project Knowledge Bar */}
           {activeProject && (
-            <div className="px-4 py-1.5 shrink-0">
-              <div className="max-w-3xl mx-auto px-3 py-1.5 rounded-xl bg-[var(--bg-glass)] border border-[var(--border-glass)] flex items-center justify-between gap-2 text-xs">
-                <div className="flex items-center gap-2 overflow-x-auto">
-                  <span className="text-[var(--accent)] font-mono text-[10px] uppercase shrink-0">
-                    {activeProject.name} Vault:
-                  </span>
-                  {activeProjFiles.length === 0 ? (
-                    <span className="text-[var(--text-muted)] italic">No PDFs attached</span>
-                  ) : (
-                    activeProjFiles.map((f) => (
-                      <span
-                        key={f.id}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-glass)] shrink-0"
-                      >
-                        <FileText className="w-3 h-3 text-[var(--accent)]" />
-                        {f.name}
-                      </span>
-                    ))
-                  )}
-                </div>
-                <label className="shrink-0 cursor-pointer inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--accent-soft)] text-[var(--accent)]">
-                  <Plus className="w-3 h-3" /> Add PDF
-                  <input
-                    type="file"
-                    multiple
-                    accept=".pdf,.txt,.md,.json,.ts,.tsx,.js,.py,.csv"
-                    className="hidden"
-                    onChange={(e) => handleUploadProjectFile(activeProject.id, e.target.files)}
-                  />
-                </label>
+            <div className="px-4 py-2 border-b border-[var(--border-glass)] bg-[var(--bg-glass)] flex items-center justify-between gap-2 text-xs shrink-0">
+              <div className="flex items-center gap-2 overflow-x-auto">
+                <span className="text-[var(--accent)] font-medium shrink-0">
+                  {activeProject.name} Files:
+                </span>
+                {activeProjFiles.length === 0 ? (
+                  <span className="text-[var(--text-muted)]">No PDFs attached yet</span>
+                ) : (
+                  activeProjFiles.map((f) => (
+                    <span
+                      key={f.id}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-glass)] shrink-0"
+                    >
+                      <FileText className="w-3 h-3 text-[var(--accent)]" />
+                      {f.name}
+                    </span>
+                  ))
+                )}
               </div>
+              <label className="shrink-0 cursor-pointer inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] font-medium">
+                <Plus className="w-3.5 h-3.5" /> Add PDF
+                <input
+                  type="file"
+                  multiple
+                  accept=".pdf,.txt,.md,.json,.ts,.tsx,.js,.py,.csv"
+                  className="hidden"
+                  onChange={(e) => handleUploadProjectFile(activeProject.id, e.target.files)}
+                />
+              </label>
             </div>
           )}
 
-          {/* Conversation Viewport */}
-          <div ref={scrollRef} onScroll={handleScroll} className="flex-1 overflow-y-auto px-4 sm:px-6 py-4">
+          {/* Conversation Stream / Flagship Home */}
+          <div ref={scrollRef} onScroll={handleScroll} className="flex-1 overflow-y-auto px-4 sm:px-6 py-5">
             {messages.length === 0 ? (
-              <div className="max-w-2xl mx-auto h-full flex flex-col items-center justify-center text-center gap-6 py-8">
-                {/* Interactive Glowing DOOM Core Orb */}
+              <div className="max-w-2xl mx-auto min-h-full flex flex-col items-center justify-center text-center gap-6 py-6">
                 <button
                   type="button"
                   onClick={() => setJarvisOpen(true)}
-                  title="Tap Core to launch Jarvis Live Voice"
+                  title="Tap to start DOOM Voice"
                   className="relative group focus:outline-none"
                 >
                   <span
-                    className="absolute -inset-6 rounded-full blur-2xl opacity-75 group-hover:opacity-100 transition"
+                    className="absolute -inset-5 rounded-full blur-2xl opacity-70 group-hover:opacity-100 transition"
                     style={{ background: "radial-gradient(circle, var(--accent-glow) 0%, transparent 72%)" }}
                   />
-                  <DoomLogo size={76} thinking theme={theme} accent={accent} className="relative z-10" />
+                  <DoomLogo size={64} thinking theme={theme} accent={accent} className="relative z-10" />
                 </button>
 
                 <div className="space-y-1.5">
-                  <h2 className="text-3xl font-serif font-semibold tracking-wide">
-                    {BRAND.name} <span className="text-[var(--accent)]">APEX</span>
-                  </h2>
+                  <h1 className="text-2xl sm:text-3xl font-serif font-semibold tracking-tight">
+                    What can {BRAND.name} build for you?
+                  </h1>
                   <p className="text-xs sm:text-sm text-[var(--text-muted)] max-w-md mx-auto">
-                    Tap the Core for real-time Jarvis Voice, or command 3D Forge, live search, PDFs, FLUX images &amp; video below.
+                    Fast answers, real-time voice, live web search, 3D Forge, and OS Pilot.
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full mt-1">
+                {/* Clean 2x2 Compact Starter Grid (Zero Mobile Overflow!) */}
+                <div className="grid grid-cols-2 gap-2.5 w-full max-w-xl">
                   {[
                     {
                       icon: Layers,
-                      title: "3D WebGL Forge Studio",
-                      sub: "Auto-healing Three.js scene with OrbitControls",
+                      title: "3D WebGL Forge",
+                      sub: "Interactive Three.js build",
                       prompt:
                         "Build an interactive 3D Three.js plasma core & orbiting rings showcase with starfield, HUD controls, and OrbitControls in the Forge Studio.",
                     },
                     {
                       icon: Globe,
-                      title: "4-Tier Verified News",
-                      sub: "Live Google Search + News citations",
-                      prompt: "Tell me today's top 5 AI and technology news headlines with live sources.",
+                      title: "Live Web Search",
+                      sub: "Today's verified headlines",
+                      prompt: "Search the live web for today's top 5 technology and AI headlines with sources.",
                     },
                     {
                       icon: ImageIcon,
-                      title: "FLUX Cloud Image",
-                      sub: "Fast 4-step studio image generation",
-                      prompt: "/img futuristic obsidian and emerald glass citadel at twilight, 8k photorealistic",
+                      title: "Create Visual",
+                      sub: "DOOM Studio artwork",
+                      prompt: "Generate an image of a futuristic obsidian and emerald glass citadel at twilight, 8k photorealistic",
                     },
                     {
-                      icon: Video,
-                      title: "Cloud AI Video",
-                      sub: "Generate motion clips via /video",
-                      prompt: "/video glowing emerald energy waves flowing over dark obsidian cliffs at night",
+                      icon: Brain,
+                      title: "Deep Engineering",
+                      sub: "Architecture & clean code",
+                      prompt: "Design a fault-tolerant distributed rate limiter in TypeScript and walk through edge cases.",
                     },
                   ].map((card) => (
                     <button
                       key={card.title}
                       type="button"
                       onClick={() => sendMessage(card.prompt)}
-                      className="text-left p-3.5 rounded-2xl bg-[var(--bg-glass)] backdrop-blur-xl border border-[var(--border-glass)] hover:border-[var(--border-strong)] transition group"
+                      className="text-left p-3.5 rounded-2xl bg-[var(--bg-glass)] hover:bg-[var(--bg-elevated)] border border-[var(--border-glass)] hover:border-[var(--border-strong)] transition group"
                     >
-                      <div className="flex items-center gap-2 text-sm font-semibold group-hover:text-[var(--accent)] transition">
-                        <card.icon className="w-4 h-4 text-[var(--accent)]" />
-                        {card.title}
+                      <div className="flex items-center gap-2 text-[13px] font-semibold group-hover:text-[var(--accent)] transition">
+                        <card.icon className="w-4 h-4 text-[var(--accent)] shrink-0" />
+                        <span className="truncate">{card.title}</span>
                       </div>
-                      <p className="text-xs text-[var(--text-muted)] mt-1">{card.sub}</p>
+                      <p className="text-[11.5px] text-[var(--text-muted)] mt-1 truncate">{card.sub}</p>
                     </button>
                   ))}
                 </div>
               </div>
             ) : (
-              <div className="max-w-3xl mx-auto space-y-6 pb-6">
+              <div className="max-w-3xl mx-auto space-y-6 pb-4">
                 {messages.map((msg, index) => {
                   const isUser = msg.role === "user";
                   const isLastAssistant = !isUser && index === messages.length - 1;
@@ -2356,15 +2250,15 @@ export default function DoomApp() {
                       className={`flex gap-3.5 ${isUser ? "justify-end" : "justify-start"}`}
                     >
                       {!isUser && (
-                        <div className="mt-1">
-                          <DoomLogo size={28} thinking={isLastAssistant && sending} theme={theme} accent={accent} />
+                        <div className="mt-0.5">
+                          <DoomLogo size={26} thinking={isLastAssistant && sending} theme={theme} accent={accent} />
                         </div>
                       )}
 
                       <div
                         className={`min-w-0 ${
                           isUser
-                            ? "max-w-[85%] rounded-2xl px-4 py-3 bg-[var(--bg-user-pill)] border border-[var(--border-glass)] backdrop-blur-lg"
+                            ? "max-w-[85%] rounded-2xl px-4 py-2.5 bg-[var(--bg-user-pill)] border border-[var(--border-glass)]"
                             : "flex-1"
                         }`}
                       >
@@ -2446,7 +2340,7 @@ export default function DoomApp() {
                                 >
                                   {thinkOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
                                   <Brain className="w-3.5 h-3.5 text-[var(--accent)]" />
-                                  <span>Reasoning trace</span>
+                                  <span>Thought process</span>
                                 </button>
                                 {thinkOpen && (
                                   <div className="px-3.5 pb-3 pt-1 text-xs font-mono text-[var(--text-muted)] whitespace-pre-wrap border-t border-[var(--border-glass)] max-h-64 overflow-y-auto">
@@ -2478,12 +2372,12 @@ export default function DoomApp() {
                                 {/* eslint-disable-next-line @next/next/no-img-element */}
                                 <img
                                   src={msg.image_url}
-                                  alt="DOOM generated visual"
+                                  alt="DOOM Studio visual"
                                   className="max-w-full max-h-[460px] object-contain"
                                 />
                                 <a
                                   href={msg.image_url}
-                                  download={`doom-image-${Date.now()}.jpg`}
+                                  download={`doom-studio-${Date.now()}.jpg`}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-black/75 hover:bg-black text-white text-xs font-medium backdrop-blur"
@@ -2536,11 +2430,9 @@ export default function DoomApp() {
 
                             {!(isLastAssistant && sending) && msg.content && (
                               <div className="flex flex-wrap items-center gap-2.5 pt-1 text-[11px] text-[var(--text-muted)]">
-                                {msg.engine && (
-                                  <span className="font-mono px-2 py-0.5 rounded bg-[var(--bg-glass)] border border-[var(--border-glass)]">
-                                    {msg.engine}
-                                  </span>
-                                )}
+                                <span className="font-mono px-2 py-0.5 rounded-md bg-[var(--bg-glass)] border border-[var(--border-glass)]">
+                                  {toSovereignEngineLabel(msg.engine)}
+                                </span>
                                 <button
                                   type="button"
                                   onClick={async () => {
@@ -2613,13 +2505,13 @@ export default function DoomApp() {
             </div>
           )}
 
-          {/* Floating Liquid Aura Command Dock */}
-          <div className="px-3 sm:px-5 pb-4 pt-1 shrink-0">
-            <div className="max-w-3xl mx-auto rounded-3xl border border-[var(--border-glass)] focus-within:border-[var(--border-strong)] bg-[var(--bg-glass-strong)] backdrop-blur-2xl shadow-2xl transition relative">
+          {/* Clean Floating Composer Bar (Mobile Safe-Area Ready) */}
+          <div className="px-3 sm:px-5 pt-1 pb-[max(0.9rem,env(safe-area-inset-bottom))] shrink-0">
+            <div className="max-w-3xl mx-auto rounded-2xl border border-[var(--border-glass)] focus-within:border-[var(--border-strong)] bg-[var(--bg-glass-strong)] backdrop-blur-2xl shadow-xl transition relative">
               {vaultOpen && (
                 <div className="absolute bottom-full left-0 mb-2 w-72 rounded-2xl border border-[var(--border-glass)] bg-[var(--bg-glass-strong)] backdrop-blur-2xl shadow-2xl p-2 z-20 space-y-1">
                   <div className="px-2 py-1 text-[10px] font-mono uppercase tracking-wider text-[var(--accent)]">
-                    DOOM Prompt Vault
+                    Prompt Vault
                   </div>
                   {PROMPT_VAULT.map((pv) => (
                     <button
@@ -2639,7 +2531,7 @@ export default function DoomApp() {
               )}
 
               {attachments.length > 0 && (
-                <div className="px-4 pt-3 flex flex-wrap gap-2">
+                <div className="px-3.5 pt-3 flex flex-wrap gap-2">
                   {attachments.map((att) => (
                     <div
                       key={att.id}
@@ -2676,12 +2568,12 @@ export default function DoomApp() {
                     sendMessage();
                   }
                 }}
-                placeholder="Ask DOOM anything, say 'draw a...', drop a PDF, or tap Talk for Jarvis Voice..."
-                className="w-full resize-none bg-transparent px-4 pt-3.5 pb-2 text-[15px] text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:outline-none max-h-[180px]"
+                placeholder={`Message ${BRAND.name}...`}
+                className="w-full resize-none bg-transparent px-4 pt-3 pb-2 text-[15px] text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:outline-none max-h-[180px]"
               />
 
-              <div className="px-3 pb-2.5 flex items-center justify-between gap-2 flex-wrap">
-                <div className="flex items-center gap-1.5 flex-wrap">
+              <div className="px-3 pb-2.5 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1">
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -2696,8 +2588,8 @@ export default function DoomApp() {
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    title="Attach PDF, screenshot, or code"
-                    className="p-1.5 rounded-xl hover:bg-[var(--accent-soft)] text-[var(--text-muted)] hover:text-[var(--text-main)]"
+                    title="Attach PDF, image, or file"
+                    className="p-2 rounded-xl hover:bg-white/5 text-[var(--text-muted)] hover:text-[var(--text-main)] transition"
                   >
                     <Paperclip className="w-4 h-4" />
                   </button>
@@ -2706,7 +2598,7 @@ export default function DoomApp() {
                     type="button"
                     onClick={() => setVaultOpen((v) => !v)}
                     title="Prompt Vault"
-                    className="p-1.5 rounded-xl hover:bg-[var(--accent-soft)] text-[var(--text-muted)] hover:text-[var(--text-main)]"
+                    className="p-2 rounded-xl hover:bg-white/5 text-[var(--text-muted)] hover:text-[var(--text-main)] transition"
                   >
                     <Sparkles className="w-4 h-4" />
                   </button>
@@ -2721,21 +2613,22 @@ export default function DoomApp() {
                         ? "border-transparent text-[var(--text-muted)] hover:bg-white/5"
                         : "border-[var(--border-strong)] bg-[var(--accent-soft)] text-[var(--accent)]"
                     }`}
+                    title="Live Web Search mode"
                   >
                     <Globe className="w-3.5 h-3.5" />
-                    Web: {searchMode}
+                    <span className="hidden sm:inline">Web: {searchMode}</span>
                   </button>
 
                   <select
                     value={writingStyle}
                     onChange={(e) => setWritingStyle(e.target.value as WritingStyle)}
-                    className="text-[11px] rounded-xl px-2 py-1 bg-transparent border border-[var(--border-glass)] text-[var(--text-muted)] focus:outline-none"
+                    className="hidden sm:block text-[11px] rounded-xl px-2 py-1 bg-transparent border border-[var(--border-glass)] text-[var(--text-muted)] focus:outline-none"
                   >
-                    <option value="default">Default</option>
-                    <option value="concise">Concise</option>
-                    <option value="explanatory">Explanatory</option>
-                    <option value="formal">Formal</option>
-                    <option value="replica">My Replica</option>
+                    <option value="default" className="bg-[#0b100e]">Default</option>
+                    <option value="concise" className="bg-[#0b100e]">Concise</option>
+                    <option value="explanatory" className="bg-[#0b100e]">Explanatory</option>
+                    <option value="formal" className="bg-[#0b100e]">Formal</option>
+                    <option value="replica" className="bg-[#0b100e]">My Replica</option>
                   </select>
                 </div>
 
@@ -2743,11 +2636,11 @@ export default function DoomApp() {
                   <button
                     type="button"
                     onClick={toggleDictation}
-                    title="Live streaming dictation"
+                    title="Voice dictation"
                     className={`p-2 rounded-xl transition ${
                       listening
                         ? "bg-red-500/20 text-red-400 animate-pulse"
-                        : "hover:bg-[var(--accent-soft)] text-[var(--text-muted)]"
+                        : "hover:bg-white/5 text-[var(--text-muted)] hover:text-[var(--text-main)]"
                     }`}
                   >
                     {listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
@@ -2767,7 +2660,7 @@ export default function DoomApp() {
                       type="button"
                       onClick={() => sendMessage()}
                       className="p-2 rounded-xl bg-[var(--accent)] hover:brightness-110 text-black transition"
-                      title="Send message"
+                      title="Send"
                     >
                       <ArrowUp className="w-4 h-4 stroke-[2.5]" />
                     </button>
@@ -2776,26 +2669,19 @@ export default function DoomApp() {
                       type="button"
                       onClick={() => setJarvisOpen(true)}
                       className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[var(--accent)] hover:brightness-110 text-black font-semibold text-xs transition"
-                      title="Launch DOOM Jarvis Live Voice"
+                      title="Launch DOOM Voice"
                     >
                       <AudioLines className="w-3.5 h-3.5" />
-                      <span>Talk</span>
+                      <span>Voice</span>
                     </button>
                   )}
                 </div>
               </div>
             </div>
-
-            <div className="max-w-3xl mx-auto mt-1.5 px-3 flex items-center justify-between text-[10px] text-[var(--text-muted)]">
-              <span>
-                {messages.length} msgs · Ctrl+K Command Drawer · Ctrl+V Screenshot Vision
-              </span>
-              <span>Anti-Hack Shield &amp; 4-Tier Verification Active</span>
-            </div>
           </div>
         </main>
 
-        {/* Side-by-Side Auto-Healing Forge Studio */}
+        {/* Split-Screen Auto-Healing Forge Studio */}
         {studioOpen && activeArtifact && (
           <section className="fixed inset-0 z-40 lg:static lg:w-[48%] xl:w-[50%] h-full">
             <ArtifactPreview
@@ -2810,7 +2696,7 @@ export default function DoomApp() {
         )}
       </div>
 
-      {/* Full-Screen Jarvis Live Voice Overlay (Gemini Live + Grounded Groq Fallback) */}
+      {/* Sub-Second DOOM Voice Overlay */}
       <JarvisVoiceOverlay
         open={jarvisOpen}
         theme={theme}
@@ -2829,16 +2715,368 @@ export default function DoomApp() {
           .join("\n")}
         onClose={() => setJarvisOpen(false)}
         onCommitTurn={commitVoiceTurn}
-        onGroundedTurn={(text) => sendMessage(text)}
+        onFastVoiceTurn={runFastVoiceTurn}
         getAuthHeaders={getAuthHeaders}
       />
+
+      {/* New Project Modal */}
+      {projectModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm"
+          onClick={() => setProjectModalOpen(false)}
+        >
+          <form
+            onSubmit={handleCreateProject}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl border border-[var(--border-glass)] bg-[var(--bg-glass-strong)] p-6 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-serif font-semibold">New Project</h3>
+              <button type="button" onClick={() => setProjectModalOpen(false)}>
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <input
+              required
+              value={newProjName}
+              onChange={(e) => setNewProjName(e.target.value)}
+              placeholder="Project name (e.g., Startup Launch, Exam Prep)"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)] text-sm focus:outline-none focus:border-[var(--border-strong)]"
+            />
+            <input
+              value={newProjDesc}
+              onChange={(e) => setNewProjDesc(e.target.value)}
+              placeholder="Short description (optional)"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)] text-sm focus:outline-none focus:border-[var(--border-strong)]"
+            />
+            <textarea
+              rows={4}
+              value={newProjPrompt}
+              onChange={(e) => setNewProjPrompt(e.target.value)}
+              placeholder="Custom instructions applied to every chat in this project..."
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)] text-sm focus:outline-none focus:border-[var(--border-strong)]"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setProjectModalOpen(false)}
+                className="px-4 py-2 rounded-xl text-xs bg-white/5"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-xl text-xs bg-[var(--accent)] text-black font-semibold"
+              >
+                Create Project
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Clean Flagship Settings Modal */}
+      {settingsOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm"
+          onClick={() => setSettingsOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-xl max-h-[85vh] flex flex-col rounded-3xl border border-[var(--border-glass)] bg-[var(--bg-glass-strong)] backdrop-blur-2xl shadow-2xl overflow-hidden"
+          >
+            <div className="px-6 py-4 border-b border-[var(--border-glass)] flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <DoomLogo size={28} theme={theme} accent={accent} />
+                <div>
+                  <h3 className="text-base font-serif font-semibold">{BRAND.name} Settings</h3>
+                  <p className="text-[11px] text-[var(--text-muted)]">
+                    Built &amp; owned by {BRAND.creator} · Est. {BRAND.foundedDate}
+                  </p>
+                </div>
+              </div>
+              <button type="button" onClick={() => setSettingsOpen(false)} className="p-1.5 rounded-lg hover:bg-white/5">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="px-6 pt-3 flex gap-2 border-b border-[var(--border-glass)] text-xs">
+              {(
+                [
+                  ["core", "Core & Appearance"],
+                  ["memory", "Memory & Replica"],
+                  ["status", "System Status"],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setSettingsTab(id)}
+                  className={`pb-2.5 px-2 font-medium border-b-2 transition ${
+                    settingsTab === id
+                      ? "border-[var(--accent)] text-[var(--accent)]"
+                      : "border-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-6 space-y-5">
+              {settingsTab === "core" && (
+                <>
+                  {/* Core Accent & Theme */}
+                  <div className="space-y-2.5">
+                    <div className="text-xs font-semibold">Core Spectrum</div>
+                    <div className="grid grid-cols-3 gap-2">
+                      {(
+                        [
+                          ["emerald", "#27BE8B", "Emerald"],
+                          ["crimson", "#F43F5E", "Crimson"],
+                          ["cobalt", "#38BDF8", "Cobalt"],
+                        ] as const
+                      ).map(([id, hex, label]) => (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => {
+                            setTheme("dark");
+                            setAccent(id);
+                          }}
+                          className={`flex items-center gap-2 px-3 py-2.5 rounded-xl border text-xs font-medium transition ${
+                            accent === id && theme === "dark"
+                              ? "border-[var(--border-strong)] bg-[var(--accent-soft)] text-[var(--text-main)]"
+                              : "border-[var(--border-glass)] bg-[var(--bg-canvas)] text-[var(--text-muted)]"
+                          }`}
+                        >
+                          <span className="w-3.5 h-3.5 rounded-full" style={{ backgroundColor: hex }} />
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Dual-D Thinking Preview */}
+                  <div className="flex items-center justify-between rounded-2xl border border-[var(--border-glass)] bg-[var(--bg-canvas)] p-3.5">
+                    <div className="flex items-center gap-3">
+                      <DoomLogo size={42} thinking={previewThinking} theme={theme} accent={accent} />
+                      <div>
+                        <div className="text-xs font-semibold">DOOM Cipher Animation</div>
+                        <div className="text-[11px] text-[var(--text-muted)]">
+                          Dual-D counter-rotation while thinking
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewThinking((v) => !v)}
+                      className="px-3 py-1 rounded-lg border border-[var(--border-glass)] text-xs"
+                    >
+                      {previewThinking ? "Pause" : "Play"}
+                    </button>
+                  </div>
+
+                  {/* Hands-Free Wake Word */}
+                  <div className="flex items-center justify-between rounded-2xl border border-[var(--border-glass)] bg-[var(--bg-canvas)] p-3.5">
+                    <div className="flex items-center gap-2.5">
+                      <Radio className={`w-4 h-4 text-[var(--accent)] ${wakeWordOn ? "animate-pulse" : ""}`} />
+                      <div>
+                        <div className="text-xs font-semibold">Hands-Free &ldquo;Hey DOOM&rdquo;</div>
+                        <div className="text-[11px] text-[var(--text-muted)]">
+                          Summons DOOM Voice without touching the screen
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setWakeWordOn((w) => !w)}
+                      className={`px-3 py-1 rounded-lg text-xs font-semibold ${
+                        wakeWordOn ? "bg-[var(--accent)] text-black" : "bg-white/10 text-[var(--text-main)]"
+                      }`}
+                    >
+                      {wakeWordOn ? "ON" : "OFF"}
+                    </button>
+                  </div>
+
+                  {/* Native OS Integration */}
+                  <div className="rounded-2xl border border-[var(--border-glass)] bg-[var(--bg-canvas)] p-3.5 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2 text-xs font-semibold">
+                        <Laptop className="w-4 h-4 text-[var(--accent)]" />
+                        <span>OS Runtime: {nativeStatus.platform.toUpperCase()}</span>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-[var(--accent-soft)] text-[var(--accent)]">
+                        {nativeStatus.pilotReady ? "PILOT ACTIVE" : "CLOUD MODE"}
+                      </span>
+                    </div>
+
+                    {nativeStatus.platform === "windows" && (
+                      <div className="flex items-center justify-between text-xs pt-2 border-t border-[var(--border-glass)]">
+                        <span className="text-[var(--text-muted)]">Auto-wake after Windows restart (Alt+Space)</span>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const next = !nativeStatus.autostartEnabled;
+                            const ok = await nativeSetAutostart(next);
+                            if (ok) setNativeStatus((s) => ({ ...s, autostartEnabled: next }));
+                          }}
+                          className={`px-3 py-1 rounded-lg text-xs font-semibold ${
+                            nativeStatus.autostartEnabled ? "bg-[var(--accent)] text-black" : "bg-white/10"
+                          }`}
+                        >
+                          {nativeStatus.autostartEnabled ? "ON" : "OFF"}
+                        </button>
+                      </div>
+                    )}
+
+                    {nativeStatus.platform === "android" && !nativeStatus.pilotReady && (
+                      <button
+                        type="button"
+                        onClick={openAndroidPilotSettings}
+                        className="w-full py-2 rounded-xl bg-amber-500 text-black font-semibold text-xs"
+                      >
+                        Enable Android Screen-Pilot Service
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
+
+              {settingsTab === "memory" && (
+                <div className="space-y-5">
+                  <div className="space-y-2">
+                    <div className="text-xs font-semibold">Personal Replica Voice</div>
+                    <textarea
+                      rows={3}
+                      value={replicaVoice}
+                      onChange={(e) => setReplicaVoice(e.target.value)}
+                      placeholder="Describe how you write or paste 2-3 samples of your style..."
+                      className="w-full p-3 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)] text-xs focus:outline-none focus:border-[var(--border-strong)]"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleSaveReplicaVoice}
+                      className="px-4 py-1.5 rounded-xl bg-[var(--accent)] text-black font-semibold text-xs"
+                    >
+                      {replicaSavedNotice ? "Saved!" : "Save Voice Profile"}
+                    </button>
+                  </div>
+
+                  <div className="space-y-2.5 pt-3 border-t border-[var(--border-glass)]">
+                    <div className="text-xs font-semibold">Persistent Memory ({memories.length})</div>
+                    <div className="flex gap-2">
+                      <input
+                        value={newMemoryText}
+                        onChange={(e) => setNewMemoryText(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") handleAddMemory();
+                        }}
+                        placeholder="Add a fact DOOM should always remember..."
+                        className="flex-1 px-3 py-2 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)] text-xs focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddMemory}
+                        className="px-4 py-2 rounded-xl bg-[var(--accent)] text-black font-semibold text-xs"
+                      >
+                        Add
+                      </button>
+                    </div>
+                    <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                      {memories.map((m) => (
+                        <div
+                          key={m.id}
+                          className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)] text-xs"
+                        >
+                          <span className="text-[var(--text-muted)]">{m.content}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteMemory(m.id)}
+                            className="text-[var(--text-muted)] hover:text-red-400 shrink-0"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {settingsTab === "status" && health && (
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-[var(--accent)]">
+                    <ShieldCheck className="w-4 h-4" /> DOOM Sovereign Infrastructure
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                    {[
+                      ["DOOM Flash Engine", health.providers.groq || health.providers.deepseek],
+                      ["DOOM Pro & 3D Engine", health.providers.gemini || health.providers.deepseek],
+                      ["DOOM Vision Core", health.providers.gemini || health.providers.openrouter],
+                      ["DOOM Real-Time Voice", health.voice.geminiLive || health.voice.groqVoice],
+                      ["DOOM Live Web Index", health.search.serper || health.search.tavily || health.search.firecrawl],
+                      ["DOOM Visual Studio", health.media.cloudflareFlux || health.media.fal || health.media.pollinations],
+                      ["DOOM Media Vault", health.media.r2Storage],
+                      ["DOOM Security Shield", health.security.supabaseAuth],
+                    ].map(([label, ok]) => (
+                      <div
+                        key={String(label)}
+                        className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)]"
+                      >
+                        <span>{String(label)}</span>
+                        <span
+                          className={`inline-flex items-center gap-1.5 text-[10px] font-mono ${
+                            ok ? "text-emerald-400" : "text-[var(--text-muted)]"
+                          }`}
+                        >
+                          <span className={`w-2 h-2 rounded-full ${ok ? "bg-emerald-400" : "bg-white/20"}`} />
+                          {ok ? "ONLINE" : "STANDBY"}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="px-6 py-3.5 border-t border-[var(--border-glass)] flex items-center justify-between">
+              <button
+                type="button"
+                onClick={handleExportBackup}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)] text-xs hover:border-[var(--border-strong)]"
+              >
+                <Download className="w-3.5 h-3.5" /> Export Backup
+              </button>
+              <div className="flex items-center gap-2">
+                {supabase && user && (
+                  <button
+                    type="button"
+                    onClick={handleSignOut}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-red-500/15 text-red-400 text-xs"
+                  >
+                    <LogOut className="w-3.5 h-3.5" /> Sign out
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setSettingsOpen(false)}
+                  className="px-4 py-2 rounded-xl bg-[var(--accent)] text-black font-semibold text-xs"
+                >
+                  Done
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Live Floating OS Pilot Kill-Switch Banner */}
       {pilotRunning && (
         <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-amber-500 text-black shadow-2xl border border-amber-300">
           <MousePointerClick className="w-4 h-4 animate-bounce shrink-0" />
           <span className="text-xs font-semibold max-w-[300px] truncate">
-            {pilotStepNote || "DOOM Pilot controlling screen..."}
+            {pilotStepNote || "DOOM Pilot active..."}
           </span>
           <button
             type="button"
@@ -2891,7 +3129,7 @@ export default function DoomApp() {
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-sm rounded-2xl border border-[var(--border-glass)] bg-[var(--bg-glass-strong)] p-5 space-y-4 shadow-2xl"
           >
-            <h3 className="text-base font-semibold">Report AI Output</h3>
+            <h3 className="text-base font-semibold">Report Output</h3>
             <select
               value={reportReason}
               onChange={(e) => setReportReason(e.target.value)}

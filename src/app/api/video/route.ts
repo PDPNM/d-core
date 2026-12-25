@@ -22,10 +22,7 @@ export async function POST(req: NextRequest) {
     const pollKey = (process.env.POLLINATIONS_API_KEY || "").trim();
     if (!pollKey) {
       return NextResponse.json(
-        {
-          error:
-            "Add POLLINATIONS_API_KEY in Vercel Environment Variables to enable /video generation.",
-        },
+        { error: "Video synthesis requires a configured media key on the server." },
         { status: 400 }
       );
     }
@@ -40,7 +37,7 @@ export async function POST(req: NextRequest) {
 
     if (!res.ok) {
       return NextResponse.json(
-        { error: `Cloud video provider returned ${res.status}. Try a shorter visual prompt.` },
+        { error: `DOOM Studio video engine returned ${res.status}. Try a shorter prompt.` },
         { status: 502 }
       );
     }
@@ -63,7 +60,7 @@ export async function POST(req: NextRequest) {
     if (r2Url) {
       return NextResponse.json({
         videoUrl: r2Url,
-        engine: "Pollinations Wan Video",
+        engine: "DOOM Studio",
         promptUsed: cleanPrompt,
         storedInR2: true,
       });
@@ -71,7 +68,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       videoUrl: `data:${ct};base64,${buf.toString("base64")}`,
-      engine: "Pollinations Wan Video",
+      engine: "DOOM Studio",
       promptUsed: cleanPrompt,
       storedInR2: false,
     });

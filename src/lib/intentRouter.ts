@@ -9,6 +9,10 @@ const EXPLICIT_VID_PREFIX = /^\/(video|vid)\s+/i;
 const CODE_OR_TEXT_GUARD =
   /\b(code|python|javascript|typescript|react|html|css|sql|algorithm|script|function|api|library|how\s+do\s+i|how\s+to|tutorial|explain|player|component|svg\s+code|mermaid|flowchart|diagram|table|chart|pdf)\b/i;
 
+// Never trigger image/video generation on complaints, feedback, or past-tense questions
+const COMPLAINT_OR_META_GUARD =
+  /\b(why\s+did|wrong\s+image|nonsense|didn'?t\s+work|not\s+working|bad\s+image|generated\s+wrong|what\s+is\s+this|fix\s+this|who\s+made|who\s+built|who\s+are\s+you|when\s+were\s+you)\b/i;
+
 export function cleanMediaPrompt(raw: string): string {
   let s = raw.trim();
   s = s.replace(/^\/(img|image|video|vid|generate|create)\s+/i, "").trim();
@@ -37,7 +41,7 @@ export function extractMediaIntent(input: string): MediaIntentResult {
     return { kind: "video", prompt: cleanMediaPrompt(trimmed) };
   }
 
-  if (CODE_OR_TEXT_GUARD.test(trimmed)) {
+  if (CODE_OR_TEXT_GUARD.test(trimmed) || COMPLAINT_OR_META_GUARD.test(trimmed)) {
     return { kind: "chat", prompt: trimmed };
   }
 

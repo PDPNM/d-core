@@ -22,7 +22,7 @@ interface IncomingMessage {
 
 interface ProviderCandidate {
   id: string;
-  label: string;
+  doomTier: string; // Sovereign DOOM label ONLY — never expose third-party provider names!
   url: string;
   apiKey: string;
   model: string;
@@ -33,31 +33,32 @@ interface ProviderCandidate {
 
 const STYLE_PROMPTS: Record<WritingStyle, string> = {
   default:
-    "Be razor-sharp, structured, and deeply helpful. Lead directly with concrete answers. Use clean Markdown tables for comparisons and KaTeX ($...$ / $$...$$) for math.",
-  concise: "Be ultra-crisp, direct, and scannable. Zero filler or repetition.",
+    "Be sharp, natural, clear, and deeply helpful. Lead directly with the answer. Use clean Markdown tables for comparisons and KaTeX ($...$ / $$...$$) for math.",
+  concise: "Be ultra-crisp, direct, and scannable. Zero filler.",
   explanatory:
     "Teach clearly step-by-step with concrete examples, mental models, and edge cases.",
-  formal: "Use polished, executive-ready business tone suitable for leadership documents.",
-  replica: "Mirror the user's personal voice instructions faithfully.",
+  formal: "Use polished, executive-ready business prose.",
+  replica: "Mirror the user's personal voice profile faithfully.",
 };
 
 const FORGE_SYSTEM_RULES = `
 INTERACTIVE ARTIFACTS & 3D WEBGL FORGE PROTOCOL:
-When the user asks you to build a website, interactive app, calculator, dashboard, game, 3D WebGL scene, SVG diagram, Mermaid flowchart, or structured report that benefits from a live side-by-side preview, wrap the COMPLETE, self-contained deliverable inside ONE tag:
+When the user asks to build a website, interactive app, calculator, dashboard, game, 3D WebGL scene, SVG illustration, Mermaid diagram, or structured report that benefits from a live side-by-side preview, wrap the COMPLETE, self-contained deliverable inside ONE tag:
 <forge_artifact title="Short Clear Title" type="html">
 ...complete, runnable, non-truncated code...
 </forge_artifact>
 
 Allowed types: "html", "react", "svg", "mermaid", "csv", "markdown", "code".
-- For "html": output a complete <!DOCTYPE html> document with embedded CSS and JS. For 3D scenes, use Three.js via ES module importmap pointing to https://unpkg.com/three@0.169.0/build/three.module.js and https://unpkg.com/three@0.169.0/examples/jsm/ — always include OrbitControls, responsive resize handling, lighting, and smooth animation.
-- For "react": export a default React component using React hooks and Tailwind utility classes (no external npm package imports).
-- NEVER truncate code with "// ... rest of code". Always deliver complete, working code.
-- Outside the <forge_artifact> tag, provide a brief 2-3 sentence summary of what you built.
+- For "html": complete <!DOCTYPE html> document with embedded CSS/JS. For 3D scenes, use Three.js via ES module importmap pointing to https://unpkg.com/three@0.169.0/build/three.module.js and https://unpkg.com/three@0.169.0/examples/jsm/ with OrbitControls, resize handling, lighting, and smooth animation.
+- For "react": export a default React component using React hooks and Tailwind utility classes.
+- NEVER truncate code with "// ... rest of code".
+- Outside the <forge_artifact> tag, provide a concise 2-sentence summary.
+- DOOM generates images natively — NEVER tell the user to copy prompts into Midjourney or DALL-E unless they explicitly ask for a Midjourney prompt.
 `;
 
 function isHeavyTask(prompt: string): boolean {
   const p = prompt.toLowerCase();
-  if (prompt.length > 500) return true;
+  if (prompt.length > 520) return true;
   return /\b(3d|three\.?js|webgl|full[- ]?stack|architecture|algorithm|refactor|optimize|build an? app|dashboard|website|game|react component|theorem|proof|debug|typescript|system design)\b/i.test(
     p
   );
@@ -66,69 +67,71 @@ function isHeavyTask(prompt: string): boolean {
 function buildProviderChain(
   route: ModelRoute,
   hasImages: boolean,
-  heavy: boolean
+  heavy: boolean,
+  fastVoice: boolean
 ): ProviderCandidate[] {
+  const groqKey = (process.env.GROQ_API_KEY || "").trim();
   const deepseekKey = (process.env.DEEPSEEK_API_KEY || "").trim();
   const geminiKey = (process.env.GEMINI_API_KEY || "").trim();
-  const groqKey = (process.env.GROQ_API_KEY || "").trim();
   const openrouterKey = (process.env.OPENROUTER_API_KEY || "").trim();
 
+  const groqFast = process.env.GROQ_FAST_MODEL || "llama-3.3-70b-versatile";
   const deepseekFast = process.env.DEEPSEEK_FAST_MODEL || "deepseek-chat";
   const deepseekPro = process.env.DEEPSEEK_PRO_MODEL || "deepseek-reasoner";
-  const geminiFast = process.env.GEMINI_FAST_MODEL || "gemini-2.5-flash";
-  const geminiPro = process.env.GEMINI_PRO_MODEL || "gemini-2.5-pro";
-  const groqFast = process.env.GROQ_FAST_MODEL || "llama-3.3-70b-versatile";
+  const geminiFast = process.env.GEMINI_FAST_MODEL || "gemini-3.8-flash";
+  const geminiFallback = "gemini-2.5-flash";
+  const geminiPro = process.env.GEMINI_PRO_MODEL || "gemini-4-neon";
   const orFast = process.env.OPENROUTER_FAST_MODEL || "openrouter/free";
   const orPro = process.env.OPENROUTER_PRO_MODEL || "deepseek/deepseek-r1:free";
 
-  const makeDeepSeek = (pro: boolean): ProviderCandidate | null =>
-    deepseekKey
+  const makeGroq = (tier: string): ProviderCandidate | null =>
+    groqKey
       ? {
-          id: "deepseek",
-          label: pro ? "DeepSeek Pro" : "DeepSeek Fast",
-          url: "https://api.deepseek.com/chat/completions",
-          apiKey: deepseekKey,
-          model: pro ? deepseekPro : deepseekFast,
-          maxTokens: 8192,
+          id: "groq",
+          doomTier: tier,
+          url: "https://api.groq.com/openai/v1/chat/completions",
+          apiKey: groqKey,
+          model: groqFast,
+          maxTokens: fastVoice ? 260 : 4096,
           supportsVision: false,
         }
       : null;
 
-  const makeGemini = (pro: boolean): ProviderCandidate | null =>
+  const makeDeepSeek = (pro: boolean, tier: string): ProviderCandidate | null =>
+    deepseekKey
+      ? {
+          id: "deepseek",
+          doomTier: tier,
+          url: "https://api.deepseek.com/chat/completions",
+          apiKey: deepseekKey,
+          model: pro ? deepseekPro : deepseekFast,
+          maxTokens: fastVoice ? 260 : 8192,
+          supportsVision: false,
+        }
+      : null;
+
+  const makeGemini = (modelName: string, tier: string): ProviderCandidate | null =>
     geminiKey
       ? {
           id: "gemini",
-          label: pro ? "Gemini Pro" : "Gemini Flash",
+          doomTier: tier,
           url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
           apiKey: geminiKey,
-          model: pro ? geminiPro : geminiFast,
-          maxTokens: 8192,
+          model: modelName,
+          maxTokens: fastVoice ? 260 : 8192,
           supportsVision: true,
         }
       : null;
 
-  const makeGroq = (): ProviderCandidate | null =>
-    groqKey
-      ? {
-          id: "groq",
-          label: "Groq LPU",
-          url: "https://api.groq.com/openai/v1/chat/completions",
-          apiKey: groqKey,
-          model: groqFast,
-          maxTokens: 6144,
-          supportsVision: false,
-        }
-      : null;
-
-  const makeOpenRouter = (pro: boolean): ProviderCandidate | null =>
+  const makeOpenRouter = (pro: boolean, tier: string): ProviderCandidate | null =>
     openrouterKey
       ? {
           id: "openrouter",
-          label: pro ? "OpenRouter Pro" : "OpenRouter Cloud",
+          doomTier: tier,
           url: "https://openrouter.ai/api/v1/chat/completions",
           apiKey: openrouterKey,
           model: pro ? orPro : orFast,
-          maxTokens: 6144,
+          maxTokens: fastVoice ? 260 : 6144,
           supportsVision: true,
           extraHeaders: {
             "HTTP-Referer": "https://d-core.vercel.app",
@@ -139,28 +142,56 @@ function buildProviderChain(
 
   const list: Array<ProviderCandidate | null> = [];
 
-  if (hasImages || route === "vision") {
-    list.push(makeGemini(false), makeOpenRouter(false), makeDeepSeek(false), makeGroq());
+  if (fastVoice) {
+    // Sub-second voice lane: ultra-low-latency LPU first!
+    list.push(
+      makeGroq("DOOM Voice"),
+      makeGemini(geminiFast, "DOOM Voice"),
+      makeGemini(geminiFallback, "DOOM Voice"),
+      makeDeepSeek(false, "DOOM Voice"),
+      makeOpenRouter(false, "DOOM Voice")
+    );
+  } else if (hasImages || route === "vision") {
+    list.push(
+      makeGemini(geminiFast, "DOOM Vision"),
+      makeGemini(geminiFallback, "DOOM Vision"),
+      makeOpenRouter(false, "DOOM Vision"),
+      makeGroq("DOOM Vision")
+    );
   } else if (route === "pro" || (route === "auto" && heavy)) {
     list.push(
-      makeDeepSeek(true),
-      makeGemini(true),
-      makeDeepSeek(false),
-      makeGemini(false),
-      makeOpenRouter(true),
-      makeGroq()
+      makeGemini(geminiPro, "DOOM Pro"),
+      makeGemini(geminiFast, "DOOM Pro"),
+      makeGemini(geminiFallback, "DOOM Pro"),
+      makeDeepSeek(true, "DOOM Pro"),
+      makeDeepSeek(false, "DOOM Pro"),
+      makeGroq("DOOM Pro"),
+      makeOpenRouter(true, "DOOM Pro")
     );
   } else if (route === "fast") {
-    list.push(makeGroq(), makeGemini(false), makeDeepSeek(false), makeOpenRouter(false));
+    list.push(
+      makeGroq("DOOM Flash"),
+      makeDeepSeek(false, "DOOM Flash"),
+      makeGemini(geminiFast, "DOOM Flash"),
+      makeGemini(geminiFallback, "DOOM Flash"),
+      makeOpenRouter(false, "DOOM Flash")
+    );
   } else {
-    list.push(makeGemini(false), makeDeepSeek(false), makeGroq(), makeOpenRouter(false));
+    // Auto default: instant ~250ms first token via fast LPU, seamless cloud failover
+    list.push(
+      makeGroq("DOOM Apex"),
+      makeGemini(geminiFast, "DOOM Apex"),
+      makeGemini(geminiFallback, "DOOM Apex"),
+      makeDeepSeek(false, "DOOM Apex"),
+      makeOpenRouter(false, "DOOM Apex")
+    );
   }
 
   return list.filter((x): x is ProviderCandidate => x !== null);
 }
 
 export async function POST(req: NextRequest) {
-  const guard = await protectApiRoute(req, "chat", 25);
+  const guard = await protectApiRoute(req, "chat", 30);
   if (!guard.ok) {
     return NextResponse.json({ error: guard.error }, { status: guard.status });
   }
@@ -173,6 +204,7 @@ export async function POST(req: NextRequest) {
       style = "default",
       searchMode = "auto",
       forgeMode = false,
+      fastVoice = false,
       systemPrompt = "",
       replicaVoice = "",
       files = [],
@@ -184,6 +216,7 @@ export async function POST(req: NextRequest) {
       style?: WritingStyle;
       searchMode?: SearchMode;
       forgeMode?: boolean;
+      fastVoice?: boolean;
       systemPrompt?: string;
       replicaVoice?: string;
       files?: Array<{ name: string; content: string }>;
@@ -195,29 +228,27 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "No messages provided." }, { status: 400 });
     }
 
-    const recentMessages = messages.slice(-20);
+    const recentMessages = messages.slice(fastVoice ? -8 : -20);
     const lastUserMsg = [...recentMessages].reverse().find((m) => m.role === "user");
     const lastPromptText = String(lastUserMsg?.content || "").slice(0, 12000);
     const hasImages = recentMessages.some((m) =>
       (m.attachments || []).some((a) => a.kind === "image" && Boolean(a.dataUrl))
     );
 
-    const heavy = forgeMode || isHeavyTask(lastPromptText);
-    const candidates = buildProviderChain(forgeMode ? "pro" : route, hasImages, heavy);
+    const heavy = !fastVoice && (forgeMode || isHeavyTask(lastPromptText));
+    const candidates = buildProviderChain(forgeMode ? "pro" : route, hasImages, heavy, fastVoice);
 
     if (candidates.length === 0) {
       return NextResponse.json(
-        {
-          error:
-            "No cloud AI provider is configured yet. Add GEMINI_API_KEY, DEEPSEEK_API_KEY, GROQ_API_KEY, or OPENROUTER_API_KEY in Vercel Environment Variables.",
-        },
+        { error: "DOOM Core engine keys are not configured yet in server environment." },
         { status: 400 }
       );
     }
 
     let webSources: WebSource[] = [];
     let searchProvider = "none";
-    if (!forgeMode && shouldAutoSearch(lastPromptText, searchMode)) {
+    const effectiveSearchMode = fastVoice ? "off" : searchMode;
+    if (!forgeMode && shouldAutoSearch(lastPromptText, effectiveSearchMode)) {
       const searchOut = await runLiveWebSearch(lastPromptText);
       webSources = searchOut.results;
       searchProvider = searchOut.provider;
@@ -232,20 +263,23 @@ export async function POST(req: NextRequest) {
     const sysParts: string[] = [
       BRAND.assistantIdentity,
       `Current date and time (India): ${nowStr}.`,
-      STYLE_PROMPTS[style] || STYLE_PROMPTS.default,
-      FORGE_SYSTEM_RULES,
+      fastVoice
+        ? "VOICE CONVERSATION MODE: Reply naturally in 1 to 3 concise spoken sentences. No markdown tables, bullet lists, or code blocks unless specifically asked. Speak smoothly like a sharp human collaborator."
+        : STYLE_PROMPTS[style] || STYLE_PROMPTS.default,
     ];
+
+    if (!fastVoice) {
+      sysParts.push(FORGE_SYSTEM_RULES);
+    }
 
     if (forgeMode) {
       sysParts.push(
-        "FORGE MODE IS ACTIVE (Architect -> Build -> Verify): First write a concise 3-bullet Architecture Plan (scene/layout, interactions, controls), then immediately emit the COMPLETE runnable deliverable inside <forge_artifact title=\"...\" type=\"html\"> (or react/svg/mermaid). Aim for flagship visual polish and zero runtime errors."
+        'FORGE MODE IS ACTIVE (Architect -> Build -> Verify): First write a crisp 3-bullet Architecture Plan, then immediately emit the COMPLETE runnable deliverable inside <forge_artifact title="..." type="html"> (or react/svg/mermaid).'
       );
     }
 
     if (style === "replica" && replicaVoice?.trim()) {
-      sysParts.push(
-        `USER PERSONAL VOICE PROFILE (Match this tone closely):\n${replicaVoice.slice(0, 2500)}`
-      );
+      sysParts.push(`USER PERSONAL VOICE PROFILE:\n${replicaVoice.slice(0, 2500)}`);
     }
 
     if (systemPrompt?.trim()) {
@@ -269,7 +303,7 @@ export async function POST(req: NextRequest) {
       sysParts.push(`PROJECT KNOWLEDGE VAULT:\n${blocks}`);
     }
 
-    if (existingForge?.content) {
+    if (existingForge?.content && !fastVoice) {
       sysParts.push(
         `ACTIVE FORGE ARTIFACT (${existingForge.title}, v${existingForge.version}, type=${existingForge.type}):\n${existingForge.content.slice(
           0,
@@ -283,7 +317,11 @@ export async function POST(req: NextRequest) {
         .map((s, idx) => `[${idx + 1}] ${s.title}\nURL: ${s.url}\nSnippet: ${s.snippet}`)
         .join("\n\n");
       sysParts.push(
-        `LIVE WEB SEARCH RESULTS (${searchProvider}) — Use these verified facts for current information and cite clearly when relevant:\n${formattedSources}`
+        `LIVE WEB RESULTS — Synthesize verified facts cleanly from these sources and never invent trademark numbers, registration IDs, or fake URLs:\n${formattedSources}`
+      );
+    } else if (!fastVoice) {
+      sysParts.push(
+        "FACTUAL INTEGRITY: Never invent specific trademark registration numbers, company CINs, or unverified live statistics. If live web verification wasn't run for a specific registry/brand check, say so clearly."
       );
     }
 
@@ -319,9 +357,7 @@ export async function POST(req: NextRequest) {
             role: m.role,
             content:
               combinedText ||
-              (imgAtts.length > 0
-                ? "[User attached an image — current fallback model is text-only]"
-                : ""),
+              (imgAtts.length > 0 ? "[User attached an image]" : ""),
           });
         }
       }
@@ -343,9 +379,11 @@ export async function POST(req: NextRequest) {
 
           let activeResponse: Response | null = null;
           let activeCandidate: ProviderCandidate | null = null;
-          let lastError = "All configured AI providers failed.";
+          let lastError = "DOOM Core is momentarily busy. Please try again.";
 
           for (const candidate of candidates) {
+            const upCtrl = new AbortController();
+            const timer = setTimeout(() => upCtrl.abort(), fastVoice ? 7500 : 18000);
             try {
               const wireMessages = buildWireMessages(candidate.supportsVision);
               const payload: Record<string, unknown> = {
@@ -361,6 +399,7 @@ export async function POST(req: NextRequest) {
 
               const res = await fetch(candidate.url, {
                 method: "POST",
+                signal: upCtrl.signal,
                 headers: {
                   "Content-Type": "application/json",
                   Authorization: `Bearer ${candidate.apiKey}`,
@@ -368,18 +407,17 @@ export async function POST(req: NextRequest) {
                 },
                 body: JSON.stringify(payload),
               });
+              clearTimeout(timer);
 
               if (res.ok && res.body) {
                 activeResponse = res;
                 activeCandidate = candidate;
                 break;
               }
-
-              const errBody = await res.text().catch(() => "");
-              lastError = `${candidate.label} (${res.status}): ${errBody.slice(0, 180)}`;
-            } catch (e) {
-              lastError =
-                e instanceof Error ? `${candidate.label}: ${e.message}` : `${candidate.label} failed`;
+              lastError = `Engine tier busy (${res.status})`;
+            } catch {
+              clearTimeout(timer);
+              lastError = "Connection timed out — switching tier";
             }
           }
 
@@ -389,10 +427,11 @@ export async function POST(req: NextRequest) {
             return;
           }
 
+          // Emit ONLY sovereign DOOM tier labels — NEVER third-party names
           emit({
             type: "meta",
-            engine: activeCandidate.label,
-            model: activeCandidate.model,
+            engine: activeCandidate.doomTier,
+            model: activeCandidate.doomTier,
             searchVerified: webSources.length > 0,
           });
 
@@ -453,7 +492,7 @@ export async function POST(req: NextRequest) {
                   }
                 }
               } catch {
-                // Skip keepalive SSE frame
+                // Skip keepalive frame
               }
             }
           }

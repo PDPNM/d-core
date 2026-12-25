@@ -7,24 +7,28 @@ export interface SearchRunOutput {
   error?: string;
 }
 
+const IDENTITY_OR_CHAT_SKIP =
+  /^(hi|hello|hey|yo|sup|thanks|thank you|ok|okay|good morning|good night|who are you|who made you|who built you|who created you|who is your owner|when were you built|when were you made|what is your name|are you gemini|are you chatgpt|are you claude)\b/i;
+
 export function shouldAutoSearch(prompt: string, mode: "auto" | "always" | "off"): boolean {
   if (mode === "off") return false;
-  if (mode === "always") return true;
-
   const text = prompt.trim();
   if (text.length < 4) return false;
 
+  // Never waste latency searching the web for DOOM identity or greetings
+  if (IDENTITY_OR_CHAT_SKIP.test(text)) return false;
+
+  if (mode === "always") return true;
+
   const pureCreativeOrCode =
-    /^(write|create|build|make|generate|refactor|fix|debug|convert|translate|summarize)\b.*\b(code|html|css|react|python|javascript|typescript|3d|three\.?js|webgl|website|app|game|poem|story|essay|email|sql)\b/i.test(
+    /^(write|create|build|make|generate|refactor|fix|debug|convert|translate|summarize|explain)\b.*\b(code|html|css|react|python|javascript|typescript|3d|three\.?js|webgl|website|app|game|poem|story|essay|email|sql|algorithm)\b/i.test(
       text
     );
   if (pureCreativeOrCode) return false;
 
   const freshSignals =
-    /\b(today|latest|news|headline|headlines|current|now|2025|2026|2027|price|stock|weather|score|match|who is|ceo|president|prime minister|released|launch|update|vs|compare|best|near me)\b/i;
-  if (freshSignals.test(text)) return true;
-
-  return text.includes("?") && text.split(/\s+/).length >= 4;
+    /\b(today|latest|news|headline|headlines|current|now|2025|2026|2027|price|stock|weather|score|match|who is|ceo|president|prime minister|released|launch|update|taken|exist|exists|available|trademark|registered|startup|company|brand|domain|website|linkedin|vs|compare|best|near me)\b/i;
+  return freshSignals.test(text);
 }
 
 function isNewsQuery(q: string): boolean {
@@ -38,7 +42,7 @@ function cleanSearchQuery(raw: string): string {
     .replace(/https?:\/\/\S+/g, "")
     .replace(/\s+/g, " ")
     .trim()
-    .slice(0, 260);
+    .slice(0, 240);
 }
 
 function stripHtml(html: string): string {
@@ -53,7 +57,7 @@ function stripHtml(html: string): string {
     .trim();
 }
 
-async function fetchWithTimeout(url: string, init: RequestInit, ms = 6500) {
+async function fetchWithTimeout(url: string, init: RequestInit, ms = 2600) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), ms);
   try {
@@ -67,26 +71,28 @@ export async function runLiveWebSearch(rawQuery: string): Promise<SearchRunOutpu
   const query = cleanSearchQuery(rawQuery);
   if (!query) return { results: [], provider: "none", attempted: false };
 
+  const deadline = Date.now() + 4800; // Hard 4.8s search budget so chat never lags
   const serperKey = (process.env.SERPER_API_KEY || "").trim();
   const tavilyKey = (process.env.TAVILY_API_KEY || "").trim();
   const firecrawlKey = (process.env.FIRECRAWL_API_KEY || "").trim();
   const serpApiKey = (process.env.SERPAPI_API_KEY || "").trim();
 
-  // Tier 1: Serper (Google Search & Google News)
-  if (serperKey) {
+  // Tier 1: Serper (Google Search / News)
+  if (serperKey && Date.now() < deadline) {
     try {
       const news = isNewsQuery(query);
       const endpoint = news
         ? "https://google.serper.dev/news"
         : "https://google.serper.dev/search";
-      const res = await fetchWithTimeout(endpoint, {
-        method: "POST",
-        headers: {
-          "X-API-KEY": serperKey,
-          "Content-Type": "application/json",
+      const res = await fetchWithTimeout(
+        endpoint,
+        {
+          method: "POST",
+          headers: { "X-API-KEY": serperKey, "Content-Type": "application/json" },
+          body: JSON.stringify({ q: query, gl: "in", hl: "en", num: 6 }),
         },
-        body: JSON.stringify({ q: query, gl: "in", hl: "en", num: 7 }),
-      });
+        2600
+      );
 
       if (res.ok) {
         const data = await res.json();
@@ -94,26 +100,13 @@ export async function runLiveWebSearch(rawQuery: string): Promise<SearchRunOutpu
 
         if (data?.answerBox?.snippet || data?.answerBox?.answer) {
           collected.push({
-            title: String(data.answerBox.title || "Google Answer Box"),
+            title: String(data.answerBox.title || "Direct Answer"),
             url: String(
               data.answerBox.link ||
                 "https://www.google.com/search?q=" + encodeURIComponent(query)
             ),
             snippet: String(data.answerBox.answer || data.answerBox.snippet || ""),
-            provider: "Google (Serper)",
-          });
-        }
-
-        if (data?.knowledgeGraph?.title && data?.knowledgeGraph?.description) {
-          collected.push({
-            title: String(data.knowledgeGraph.title),
-            url: String(
-              data.knowledgeGraph.website ||
-                data.knowledgeGraph.descriptionLink ||
-                "https://www.google.com"
-            ),
-            snippet: String(data.knowledgeGraph.description),
-            provider: "Google Knowledge Graph",
+            provider: "DOOM Web",
           });
         }
 
@@ -123,24 +116,20 @@ export async function runLiveWebSearch(rawQuery: string): Promise<SearchRunOutpu
           ? data.organic
           : [];
 
-        for (const item of list.slice(0, 7)) {
+        for (const item of list.slice(0, 6)) {
           if (item?.link && item?.title) {
             const dateTag = item?.date ? `[${item.date}] ` : "";
             collected.push({
               title: String(item.title),
               url: String(item.link),
-              snippet: `${dateTag}${String(item.snippet || "")}`.slice(0, 340),
-              provider: news ? "Google News" : "Google (Serper)",
+              snippet: `${dateTag}${String(item.snippet || "")}`.slice(0, 320),
+              provider: "DOOM Web",
             });
           }
         }
 
         if (collected.length > 0) {
-          return {
-            results: collected.slice(0, 7),
-            provider: news ? "Google News (Serper)" : "Google (Serper)",
-            attempted: true,
-          };
+          return { results: collected.slice(0, 6), provider: "DOOM Web", attempted: true };
         }
       }
     } catch {
@@ -149,33 +138,37 @@ export async function runLiveWebSearch(rawQuery: string): Promise<SearchRunOutpu
   }
 
   // Tier 2: Tavily
-  if (tavilyKey) {
+  if (tavilyKey && Date.now() < deadline) {
     try {
-      const res = await fetchWithTimeout("https://api.tavily.com/search", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          api_key: tavilyKey,
-          query,
-          search_depth: "basic",
-          topic: isNewsQuery(query) ? "news" : "general",
-          max_results: 7,
-        }),
-      });
+      const res = await fetchWithTimeout(
+        "https://api.tavily.com/search",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            api_key: tavilyKey,
+            query,
+            search_depth: "basic",
+            topic: isNewsQuery(query) ? "news" : "general",
+            max_results: 6,
+          }),
+        },
+        2600
+      );
       if (res.ok) {
         const data = await res.json();
         const items = Array.isArray(data?.results) ? data.results : [];
         const mapped: WebSource[] = items
           .filter((r: { url?: string; title?: string }) => r?.url && r?.title)
-          .slice(0, 7)
+          .slice(0, 6)
           .map((r: { title: string; url: string; content?: string }) => ({
             title: String(r.title),
             url: String(r.url),
-            snippet: String(r.content || "").slice(0, 340),
-            provider: "Tavily",
+            snippet: String(r.content || "").slice(0, 320),
+            provider: "DOOM Web",
           }));
         if (mapped.length > 0) {
-          return { results: mapped, provider: "Tavily Web", attempted: true };
+          return { results: mapped, provider: "DOOM Web", attempted: true };
         }
       }
     } catch {
@@ -184,32 +177,34 @@ export async function runLiveWebSearch(rawQuery: string): Promise<SearchRunOutpu
   }
 
   // Tier 3: Firecrawl
-  if (firecrawlKey) {
+  if (firecrawlKey && Date.now() < deadline) {
     try {
-      const res = await fetchWithTimeout("https://api.firecrawl.dev/v1/search", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${firecrawlKey}`,
+      const res = await fetchWithTimeout(
+        "https://api.firecrawl.dev/v1/search",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${firecrawlKey}`,
+          },
+          body: JSON.stringify({ query, limit: 5 }),
         },
-        body: JSON.stringify({ query, limit: 6 }),
-      });
+        2500
+      );
       if (res.ok) {
         const data = await res.json();
         const rows = data?.data?.web || data?.data || [];
         const mapped: WebSource[] = (Array.isArray(rows) ? rows : [])
           .filter((r: { url?: string }) => Boolean(r?.url))
-          .slice(0, 6)
-          .map(
-            (r: { title?: string; url?: string; description?: string; markdown?: string }) => ({
-              title: String(r.title || r.url || "Web Result"),
-              url: String(r.url || ""),
-              snippet: String(r.description || r.markdown || "").slice(0, 340),
-              provider: "Firecrawl",
-            })
-          );
+          .slice(0, 5)
+          .map((r: { title?: string; url?: string; description?: string; markdown?: string }) => ({
+            title: String(r.title || r.url || "Web Result"),
+            url: String(r.url || ""),
+            snippet: String(r.description || r.markdown || "").slice(0, 320),
+            provider: "DOOM Web",
+          }));
         if (mapped.length > 0) {
-          return { results: mapped, provider: "Firecrawl Web", attempted: true };
+          return { results: mapped, provider: "DOOM Web", attempted: true };
         }
       }
     } catch {
@@ -218,26 +213,26 @@ export async function runLiveWebSearch(rawQuery: string): Promise<SearchRunOutpu
   }
 
   // Tier 4: SerpApi
-  if (serpApiKey) {
+  if (serpApiKey && Date.now() < deadline) {
     try {
       const url = `https://serpapi.com/search.json?engine=google&q=${encodeURIComponent(
         query
-      )}&gl=in&hl=en&num=6&api_key=${encodeURIComponent(serpApiKey)}`;
-      const res = await fetchWithTimeout(url, { method: "GET" });
+      )}&gl=in&hl=en&num=5&api_key=${encodeURIComponent(serpApiKey)}`;
+      const res = await fetchWithTimeout(url, { method: "GET" }, 2400);
       if (res.ok) {
         const data = await res.json();
         const items = Array.isArray(data?.organic_results) ? data.organic_results : [];
         const mapped: WebSource[] = items
           .filter((r: { link?: string; title?: string }) => r?.link && r?.title)
-          .slice(0, 6)
+          .slice(0, 5)
           .map((r: { title: string; link: string; snippet?: string }) => ({
             title: String(r.title),
             url: String(r.link),
-            snippet: String(r.snippet || "").slice(0, 340),
-            provider: "SerpApi",
+            snippet: String(r.snippet || "").slice(0, 320),
+            provider: "DOOM Web",
           }));
         if (mapped.length > 0) {
-          return { results: mapped, provider: "SerpApi Google", attempted: true };
+          return { results: mapped, provider: "DOOM Web", attempted: true };
         }
       }
     } catch {
@@ -245,81 +240,54 @@ export async function runLiveWebSearch(rawQuery: string): Promise<SearchRunOutpu
     }
   }
 
-  // Tier 5: Zero-Key DuckDuckGo Lite HTML Fallback
-  try {
-    const res = await fetchWithTimeout(
-      "https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query),
-      {
-        headers: {
-          "User-Agent":
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/128.0.0.0 Safari/537.36",
-          "Accept-Language": "en-IN,en;q=0.9",
+  // Zero-Key Fast DuckDuckGo Fallback
+  if (Date.now() < deadline) {
+    try {
+      const res = await fetchWithTimeout(
+        "https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query),
+        {
+          headers: {
+            "User-Agent":
+              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/128.0.0.0 Safari/537.36",
+            "Accept-Language": "en-IN,en;q=0.9",
+          },
         },
-      },
-      5000
-    );
-    if (res.ok) {
-      const html = await res.text();
-      const results: WebSource[] = [];
-      const linkRegex = /<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
-      const snipRegex = /<a[^>]+class="result__snippet"[^>]*>([\s\S]*?)<\/a>/gi;
-      const links = Array.from(html.matchAll(linkRegex));
-      const snips = Array.from(html.matchAll(snipRegex));
+        2400
+      );
+      if (res.ok) {
+        const html = await res.text();
+        const results: WebSource[] = [];
+        const linkRegex = /<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
+        const snipRegex = /<a[^>]+class="result__snippet"[^>]*>([\s\S]*?)<\/a>/gi;
+        const links = Array.from(html.matchAll(linkRegex));
+        const snips = Array.from(html.matchAll(snipRegex));
 
-      for (let i = 0; i < Math.min(links.length, 6); i++) {
-        let href = links[i][1] || "";
-        const uddg = href.match(/uddg=([^&]+)/);
-        if (uddg) {
-          try {
-            href = decodeURIComponent(uddg[1]);
-          } catch {
-            // keep
+        for (let i = 0; i < Math.min(links.length, 5); i++) {
+          let href = links[i][1] || "";
+          const uddg = href.match(/uddg=([^&]+)/);
+          if (uddg) {
+            try {
+              href = decodeURIComponent(uddg[1]);
+            } catch {
+              // keep
+            }
+          }
+          const title = stripHtml(links[i][2] || "");
+          const snippet = stripHtml(snips[i]?.[1] || "");
+          if (href.startsWith("http") && title) {
+            results.push({ title, url: href, snippet, provider: "DOOM Web" });
           }
         }
-        const title = stripHtml(links[i][2] || "");
-        const snippet = stripHtml(snips[i]?.[1] || "");
-        if (href.startsWith("http") && title) {
-          results.push({ title, url: href, snippet, provider: "DuckDuckGo" });
+        if (results.length > 0) {
+          return { results, provider: "DOOM Web", attempted: true };
         }
       }
-      if (results.length > 0) {
-        return { results, provider: "DuckDuckGo Web", attempted: true };
-      }
+    } catch {
+      // none
     }
-  } catch {
-    // fall through
   }
 
-  // Tier 6: Wikipedia OpenSearch Fallback
-  try {
-    const res = await fetchWithTimeout(
-      "https://en.wikipedia.org/w/api.php?action=opensearch&limit=4&namespace=0&format=json&search=" +
-        encodeURIComponent(query),
-      { method: "GET" },
-      3500
-    );
-    if (res.ok) {
-      const arr = await res.json();
-      const titles: string[] = Array.isArray(arr?.[1]) ? arr[1] : [];
-      const descs: string[] = Array.isArray(arr?.[2]) ? arr[2] : [];
-      const urls: string[] = Array.isArray(arr?.[3]) ? arr[3] : [];
-      const mapped: WebSource[] = titles
-        .map((t, i) => ({
-          title: t,
-          url: urls[i] || "",
-          snippet: descs[i] || "",
-          provider: "Wikipedia",
-        }))
-        .filter((x) => x.url);
-      if (mapped.length > 0) {
-        return { results: mapped, provider: "Wikipedia", attempted: true };
-      }
-    }
-  } catch {
-    // none
-  }
-
-  return { results: [], provider: "none", attempted: true, error: "No search results returned." };
+  return { results: [], provider: "none", attempted: true, error: "No live web results." };
 }
 
 export const runWebSearch = runLiveWebSearch;
