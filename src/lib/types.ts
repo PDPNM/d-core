@@ -1,23 +1,8 @@
 export type ThemeMode = "dark" | "light";
-
-export type ModelRoute =
-  | "auto"
-  | "groq-oss-120b"
-  | "groq-qwen-27b"
-  | "gemini-hydrogen"
-  | "gemini-flash"
-  | "openrouter-free";
-
-export type WritingStyle =
-  | "normal"
-  | "concise"
-  | "explanatory"
-  | "formal"
-  | "founder"
-  | "calm";
-
+export type CoreAccent = "emerald" | "crimson" | "cobalt";
+export type ModelRoute = "auto" | "fast" | "pro" | "vision";
+export type WritingStyle = "default" | "concise" | "explanatory" | "formal" | "replica";
 export type SearchMode = "auto" | "always" | "off";
-
 export type ArtifactType = "html" | "react" | "svg" | "mermaid" | "csv" | "markdown" | "code";
 
 export interface ArtifactItem {
@@ -27,7 +12,6 @@ export interface ArtifactItem {
   language?: string;
   content: string;
   version: number;
-  createdAt: string;
 }
 
 export interface WebSource {
@@ -41,19 +25,26 @@ export interface ChatAttachment {
   id: string;
   name: string;
   kind: "image" | "pdf" | "text";
-  size: number;
+  size?: number;
   dataUrl?: string;
   textContent?: string;
   warning?: string;
 }
 
+export interface PersistedAttachment {
+  name: string;
+  kind: "image" | "pdf" | "text";
+  dataUrl?: string;
+}
+
 export interface ProjectNode {
   id: string;
+  user_id?: string;
   name: string;
-  slug: string;
   description: string;
   system_prompt: string;
   created_at: string;
+  updated_at?: string;
 }
 
 export interface ProjectFile {
@@ -69,26 +60,25 @@ export interface ChatThread {
   id: string;
   node_id: string | null;
   title: string;
-  starred?: boolean;
-  updated_at: string;
+  starred: boolean;
   created_at: string;
+  updated_at: string;
 }
 
 export interface ChatMessage {
   id: string;
   thread_id: string;
-  role: "user" | "assistant";
+  role: "user" | "assistant" | "system";
   content: string;
   reasoning?: string | null;
-  engine?: string | null;
-  model?: string | null;
-  image_url?: string | null;
-  video_url?: string | null;
+  engine?: string;
+  model?: string;
+  image_url?: string;
+  video_url?: string;
+  sources?: WebSource[];
+  search_verified?: boolean;
+  attachments?: PersistedAttachment[];
   forge_artifact?: ArtifactItem | null;
-  sources?: WebSource[] | null;
-  search_verified?: boolean | null;
-  tools_used?: string[] | null;
-  attachments?: { name: string; kind: "image" | "pdf" | "text"; dataUrl?: string }[] | null;
   created_at: string;
 }
 
@@ -100,14 +90,32 @@ export interface MemoryItem {
 }
 
 export interface CloudHealth {
-  groq: boolean;
-  gemini: boolean;
-  openrouter: boolean;
-  serper: boolean;
-  tavily: boolean;
-  firecrawl?: boolean;
-  serpapi?: boolean;
-  cloudflare: boolean;
-  pollinations: boolean;
-  elevenlabs: boolean;
+  ok: boolean;
+  providers: {
+    deepseek: boolean;
+    gemini: boolean;
+    groq: boolean;
+    openrouter: boolean;
+  };
+  search: {
+    serper: boolean;
+    tavily: boolean;
+    firecrawl: boolean;
+    serpapi: boolean;
+  };
+  media: {
+    cloudflareFlux: boolean;
+    fal: boolean;
+    pollinations: boolean;
+    r2Storage: boolean;
+  };
+  security: {
+    supabaseAuth: boolean;
+    upstashRateLimit: boolean;
+  };
+  voice: {
+    geminiLive: boolean;
+    groqVoice: boolean;
+    elevenlabs: boolean;
+  };
 }

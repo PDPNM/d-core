@@ -1,56 +1,58 @@
 import { NextRequest, NextResponse } from "next/server";
+import { protectApiRoute } from "@/lib/security";
 
 export const runtime = "nodejs";
-
-function cleanForSpeech(raw: string): string {
-  return raw
-    .replace(/<doom_artifact[\s\S]*?<\/doom_artifact>/gi, "I have opened the artifact in Studio.")
-    .replace(/```[\s\S]*?```/g, "code block.")
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-    .replace(/[#*_`>|]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-}
+export const maxDuration = 30;
 
 export async function POST(req: NextRequest) {
+  const guard = await protectApiRoute(req, "tts", 25);
+  if (!guard.ok) {
+    return NextResponse.json({ error: guard.error }, { status: guard.status });
+  }
+
   try {
     const { text, voice } = (await req.json()) as { text?: string; voice?: string };
-    const clean = cleanForSpeech(text || "");
-    if (!clean) return NextResponse.json({ fallback: true });
+    const clean = String(text || "")
+      .replace(/<(?:forge_artifact|forge|doom_artifact)[\s\S]*?<\/(?:forge_artifact|forge|doom_artifact)>/gi, "I built that in the Forge Studio.")
+      .replace(/```[\s\S]*?```/g, " code block ")
+      .replace(/[#*_`>|]/g, "")
+      .trim()
+      .slice(0, 1200);
 
-    // 1. ElevenLabs (if configured)
-    const elevenKey = (process.env.ELEVENLABS_API_KEY || "").trim();
-    if (elevenKey) {
+    if (!clean) return NextResponse.json({ fallback: true }, { status: 200 });
+
+    // Tier 1: ElevenLabs
+    const elKey = (process.env.ELEVENLABS_API_KEY || "").trim();
+    if (elKey) {
       const voiceId = (process.env.ELEVENLABS_VOICE_ID || "21m00Tcm4TlvDq8ikWAM").trim();
       const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}`, {
         method: "POST",
         headers: {
-          "xi-api-key": elevenKey,
+          "xi-api-key": elKey,
           "Content-Type": "application/json",
           Accept: "audio/mpeg",
         },
         body: JSON.stringify({
-          text: clean.slice(0, 1400),
+          text: clean,
           model_id: "eleven_turbo_v2_5",
-          voice_settings: { stability: 0.55, similarity_boost: 0.75 },
+          voice_settings: { stability: 0.52, similarity_boost: 0.78 },
         }),
       });
       if (res.ok) {
-        const audioBuf = await res.arrayBuffer();
-        return new NextResponse(audioBuf, {
+        const audio = await res.arrayBuffer();
+        return new Response(audio, {
           status: 200,
-          headers: { "Content-Type": "audio/mpeg" },
+          headers: { "Content-Type": "audio/mpeg", "Cache-Control": "no-store" },
         });
       }
     }
 
-    // 2. Groq Orpheus v1 English (₹0 neural voice — 200-char limit per clip)
+    // Tier 2: Groq Orpheus Expressive TTS (daniel / troy / austin / autumn / diana)
     const groqKey = (process.env.GROQ_API_KEY || "").trim();
-    if (groqKey && clean.length <= 198) {
-      const allowedVoices = new Set(["daniel", "troy", "austin", "hannah", "diana", "autumn"]);
-      const chosenVoice = voice && allowedVoices.has(voice.toLowerCase()) ? voice.toLowerCase() : "daniel";
-
-      const groqRes = await fetch("https://api.groq.com/openai/v1/audio/speech", {
+    if (groqKey) {
+      const allowed = new Set(["daniel", "troy", "austin", "autumn", "diana", "hannah"]);
+      const chosen = voice && allowed.has(voice.toLowerCase()) ? voice.toLowerCase() : "daniel";
+      const res = await fetch("https://api.groq.com/openai/v1/audio/speech", {
         method: "POST",
         headers: {
           Authorization: `Bearer ${groqKey}`,
@@ -58,17 +60,16 @@ export async function POST(req: NextRequest) {
         },
         body: JSON.stringify({
           model: "canopylabs/orpheus-v1-english",
-          voice: chosenVoice,
-          input: clean,
+          voice: chosen,
+          input: clean.slice(0, 800),
           response_format: "wav",
         }),
       });
-
-      if (groqRes.ok) {
-        const wavBuf = await groqRes.arrayBuffer();
-        return new NextResponse(wavBuf, {
+      if (res.ok) {
+        const wav = await res.arrayBuffer();
+        return new Response(wav, {
           status: 200,
-          headers: { "Content-Type": "audio/wav" },
+          headers: { "Content-Type": "audio/wav", "Cache-Control": "no-store" },
         });
       }
     }

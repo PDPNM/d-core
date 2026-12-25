@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">DOOM</string>
+    <string name="pilot_service_label">DOOM Screen Pilot</string>
+    <string name="pilot_service_desc">Allows DOOM Pilot Mode to tap, scroll, and navigate apps on your behalf when you turn Pilot ON.</string>
+</resources>

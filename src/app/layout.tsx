@@ -1,28 +1,38 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Newsreader, JetBrains_Mono } from "next/font/google";
+import { BRAND } from "@/lib/brand";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-sans" });
-const newsreader = Newsreader({ subsets: ["latin"], variable: "--font-serif", adjustFontFallback: false });
-const jetbrainsMono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono", adjustFontFallback: false });
+const newsreader = Newsreader({
+  subsets: ["latin"],
+  variable: "--font-serif",
+  adjustFontFallback: false,
+});
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  variable: "--font-mono",
+  adjustFontFallback: false,
+});
 
 export const metadata: Metadata = {
-  title: "DOOM — Liquid Aura AI",
-  description: "Original Liquid Aura Emerald AI workspace with live Google verification, Projects, PDF memory & Artifacts.",
+  title: `${BRAND.name} — ${BRAND.subtitle}`,
+  description: BRAND.tagline,
   manifest: "/manifest.json",
   icons: { icon: "/icon.svg", apple: "/icon.svg" },
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "DOOM",
+    title: BRAND.name,
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#090E0C",
+  themeColor: "#080D0B",
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({
@@ -34,6 +44,7 @@ export default function RootLayout({
     <html
       lang="en"
       data-theme="dark"
+      data-accent="emerald"
       className={`${inter.variable} ${newsreader.variable} ${jetbrainsMono.variable} dark`}
     >
       <head>
@@ -43,7 +54,7 @@ export default function RootLayout({
           crossOrigin="anonymous"
         />
       </head>
-      <body className="font-sans antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
+      <body className="font-sans antialiased selection:bg-emerald-500/30">
         {children}
       </body>
     </html>

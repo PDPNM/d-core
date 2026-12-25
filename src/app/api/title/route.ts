@@ -1,77 +1,70 @@
 import { NextRequest, NextResponse } from "next/server";
+import { protectApiRoute } from "@/lib/security";
 
 export const runtime = "nodejs";
 
 export async function POST(req: NextRequest) {
+  const guard = await protectApiRoute(req, "title", 30);
+  if (!guard.ok) {
+    return NextResponse.json({ error: guard.error }, { status: guard.status });
+  }
+
   try {
     const { prompt } = (await req.json()) as { prompt?: string };
-    const clean = (prompt || "").trim().slice(0, 300);
+    const clean = String(prompt || "").trim().slice(0, 400);
     if (!clean) return NextResponse.json({ title: "New Chat" });
+    const fallback = clean.replace(/\s+/g, " ").split(" ").slice(0, 5).join(" ").slice(0, 46);
 
-    const groqKey = (process.env.GROQ_API_KEY || "").trim();
-    const geminiKey = (process.env.GEMINI_API_KEY || "").trim();
+    const provider = process.env.GROQ_API_KEY
+      ? {
+          url: "https://api.groq.com/openai/v1/chat/completions",
+          key: process.env.GROQ_API_KEY.trim(),
+          model: process.env.GROQ_FAST_MODEL || "llama-3.3-70b-versatile",
+        }
+      : process.env.GEMINI_API_KEY
+      ? {
+          url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+          key: process.env.GEMINI_API_KEY.trim(),
+          model: process.env.GEMINI_FAST_MODEL || "gemini-2.5-flash",
+        }
+      : process.env.DEEPSEEK_API_KEY
+      ? {
+          url: "https://api.deepseek.com/chat/completions",
+          key: process.env.DEEPSEEK_API_KEY.trim(),
+          model: process.env.DEEPSEEK_FAST_MODEL || "deepseek-chat",
+        }
+      : null;
 
-    if (groqKey) {
-      const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${groqKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: "openai/gpt-oss-20b",
-          max_tokens: 24,
-          temperature: 0.2,
-          messages: [
-            {
-              role: "system",
-              content: "Return ONLY a concise 3 to 5 word title for this chat. No quotes, no markdown, no trailing punctuation.",
-            },
-            { role: "user", content: clean },
-          ],
-        }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        const raw = String(data?.choices?.[0]?.message?.content || "")
-          .replace(/["'`*#]/g, "")
-          .trim()
-          .slice(0, 52);
-        if (raw) return NextResponse.json({ title: raw });
-      }
-    }
+    if (!provider) return NextResponse.json({ title: fallback || "New Chat" });
 
-    if (geminiKey) {
-      const res = await fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${geminiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: "gemini-3.5-flash-lite",
-          max_tokens: 24,
-          messages: [
-            {
-              role: "system",
-              content: "Return ONLY a concise 3 to 5 word title for this chat. No quotes, no punctuation.",
-            },
-            { role: "user", content: clean },
-          ],
-        }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        const raw = String(data?.choices?.[0]?.message?.content || "")
-          .replace(/["'`*#]/g, "")
-          .trim()
-          .slice(0, 52);
-        if (raw) return NextResponse.json({ title: raw });
-      }
-    }
+    const res = await fetch(provider.url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${provider.key}`,
+      },
+      body: JSON.stringify({
+        model: provider.model,
+        messages: [
+          {
+            role: "system",
+            content:
+              "Generate a crisp 3 to 5 word title summarizing the user's message. Output ONLY the plain title, no quotes, no punctuation at the end.",
+          },
+          { role: "user", content: clean },
+        ],
+        max_tokens: 24,
+        temperature: 0.3,
+      }),
+    });
 
-    const fallback = clean.split(/\s+/).slice(0, 5).join(" ");
-    return NextResponse.json({ title: fallback || "New Chat" });
+    if (!res.ok) return NextResponse.json({ title: fallback || "New Chat" });
+    const data = await res.json();
+    const rawTitle = String(data?.choices?.[0]?.message?.content || "")
+      .replace(/^["'\s]+|["'\s.]+$/g, "")
+      .slice(0, 52);
+
+    return NextResponse.json({ title: rawTitle || fallback || "New Chat" });
   } catch {
     return NextResponse.json({ title: "New Chat" });
   }

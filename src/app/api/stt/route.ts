@@ -1,52 +1,45 @@
 import { NextRequest, NextResponse } from "next/server";
+import { protectApiRoute } from "@/lib/security";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
 
 export async function POST(req: NextRequest) {
+  const guard = await protectApiRoute(req, "stt", 20);
+  if (!guard.ok) {
+    return NextResponse.json({ error: guard.error }, { status: guard.status });
+  }
+
   const groqKey = (process.env.GROQ_API_KEY || "").trim();
   if (!groqKey) {
-    return NextResponse.json(
-      { error: "GROQ_API_KEY not configured", fallback: true },
-      { status: 503 }
-    );
+    return NextResponse.json({ text: "", fallback: true });
   }
 
   try {
-    const incomingForm = await req.formData();
-    const audio = incomingForm.get("file");
-    if (!audio || !(audio instanceof Blob)) {
-      return NextResponse.json({ error: "Missing audio file" }, { status: 400 });
+    const formData = await req.formData();
+    const file = formData.get("file");
+    if (!file || !(file instanceof Blob)) {
+      return NextResponse.json({ error: "Audio file missing." }, { status: 400 });
     }
 
-    const forwardForm = new FormData();
-    forwardForm.append("file", audio, "voice.webm");
-    forwardForm.append("model", "whisper-large-v3-turbo");
-    forwardForm.append("response_format", "json");
-    forwardForm.append("language", "en");
+    const upstream = new FormData();
+    upstream.append("file", file, "voice.webm");
+    upstream.append("model", "whisper-large-v3-turbo");
+    upstream.append("response_format", "json");
 
     const res = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
       method: "POST",
-      headers: {
-        Authorization: `Bearer ${groqKey}`,
-      },
-      body: forwardForm,
+      headers: { Authorization: `Bearer ${groqKey}` },
+      body: upstream,
     });
 
     if (!res.ok) {
-      const errTxt = await res.text().catch(() => "");
-      return NextResponse.json(
-        { error: `Groq Whisper error (${res.status}): ${errTxt.slice(0, 180)}`, fallback: true },
-        { status: 502 }
-      );
+      return NextResponse.json({ text: "", fallback: true });
     }
 
     const data = await res.json();
     return NextResponse.json({ text: String(data?.text || "").trim() });
-  } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Transcription failed", fallback: true },
-      { status: 500 }
-    );
+  } catch {
+    return NextResponse.json({ text: "", fallback: true });
   }
 }

@@ -1,5 +1,5 @@
 import DoomApp from "@/components/DoomApp";
 
-export default function HomePage() {
+export default function Page() {
   return <DoomApp />;
 }

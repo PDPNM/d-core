@@ -1,34 +1,44 @@
 "use client";
 
 import React, { useId } from "react";
-import type { ThemeMode } from "@/lib/types";
+import type { CoreAccent, ThemeMode } from "@/lib/types";
+
+const ACCENT_GEM: Record<CoreAccent, { left: string; right: string; lightLeft: string; lightRight: string }> = {
+  emerald: { left: "#27BE8B", right: "#0D835C", lightLeft: "#229D72", lightRight: "#126648" },
+  crimson: { left: "#FB7185", right: "#BE123C", lightLeft: "#E11D48", lightRight: "#9F1239" },
+  cobalt: { left: "#38BDF8", right: "#0284C7", lightLeft: "#0EA5E9", lightRight: "#0369A1" },
+};
 
 export function DoomLogo({
-  size = 30,
+  size = 28,
   thinking = false,
   theme = "dark",
+  accent = "emerald",
   className = "",
 }: {
   size?: number;
   thinking?: boolean;
   theme?: ThemeMode;
+  accent?: CoreAccent;
   className?: string;
 }) {
-  const uid = useId().replace(/:/g, "");
+  const rawId = useId();
+  const uid = rawId.replace(/:/g, "");
   const isLight = theme === "light";
 
-  const bg = isLight ? "#ECF5F1" : "#0E1412";
-  const border = isLight ? "#C1DFD2" : "#1F372D";
-  const hi = isLight ? "#223830" : "#E2E7E5";
-  const mid = isLight ? "#142620" : "#AEB8B4";
-  const lo = isLight ? "#0C1814" : "#778580";
-  const emLeft = isLight ? "#169C6E" : "#27BE8B";
-  const emRight = isLight ? "#0C6B4B" : "#0D835C";
+  const bg = isLight ? "#F2F0E9" : "#121715";
+  const border = isLight ? "#DAD6CC" : "#27312D";
+  const hi = isLight ? "#3B3B39" : "#D7D9DB";
+  const mid = isLight ? "#252523" : "#AEB2B5";
+  const lo = isLight ? "#181817" : "#868A8E";
+  const gem = ACCENT_GEM[accent] || ACCENT_GEM.emerald;
+  const emLeft = isLight ? gem.lightLeft : gem.left;
+  const emRight = isLight ? gem.lightRight : gem.right;
 
   return (
     <div
       style={{ width: size, height: size }}
-      className={`relative inline-flex shrink-0 items-center justify-center rounded-xl transition-shadow ${
+      className={`relative inline-flex shrink-0 items-center justify-center rounded-xl ${
         thinking ? "doom-thinking-ring" : ""
       } ${className}`}
     >
@@ -60,11 +70,11 @@ export function DoomLogo({
           rx="98"
           fill="none"
           stroke={thinking ? emLeft : border}
-          strokeWidth="7"
+          strokeWidth="6"
           className={thinking ? "doom-border-glow" : ""}
         />
 
-        {/* First D Assembly */}
+        {/* First D Assembly (Outer Horizontal D) */}
         <g
           className={thinking ? "doom-d-outer" : ""}
           style={{ transformOrigin: "256px 305px", transformBox: "view-box" }}
@@ -73,15 +83,21 @@ export function DoomLogo({
             d="M 114 202 H 184 V 222 H 134 V 366 H 168 V 386 H 114 Z"
             fill={`url(#doomMetalV-${uid})`}
           />
-          <polygon points="212,202 300,202 281,222 231,222" fill={`url(#doomMetalV-${uid})`} />
-          <polygon points="203,366 309,366 301,386 203,386" fill={`url(#doomMetalR-${uid})`} />
+          <polygon
+            points="212,202 300,202 281,222 231,222"
+            fill={`url(#doomMetalV-${uid})`}
+          />
+          <polygon
+            points="203,366 309,366 301,386 203,386"
+            fill={`url(#doomMetalR-${uid})`}
+          />
           <path
             d="M 350 212 C 388 232, 406 264, 406 299 C 406 335, 386 368, 349 385 L 354 360 C 375 345, 385 324, 385 299 C 385 273, 370 247, 338 229 Z"
             fill={`url(#doomMetalR-${uid})`}
           />
         </g>
 
-        {/* Second D Assembly */}
+        {/* Second D Assembly (Interlocking Vertical D / U Monogram Loop) */}
         <g
           className={thinking ? "doom-d-inner" : ""}
           style={{ transformOrigin: "256px 305px", transformBox: "view-box" }}
@@ -92,7 +108,7 @@ export function DoomLogo({
           />
         </g>
 
-        {/* Sculpted Top Hood Arch */}
+        {/* Top Hooded Cloak Arch */}
         <g
           className={thinking ? "doom-hood-float" : ""}
           style={{ transformOrigin: "256px 176px", transformBox: "view-box" }}
@@ -107,7 +123,7 @@ export function DoomLogo({
           />
         </g>
 
-        {/* Faceted Latverian Emerald Diamond */}
+        {/* Central Faceted Core Diamond */}
         <g
           className={thinking ? "doom-core-pulse" : ""}
           style={{ transformOrigin: "256px 305px", transformBox: "view-box" }}
@@ -119,3 +135,5 @@ export function DoomLogo({
     </div>
   );
 }
+
+export default DoomLogo;

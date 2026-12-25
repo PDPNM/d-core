@@ -1,76 +1,54 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { protectApiRoute } from "@/lib/security";
 
 export const runtime = "nodejs";
 
-export async function POST() {
+export async function POST(req: NextRequest) {
+  const guard = await protectApiRoute(req, "live-token", 15);
+  if (!guard.ok) {
+    return NextResponse.json({ error: guard.error }, { status: guard.status });
+  }
+
   const apiKey = (process.env.GEMINI_API_KEY || "").trim();
   if (!apiKey) {
-    return NextResponse.json(
-      {
-        error: "GEMINI_API_KEY is not configured in Vercel Environment Variables.",
-        fallbackRecommended: true,
-      },
-      { status: 503 }
-    );
+    return NextResponse.json({ available: false, reason: "GEMINI_API_KEY not configured" });
   }
 
   try {
-    const now = Date.now();
-    const expireTime = new Date(now + 30 * 60 * 1000).toISOString();
-    const newSessionExpireTime = new Date(now + 2 * 60 * 1000).toISOString();
-
+    const expireTime = new Date(Date.now() + 15 * 60 * 1000).toISOString();
     const res = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/auth_tokens",
+      `https://generativelanguage.googleapis.com/v1alpha/auth_tokens?key=${encodeURIComponent(apiKey)}`,
       {
         method: "POST",
-        headers: {
-          "x-goog-api-key": apiKey,
-          "Content-Type": "application/json",
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          uses: 2,
+          uses: 1,
           expireTime,
-          newSessionExpireTime,
         }),
       }
     );
 
-    if (!res.ok) {
-      const errText = await res.text().catch(() => "");
-      return NextResponse.json(
-        {
-          error: `Gemini ephemeral token error (${res.status}): ${errText.slice(0, 220)}`,
-          fallbackRecommended: true,
-        },
-        { status: 502 }
-      );
-    }
-
-    const data = await res.json();
-    const token = String(data?.name || "");
-    if (!token) {
-      return NextResponse.json(
-        { error: "Gemini returned an empty ephemeral token.", fallbackRecommended: true },
-        { status: 502 }
-      );
+    if (res.ok) {
+      const data = await res.json();
+      if (data?.name) {
+        return NextResponse.json({
+          available: true,
+          token: data.name,
+          isEphemeral: true,
+          primaryModel: "models/gemini-2.5-flash-native-audio-preview-09-2025",
+          fallbackModel: "models/gemini-2.0-flash-live-001",
+        });
+      }
     }
 
     return NextResponse.json({
-      token,
-      model: "models/gemini-4-live",
-      fallbackModel: "models/gemini-3.8-live",
-      wsUrl: `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=${encodeURIComponent(
-        token
-      )}`,
-      expireTime,
+      available: false,
+      reason: "Live ephemeral token unavailable; using Grounded Jarvis Voice automatically.",
     });
-  } catch (err) {
-    return NextResponse.json(
-      {
-        error: err instanceof Error ? err.message : "Failed to mint Live API token",
-        fallbackRecommended: true,
-      },
-      { status: 500 }
-    );
+  } catch {
+    return NextResponse.json({
+      available: false,
+      reason: "Live token request failed; using Grounded Jarvis Voice.",
+    });
   }
 }

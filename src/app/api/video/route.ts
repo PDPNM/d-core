@@ -1,18 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
-import { cleanVideoPrompt } from "@/lib/intentRouter";
+import { protectApiRoute } from "@/lib/security";
+import { cleanMediaPrompt } from "@/lib/intentRouter";
+import { uploadMediaToR2 } from "@/lib/r2Storage";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
 export async function POST(req: NextRequest) {
+  const guard = await protectApiRoute(req, "video", 6);
+  if (!guard.ok) {
+    return NextResponse.json({ error: guard.error }, { status: guard.status });
+  }
+
   try {
     const { prompt } = (await req.json()) as { prompt?: string };
-    const cleanPrompt = cleanVideoPrompt(prompt || "");
+    const cleanPrompt = cleanMediaPrompt(String(prompt || "")).slice(0, 600);
     if (!cleanPrompt) {
-      return NextResponse.json(
-        { error: "Tell DOOM what video you want to generate." },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "Video prompt is empty." }, { status: 400 });
     }
 
     const pollKey = (process.env.POLLINATIONS_API_KEY || "").trim();
@@ -20,59 +24,60 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           error:
-            "Video generation requires a paid POLLINATIONS_API_KEY balance in Vercel Environment Variables (free Quest credits cover images/audio only).",
+            "Add POLLINATIONS_API_KEY in Vercel Environment Variables to enable /video generation.",
         },
-        { status: 503 }
+        { status: 400 }
       );
     }
 
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 45000);
-    try {
-      const encoded = encodeURIComponent(cleanPrompt.slice(0, 500));
-      const url = `https://gen.pollinations.ai/video/${encoded}?model=wan&duration=4`;
-      const res = await fetch(url, {
-        headers: { Authorization: `Bearer ${pollKey}` },
-        signal: ctrl.signal,
-      });
+    const encoded = encodeURIComponent(cleanPrompt);
+    const seed = Math.floor(Math.random() * 999999);
+    const url = `https://gen.pollinations.ai/image/${encoded}?model=wan&seed=${seed}&nologo=true`;
 
-      if (!res.ok) {
-        const txt = await res.text().catch(() => "");
-        if (res.status === 402 || res.status === 403) {
-          return NextResponse.json(
-            {
-              error:
-                "Pollinations video models require a paid wallet balance (free Quest credits don't cover video). Images and chat remain 100% free.",
-            },
-            { status: 402 }
-          );
-        }
-        return NextResponse.json(
-          { error: `Pollinations video API returned ${res.status}: ${txt.slice(0, 160)}` },
-          { status: 502 }
-        );
-      }
+    const res = await fetch(url, {
+      headers: { Authorization: `Bearer ${pollKey}` },
+    });
 
-      const ct = (res.headers.get("content-type") || "video/mp4").split(";")[0];
-      const buf = Buffer.from(await res.arrayBuffer());
-      if (buf.byteLength > 3_200_000) {
-        return NextResponse.json(
-          { error: "Generated video exceeded Vercel's 4.5MB serverless response cap." },
-          { status: 413 }
-        );
-      }
-
-      return NextResponse.json({
-        videoUrl: `data:${ct};base64,${buf.toString("base64")}`,
-        model: "Wan Video (Pollinations)",
-        promptUsed: cleanPrompt,
-      });
-    } finally {
-      clearTimeout(timer);
+    if (!res.ok) {
+      return NextResponse.json(
+        { error: `Cloud video provider returned ${res.status}. Try a shorter visual prompt.` },
+        { status: 502 }
+      );
     }
+
+    const ct = res.headers.get("content-type") || "video/mp4";
+    const buf = Buffer.from(await res.arrayBuffer());
+
+    let r2Url: string | null = null;
+    try {
+      r2Url = await uploadMediaToR2({
+        buffer: buf,
+        contentType: ct,
+        userId: guard.userId,
+        folder: "videos",
+      });
+    } catch {
+      r2Url = null;
+    }
+
+    if (r2Url) {
+      return NextResponse.json({
+        videoUrl: r2Url,
+        engine: "Pollinations Wan Video",
+        promptUsed: cleanPrompt,
+        storedInR2: true,
+      });
+    }
+
+    return NextResponse.json({
+      videoUrl: `data:${ct};base64,${buf.toString("base64")}`,
+      engine: "Pollinations Wan Video",
+      promptUsed: cleanPrompt,
+      storedInR2: false,
+    });
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Video generation failed" },
+      { error: err instanceof Error ? err.message : "Video generation failed." },
       { status: 500 }
     );
   }

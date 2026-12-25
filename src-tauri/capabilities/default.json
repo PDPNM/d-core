@@ -1,0 +1,19 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Allow DOOM desktop window and hosted DOOM HTTPS origin to call native Pilot, App Launcher & Autostart commands",
+  "windows": ["main"],
+  "remote": {
+    "urls": [
+      "https://*.vercel.app",
+      "http://localhost:3000"
+    ]
+  },
+  "permissions": [
+    "core:default",
+    "core:event:default",
+    "autostart:allow-enable",
+    "autostart:allow-disable",
+    "autostart:allow-is-enabled"
+  ]
+}

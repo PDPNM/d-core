@@ -1,124 +1,134 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Check, ChevronDown, ChevronUp, Copy } from "lucide-react";
 
+interface SyntaxCodeBlockProps {
+  code: string;
+  language?: string;
+}
+
 const KEYWORDS = new Set([
-  "const", "let", "var", "function", "return", "if", "else", "for", "while", "switch", "case",
-  "break", "continue", "class", "extends", "new", "import", "export", "from", "default", "async",
-  "await", "try", "catch", "finally", "throw", "interface", "type", "enum", "public", "private",
-  "protected", "static", "void", "null", "undefined", "true", "false", "def", "lambda", "pass",
-  "with", "as", "in", "not", "and", "or", "elif", "None", "True", "False", "yield", "struct",
-  "include", "using", "namespace", "int", "float", "double", "char", "bool", "string", "auto",
-  "SELECT", "FROM", "WHERE", "INSERT", "UPDATE", "DELETE", "CREATE", "TABLE", "JOIN", "GROUP",
-  "ORDER", "BY", "LIMIT", "VALUES", "INTO", "fn", "mut", "pub", "match", "impl", "package", "go",
+  "const", "let", "var", "function", "return", "if", "else", "for", "while", "switch",
+  "case", "break", "continue", "import", "export", "from", "default", "async", "await",
+  "try", "catch", "finally", "throw", "new", "class", "extends", "interface", "type",
+  "true", "false", "null", "undefined", "def", "lambda", "with", "as", "in", "not",
+  "and", "or", "pass", "yield", "SELECT", "FROM", "WHERE", "INSERT", "UPDATE", "DELETE",
+  "CREATE", "TABLE", "INDEX", "JOIN", "ON", "ORDER", "BY", "LIMIT", "public", "private",
+  "static", "void", "int", "float", "string", "boolean", "number", "struct", "enum",
 ]);
 
 function highlightLine(line: string): React.ReactNode[] {
   const tokenRegex =
-    /(\/\/.*$|#.*$|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\b\d+(?:\.\d+)?\b|\b[A-Za-z_][A-Za-z0-9_]*\b)/gm;
+    /(\/\/.*$|#.*$|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\b\d+(?:\.\d+)?\b|\b[A-Za-z_][A-Za-z0-9_]*\b)/g;
 
   const nodes: React.ReactNode[] = [];
-  let lastIdx = 0;
+  let lastIndex = 0;
   let match: RegExpExecArray | null;
-  let key = 0;
+  let idx = 0;
 
   while ((match = tokenRegex.exec(line)) !== null) {
-    if (match.index > lastIdx) {
-      nodes.push(<React.Fragment key={key++}>{line.slice(lastIdx, match.index)}</React.Fragment>);
+    if (match.index > lastIndex) {
+      nodes.push(line.slice(lastIndex, match.index));
     }
-    const tok = match[0];
-    if (tok.startsWith("//") || (tok.startsWith("#") && !tok.startsWith("#include"))) {
-      nodes.push(<span key={key++} className="italic text-[#6F877D]">{tok}</span>);
-    } else if (tok.startsWith('"') || tok.startsWith("'") || tok.startsWith("`")) {
-      nodes.push(<span key={key++} className="text-emerald-300">{tok}</span>);
-    } else if (/^\d/.test(tok)) {
-      nodes.push(<span key={key++} className="text-amber-300">{tok}</span>);
-    } else if (KEYWORDS.has(tok) || KEYWORDS.has(tok.toUpperCase())) {
-      nodes.push(<span key={key++} className="font-medium text-teal-300">{tok}</span>);
-    } else if (/^[A-Z][A-Za-z0-9_]*$/.test(tok)) {
-      nodes.push(<span key={key++} className="text-sky-300">{tok}</span>);
+    const token = match[0];
+    let cls = "";
+    if (token.startsWith("//") || token.startsWith("#")) {
+      cls = "text-emerald-400/50 italic";
+    } else if (token.startsWith('"') || token.startsWith("'") || token.startsWith("`")) {
+      cls = "text-amber-300";
+    } else if (/^\d/.test(token)) {
+      cls = "text-sky-300";
+    } else if (KEYWORDS.has(token) || KEYWORDS.has(token.toUpperCase())) {
+      cls = "text-[var(--accent)] font-medium";
+    }
+
+    if (cls) {
+      nodes.push(
+        <span key={idx++} className={cls}>
+          {token}
+        </span>
+      );
     } else {
-      nodes.push(<React.Fragment key={key++}>{tok}</React.Fragment>);
+      nodes.push(token);
     }
-    lastIdx = match.index + tok.length;
+    lastIndex = match.index + token.length;
   }
 
-  if (lastIdx < line.length) {
-    nodes.push(<React.Fragment key={key++}>{line.slice(lastIdx)}</React.Fragment>);
+  if (lastIndex < line.length) {
+    nodes.push(line.slice(lastIndex));
   }
   return nodes;
 }
 
-export function SyntaxCodeBlock({
-  language,
-  code,
-  compact = false,
-}: {
-  language?: string;
-  code: string;
-  compact?: boolean;
-}) {
+export default function SyntaxCodeBlock({ code, language = "text" }: SyntaxCodeBlockProps) {
   const [copied, setCopied] = useState(false);
-  const lines = code.replace(/\n$/, "").split("\n");
-  const isLong = !compact && lines.length > 22;
-  const [expanded, setExpanded] = useState(!isLong);
-  const visibleLines = expanded ? lines : lines.slice(0, 18);
+  const lines = useMemo(() => code.replace(/\n$/, "").split("\n"), [code]);
+  const isLong = lines.length > 28;
+  const [collapsed, setCollapsed] = useState(isLong);
+
+  const visibleLines = collapsed ? lines.slice(0, 18) : lines;
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // ignore
+    }
+  };
 
   return (
-    <div
-      className={`${
-        compact ? "" : "my-3.5"
-      } overflow-hidden rounded-2xl border border-emerald-500/20 bg-[#0A100E] text-[#E6F1EC] shadow-lg`}
-    >
-      <div className="flex items-center justify-between border-b border-emerald-500/15 bg-[#0F1815] px-4 py-2 text-[11px] text-[#8FA89F]">
+    <div className="my-3 rounded-xl overflow-hidden border border-[var(--border-glass)] bg-[#0b100e] text-[#e2efe8]">
+      <div className="flex items-center justify-between px-3.5 py-2 border-b border-white/10 bg-[#101815] text-xs">
+        <span className="font-mono uppercase tracking-wider text-[var(--accent)]">
+          {language || "code"} · {lines.length} lines
+        </span>
         <div className="flex items-center gap-2">
-          <span className="h-2 w-2 rounded-full bg-emerald-400/80" />
-          <span className="font-mono font-semibold uppercase tracking-wider text-emerald-300">
-            {language || "code"}
-          </span>
-          <span className="text-[10px] opacity-65">{lines.length} lines</span>
-        </div>
-        <button
-          type="button"
-          onClick={() => {
-            navigator.clipboard.writeText(code);
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1600);
-          }}
-          className="flex items-center gap-1 rounded-lg px-2 py-0.5 text-[#CDE4DA] transition hover:bg-emerald-500/15 hover:text-white"
-        >
-          {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-          <span>{copied ? "Copied" : "Copy"}</span>
-        </button>
-      </div>
-      <div className="overflow-x-auto p-4 font-mono text-xs leading-relaxed">
-        {visibleLines.map((line, i) => (
-          <div key={i} className="flex">
-            <span className="mr-4 inline-block w-7 shrink-0 select-none text-right text-[11px] text-[#4C635A]">
-              {i + 1}
-            </span>
-            <span className="whitespace-pre">{highlightLine(line)}</span>
-          </div>
-        ))}
-      </div>
-      {isLong && (
-        <button
-          type="button"
-          onClick={() => setExpanded((v) => !v)}
-          className="flex w-full items-center justify-center gap-1.5 border-t border-emerald-500/15 bg-[#0F1815] py-2 text-[11px] font-medium text-emerald-300 transition hover:bg-emerald-500/10"
-        >
-          {expanded ? (
-            <>
-              <ChevronUp className="h-3.5 w-3.5" /> Collapse code
-            </>
-          ) : (
-            <>
-              <ChevronDown className="h-3.5 w-3.5" /> Show all {lines.length} lines
-            </>
+          {isLong && (
+            <button
+              type="button"
+              onClick={() => setCollapsed((c) => !c)}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/5 hover:bg-white/10 text-white/80 transition"
+            >
+              {collapsed ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
+              {collapsed ? `Expand (${lines.length - 18} more)` : "Collapse"}
+            </button>
           )}
-        </button>
-      )}
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/5 hover:bg-white/10 text-white/90 transition"
+          >
+            {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+            {copied ? "Copied" : "Copy"}
+          </button>
+        </div>
+      </div>
+      <div className="overflow-x-auto p-3.5 text-[13px] leading-relaxed font-mono">
+        <pre className="m-0">
+          <code>
+            {visibleLines.map((line, i) => (
+              <div key={i} className="table-row">
+                <span className="table-cell pr-4 text-right select-none text-white/25 text-xs">
+                  {i + 1}
+                </span>
+                <span className="table-cell whitespace-pre">{highlightLine(line)}</span>
+              </div>
+            ))}
+          </code>
+        </pre>
+        {collapsed && (
+          <button
+            type="button"
+            onClick={() => setCollapsed(false)}
+            className="mt-2 w-full py-1.5 text-xs rounded-lg bg-[var(--accent-soft)] hover:brightness-110 text-[var(--accent)] border border-[var(--border-strong)] transition"
+          >
+            Show all {lines.length} lines
+          </button>
+        )}
+      </div>
     </div>
   );
 }

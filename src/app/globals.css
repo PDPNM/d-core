@@ -3,158 +3,140 @@
 @tailwind utilities;
 
 :root,
-[data-theme="dark"] {
-  --bg-canvas: #080D0B;
-  --bg-glass: rgba(16, 24, 21, 0.72);
-  --bg-glass-strong: rgba(14, 21, 18, 0.88);
-  --bg-elevated: rgba(24, 36, 31, 0.82);
-  --bg-user-pill: rgba(20, 48, 38, 0.52);
+html[data-theme="dark"] {
+  --bg-canvas: #080d0b;
+  --bg-glass: rgba(15, 23, 20, 0.74);
+  --bg-glass-strong: rgba(13, 20, 17, 0.92);
+  --bg-elevated: rgba(24, 36, 31, 0.84);
+  --bg-user-pill: rgba(20, 48, 38, 0.56);
   --border-glass: rgba(110, 231, 183, 0.14);
-  --border-strong: rgba(52, 211, 153, 0.30);
-  --text-main: #ECF3F0;
-  --text-muted: #8FA39B;
-  --accent: #27BE8B;
-  --accent-deep: #0D835C;
+  --border-strong: rgba(52, 211, 153, 0.32);
+  --text-main: #ecf3f0;
+  --text-muted: #8fa39b;
+  --accent: #27be8b;
+  --accent-deep: #0d835c;
   --accent-soft: rgba(39, 190, 139, 0.14);
-  --accent-glow: rgba(39, 190, 139, 0.28);
+  --accent-glow: rgba(39, 190, 139, 0.34);
   --aura-1: rgba(16, 185, 129, 0.22);
   --aura-2: rgba(13, 148, 136, 0.16);
   --aura-3: rgba(5, 150, 105, 0.12);
 }
 
-[data-theme="light"] {
-  --bg-canvas: #F2F7F5;
-  --bg-glass: rgba(255, 255, 255, 0.78);
-  --bg-glass-strong: rgba(255, 255, 255, 0.92);
-  --bg-elevated: rgba(236, 245, 241, 0.88);
+html[data-theme="dark"][data-accent="crimson"] {
+  --bg-canvas: #0d0809;
+  --bg-glass: rgba(24, 15, 17, 0.76);
+  --bg-glass-strong: rgba(20, 12, 14, 0.92);
+  --bg-elevated: rgba(38, 22, 26, 0.84);
+  --bg-user-pill: rgba(68, 20, 30, 0.54);
+  --border-glass: rgba(251, 113, 133, 0.16);
+  --border-strong: rgba(244, 63, 94, 0.36);
+  --accent: #f43f5e;
+  --accent-deep: #be123c;
+  --accent-soft: rgba(244, 63, 94, 0.15);
+  --accent-glow: rgba(244, 63, 94, 0.35);
+  --aura-1: rgba(225, 29, 72, 0.22);
+  --aura-2: rgba(190, 18, 60, 0.15);
+  --aura-3: rgba(244, 63, 94, 0.11);
+}
+
+html[data-theme="dark"][data-accent="cobalt"] {
+  --bg-canvas: #070b12;
+  --bg-glass: rgba(14, 21, 34, 0.76);
+  --bg-glass-strong: rgba(11, 17, 28, 0.92);
+  --bg-elevated: rgba(21, 32, 50, 0.84);
+  --bg-user-pill: rgba(20, 44, 78, 0.56);
+  --border-glass: rgba(56, 189, 248, 0.16);
+  --border-strong: rgba(14, 165, 233, 0.36);
+  --accent: #38bdf8;
+  --accent-deep: #0284c7;
+  --accent-soft: rgba(56, 189, 248, 0.15);
+  --accent-glow: rgba(56, 189, 248, 0.34);
+  --aura-1: rgba(14, 165, 233, 0.22);
+  --aura-2: rgba(37, 99, 235, 0.15);
+  --aura-3: rgba(56, 189, 248, 0.11);
+}
+
+html[data-theme="light"] {
+  --bg-canvas: #f3f6f4;
+  --bg-glass: rgba(255, 255, 255, 0.8);
+  --bg-glass-strong: rgba(255, 255, 255, 0.94);
+  --bg-elevated: rgba(238, 244, 241, 0.92);
   --bg-user-pill: rgba(16, 185, 129, 0.12);
-  --border-glass: rgba(16, 122, 87, 0.14);
-  --border-strong: rgba(16, 122, 87, 0.30);
-  --text-main: #0F1F1A;
-  --text-muted: #526B62;
-  --accent: #169C6E;
-  --accent-deep: #0E6E4D;
-  --accent-soft: rgba(22, 156, 110, 0.11);
-  --accent-glow: rgba(22, 156, 110, 0.20);
-  --aura-1: rgba(16, 185, 129, 0.16);
-  --aura-2: rgba(45, 212, 191, 0.14);
-  --aura-3: rgba(52, 211, 153, 0.11);
+  --border-glass: rgba(16, 122, 87, 0.15);
+  --border-strong: rgba(16, 122, 87, 0.34);
+  --text-main: #101f1a;
+  --text-muted: #526b62;
+  --accent: #169c6e;
+  --accent-deep: #0e6e4d;
+  --accent-soft: rgba(22, 156, 110, 0.12);
+  --accent-glow: rgba(22, 156, 110, 0.22);
+  --aura-1: rgba(16, 185, 129, 0.14);
+  --aura-2: rgba(45, 212, 191, 0.12);
+  --aura-3: rgba(52, 211, 153, 0.1);
 }
 
 html,
 body {
+  height: 100%;
   background-color: var(--bg-canvas);
   color: var(--text-main);
-  height: 100%;
+  overscroll-behavior: none;
   overflow: hidden;
 }
 
-/* Liquid Aura Ambient Orbs */
+.h-dvh-safe {
+  height: 100dvh;
+}
+
+/* Liquid Aura Ambient Plasma Orbs */
 @keyframes auraDriftOne {
-  0%, 100% {
-    transform: translate3d(0px, 0px, 0) scale(1);
-  }
-  50% {
-    transform: translate3d(38px, 24px, 0) scale(1.09);
-  }
+  0%, 100% { transform: translate3d(0px, 0px, 0) scale(1); }
+  50% { transform: translate3d(38px, 24px, 0) scale(1.09); }
 }
-
 @keyframes auraDriftTwo {
-  0%, 100% {
-    transform: translate3d(0px, 0px, 0) scale(1);
-  }
-  50% {
-    transform: translate3d(-42px, -28px, 0) scale(1.12);
-  }
+  0%, 100% { transform: translate3d(0px, 0px, 0) scale(1); }
+  50% { transform: translate3d(-42px, -28px, 0) scale(1.12); }
 }
-
 .liquid-aura-orb-1 {
   background: radial-gradient(circle, var(--aura-1) 0%, transparent 70%);
   animation: auraDriftOne 18s ease-in-out infinite;
-  will-change: transform;
-  contain: layout paint;
 }
-
 .liquid-aura-orb-2 {
   background: radial-gradient(circle, var(--aura-2) 0%, transparent 70%);
-  will-change: transform;
-  contain: layout paint;
   animation: auraDriftTwo 22s ease-in-out infinite;
 }
-
 .liquid-aura-orb-3 {
-  background: radial-gradient(circle, var(--aura-3) 0%, transparent 72%);
+  background: radial-gradient(circle, var(--aura-3) 0%, transparent 70%);
   animation: auraDriftOne 26s ease-in-out infinite reverse;
 }
 
-.glass-panel {
-  background: var(--bg-glass);
-  backdrop-filter: blur(22px) saturate(145%);
-  -webkit-backdrop-filter: blur(22px) saturate(145%);
-  border: 1px solid var(--border-glass);
-}
-
-.glass-strong {
-  background: var(--bg-glass-strong);
-  backdrop-filter: blur(26px) saturate(155%);
-  -webkit-backdrop-filter: blur(26px) saturate(155%);
-  border: 1px solid var(--border-glass);
-}
-
-.glass-dock {
-  background: var(--bg-glass-strong);
-  backdrop-filter: blur(28px) saturate(160%);
-  -webkit-backdrop-filter: blur(28px) saturate(160%);
-  border: 1px solid var(--border-strong);
-  box-shadow: 0 18px 50px -18px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(39, 190, 139, 0.08);
-}
-
-* {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(39, 190, 139, 0.28) transparent;
-}
-
-*::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-*::-webkit-scrollbar-thumb {
-  background: rgba(39, 190, 139, 0.28);
-  border-radius: 9999px;
-}
-
-/* DOOM Cipher Dual-D Counter-Rotation Thinking Animation */
+/* DOOM Cipher Dual-D Counter-Rotation & Rejoin Thinking Animation */
 @keyframes doomOuterDRotate {
   0%, 10% { transform: rotate(0deg) scale(1); }
   20% { transform: rotate(-14deg) scale(0.9); }
   74% { transform: rotate(366deg) scale(0.9); }
   86%, 100% { transform: rotate(360deg) scale(1); }
 }
-
 @keyframes doomInnerDRotate {
   0%, 10% { transform: rotate(0deg) scale(1); }
   20% { transform: rotate(14deg) scale(0.9); }
   74% { transform: rotate(-366deg) scale(0.9); }
   86%, 100% { transform: rotate(-360deg) scale(1); }
 }
-
 @keyframes doomHoodFloat {
   0%, 10%, 86%, 100% { transform: translateY(0px) scale(1); opacity: 1; }
   24%, 70% { transform: translateY(-14px) scale(0.95); opacity: 0.92; }
 }
-
 @keyframes doomCorePulse {
-  0%, 10% { transform: scale(1); filter: drop-shadow(0 0 0px rgba(39, 190, 139, 0)); }
-  22% { transform: scale(1.14); filter: drop-shadow(0 0 12px rgba(39, 190, 139, 0.8)); }
-  50% { transform: scale(0.96); filter: drop-shadow(0 0 6px rgba(39, 190, 139, 0.45)); }
-  84% { transform: scale(1.18); filter: drop-shadow(0 0 16px rgba(39, 190, 139, 0.92)); }
-  100% { transform: scale(1); filter: drop-shadow(0 0 0px rgba(39, 190, 139, 0)); }
+  0%, 10% { transform: scale(1); filter: drop-shadow(0 0 0px var(--accent-glow)); }
+  22% { transform: scale(1.14); filter: drop-shadow(0 0 12px var(--accent-glow)); }
+  50% { transform: scale(0.96); filter: drop-shadow(0 0 6px var(--accent-glow)); }
+  84% { transform: scale(1.18); filter: drop-shadow(0 0 16px var(--accent-glow)); }
+  100% { transform: scale(1); filter: drop-shadow(0 0 0px var(--accent-glow)); }
 }
-
 @keyframes doomBorderGlow {
   0%, 100% { stroke-opacity: 0.35; }
-  50% { stroke-opacity: 1; }
+  50% { stroke-opacity: 0.95; }
 }
 
 .doom-d-outer { animation: doomOuterDRotate 2.8s cubic-bezier(0.45, 0.05, 0.25, 1) infinite; }
@@ -163,19 +145,21 @@ body {
 .doom-core-pulse { animation: doomCorePulse 2.8s ease-in-out infinite; }
 .doom-border-glow { animation: doomBorderGlow 2.8s ease-in-out infinite; }
 .doom-thinking-ring {
-  box-shadow: 0 0 0 2px rgba(39, 190, 139, 0.32), 0 0 20px rgba(39, 190, 139, 0.24);
+  box-shadow: 0 0 0 2px var(--accent-soft), 0 0 16px var(--accent-glow);
 }
 
-/* Jarvis Liquid Aura Voice Orb Rings */
-@keyframes jarvisWavePulse {
-  0%, 100% { transform: scale(1); opacity: 0.45; }
-  50% { transform: scale(1.16); opacity: 0.9; }
+@media (prefers-reduced-motion: reduce) {
+  .doom-d-outer,
+  .doom-d-inner,
+  .doom-hood-float { animation: none; }
 }
 
-.jarvis-ring-slow {
-  animation: jarvisWavePulse 3.2s ease-in-out infinite;
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(143, 163, 155, 0.25) transparent;
 }
-
-.jarvis-ring-fast {
-  animation: jarvisWavePulse 1.4s ease-in-out infinite;
+*::-webkit-scrollbar { width: 6px; height: 6px; }
+*::-webkit-scrollbar-thumb {
+  background: rgba(143, 163, 155, 0.25);
+  border-radius: 9999px;
 }
