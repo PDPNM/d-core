@@ -1144,11 +1144,9 @@ export default function DoomApp() {
           await new Promise((r) => setTimeout(r, 650));
         }
 
-        const summary = `**DOOM OS Pilot Log (${nativeStatus.platform.toUpperCase()}):**
-${stepLog
+        const summary = `**DOOM OS Pilot Log (${nativeStatus.platform.toUpperCase()}):**\n${stepLog
           .map((s, i) => `${i + 1}. ${s}`)
-          .join("
-")}`;
+          .join("\n")}`;
         const doneMsg: ChatMessage = {
           ...placeholder,
           content: summary,

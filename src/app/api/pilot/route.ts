@@ -4,7 +4,7 @@ import { protectApiRoute } from "@/lib/security";
 export const runtime = "nodejs";
 export const maxDuration = 45;
 
-export interface PilotActionStep {
+interface PilotActionStep {
   action:
     | "open_app"
     | "click"
