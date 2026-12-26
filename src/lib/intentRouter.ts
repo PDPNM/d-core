@@ -40,11 +40,22 @@ export function extractMediaIntent(input: string): MediaIntentResult {
     return { kind: "video", prompt: cleanMediaPrompt(trimmed) };
   }
 
-  // "generate an image of ..." is unambiguous, so code words in the subject don't block it.
-  const explicitImageOf =
-    /^(?:please\s+|can\s+you\s+)?(?:generate|create|make|draw|paint|render)\s+(?:me\s+)?(?:an?\s+)?(?:image|picture|pic|photo)\s+of\s+\S/i;
-  if (explicitImageOf.test(trimmed) && !COMPLAINT_OR_META_GUARD.test(trimmed) && trimmed.length <= 360) {
-    return { kind: "image", prompt: cleanMediaPrompt(trimmed) };
+  // A clear image request wins even if its subject has a code word ("cricket player").
+  const ask = trimmed
+    .replace(/^(?:(?:hey\s+)?doom[,\s]+|please\s+|plz\s+|can\s+you\s+|could\s+you\s+)+/i, "")
+    .replace(/[.!?\s]+$/, "");
+  const start =
+    "^(?:generate|create|make|draw|paint|render)\\s+(?:me\\s+)?(?:(?:an?|the)\\s+)?(?:(?:realistic|cinematic|4k|hd)\\s+)*";
+  const noun = "(?:image|img|picture|pic|photo|photograph|wallpaper|poster)";
+  const imageOf = new RegExp(`${start}${noun}\\s+of\\s+\\S`, "i"); // "... an image of X"
+  const xImage = new RegExp(`${start}.+\\s${noun}$`, "i"); // "... a X image"
+  const notAPicture = /\b(docker|disk|iso|system|backup|component|code|script)\b/i;
+  if (
+    (imageOf.test(ask) || (xImage.test(ask) && !notAPicture.test(ask))) &&
+    !COMPLAINT_OR_META_GUARD.test(trimmed) &&
+    trimmed.length <= 360
+  ) {
+    return { kind: "image", prompt: cleanMediaPrompt(ask) };
   }
 
   if (CODE_OR_TEXT_GUARD.test(trimmed) || COMPLAINT_OR_META_GUARD.test(trimmed)) {
