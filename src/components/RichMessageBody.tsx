@@ -270,7 +270,7 @@ function renderMarkdownBlocks(segment: string, keyPrefix: string): React.ReactNo
   return blocks;
 }
 
-export default function RichMessageBody({ content }: { content: string }) {
+function RichMessageBodyInner({ content }: { content: string }) {
   const sanitized = content.replace(
     /<(?:forge_artifact|forge|doom_artifact)[^>]*>[\s\S]*?(?:<\/(?:forge_artifact|forge|doom_artifact)>|$)/gi,
     "\n> *Building live deliverable in DOOM Studio...*\n"
@@ -289,3 +289,6 @@ export default function RichMessageBody({ content }: { content: string }) {
     </div>
   );
 }
+
+const RichMessageBody = React.memo(RichMessageBodyInner);
+export default RichMessageBody;

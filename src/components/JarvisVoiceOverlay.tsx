@@ -1,32 +1,35 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Mic, MicOff, Send, Shield, Volume2, X } from "lucide-react";
+import { Globe, Mic, MicOff, Send, Shield, Volume2, X } from "lucide-react";
 import { BRAND } from "@/lib/brand";
+import {
+  VOICE_LANGUAGES,
+  getVoiceProfile,
+  pickBrowserVoiceForProfile,
+  type VoiceGender,
+} from "@/lib/voices";
 import type { ThemeMode } from "@/lib/types";
 import DoomLogo from "./DoomLogo";
 
 interface JarvisVoiceOverlayProps {
   open: boolean;
   theme: ThemeMode;
+  voiceLangCode: string;
+  voiceGender: VoiceGender;
+  onChangeVoiceLang: (code: string) => void;
+  onChangeVoiceGender: (gender: VoiceGender) => void;
   memories: string[];
   projectContext: string;
   recentTranscript: string;
   onClose: () => void;
   onCommitTurn: (userText: string, assistantText: string, engineLabel: string) => void;
-  onFastVoiceTurn: (spokenText: string) => Promise<string>;
+  onFastVoiceTurn: (spokenText: string, languageRule: string) => Promise<string>;
   getAuthHeaders: () => Promise<Record<string, string>>;
 }
 
 type VoiceMode = "instant" | "duplex";
 type OrbPhase = "idle" | "connecting" | "listening" | "thinking" | "speaking";
-
-const VOICE_PRESETS = [
-  { id: "Charon", orpheus: "daniel", label: "Sovereign (Deep)" },
-  { id: "Fenrir", orpheus: "troy", label: "Command (Crisp)" },
-  { id: "Puck", orpheus: "austin", label: "Natural (Warm)" },
-  { id: "Kore", orpheus: "diana", label: "Studio (Clear)" },
-] as const;
 
 function pcm16ToBase64(int16: Int16Array): string {
   const bytes = new Uint8Array(int16.buffer, int16.byteOffset, int16.byteLength);
@@ -48,18 +51,13 @@ function base64ToPcm16(b64: string): Int16Array {
   return new Int16Array(bytes.buffer);
 }
 
-function pickBestBrowserVoice(): SpeechSynthesisVoice | null {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
-  const voices = window.speechSynthesis.getVoices() || [];
-  const preferred = voices.find((v) =>
-    /natural|neural|google us english|google uk english|samantha|daniel|aria|guy/i.test(v.name)
-  );
-  return preferred || voices.find((v) => v.lang.startsWith("en")) || voices[0] || null;
-}
-
 export default function JarvisVoiceOverlay({
   open,
   theme,
+  voiceLangCode,
+  voiceGender,
+  onChangeVoiceLang,
+  onChangeVoiceGender,
   memories,
   projectContext,
   recentTranscript,
@@ -70,14 +68,13 @@ export default function JarvisVoiceOverlay({
 }: JarvisVoiceOverlayProps) {
   const [voiceMode, setVoiceMode] = useState<VoiceMode>("duplex");
   const [phase, setPhase] = useState<OrbPhase>("idle");
-  const [presetIdx, setPresetIdx] = useState<number>(0);
   const [echoGuard, setEchoGuard] = useState<boolean>(true);
   const [muted, setMuted] = useState<boolean>(false);
   const [statusText, setStatusText] = useState<string>("Connecting DOOM Voice...");
   const [heardText, setHeardText] = useState<string>("");
   const [replyPreview, setReplyPreview] = useState<string>("");
 
-  const activePreset = VOICE_PRESETS[presetIdx] || VOICE_PRESETS[0];
+  const { lang: activeLang, profile: activeVoice } = getVoiceProfile(voiceLangCode, voiceGender);
 
   const propsRef = useRef({
     memories,
@@ -86,6 +83,8 @@ export default function JarvisVoiceOverlay({
     onCommitTurn,
     onFastVoiceTurn,
     getAuthHeaders,
+    activeLang,
+    activeVoice,
   });
   propsRef.current = {
     memories,
@@ -94,6 +93,8 @@ export default function JarvisVoiceOverlay({
     onCommitTurn,
     onFastVoiceTurn,
     getAuthHeaders,
+    activeLang,
+    activeVoice,
   };
 
   const openRef = useRef(open);
@@ -185,7 +186,7 @@ export default function JarvisVoiceOverlay({
   const pulseOrbDom = useCallback((rms: number) => {
     const el = orbRingRef.current;
     if (!el) return;
-    const scale = 1 + Math.min(0.28, rms * 2.2);
+    const scale = 1 + Math.min(0.26, rms * 2.1);
     el.style.transform = `scale(${scale.toFixed(3)})`;
   }, []);
 
@@ -225,7 +226,7 @@ export default function JarvisVoiceOverlay({
       activeSourcesRef.current = activeSourcesRef.current.filter((x) => x !== src);
       if (activeSourcesRef.current.length === 0 && openRef.current && phaseRef.current === "speaking") {
         setPhase("listening");
-        setStatusText("Listening... speak naturally");
+        setStatusText(`${propsRef.current.activeVoice.displayName} (${propsRef.current.activeLang.label}) · Listening...`);
       }
     };
   }, []);
@@ -290,9 +291,15 @@ export default function JarvisVoiceOverlay({
         if (echoGuardRef.current && phaseRef.current === "speaking") return;
 
         const b64 = pcm16ToBase64(new Int16Array(pcm));
+        // Official 2026 BidiGenerateContent realtimeInput.audio payload
         ws.send(
           JSON.stringify({
-            realtimeInput: { mediaChunks: [{ mimeType: "audio/pcm;rate=16000", data: b64 }] },
+            realtimeInput: {
+              audio: {
+                data: b64,
+                mimeType: "audio/pcm;rate=16000",
+              },
+            },
           })
         );
       };
@@ -304,12 +311,14 @@ export default function JarvisVoiceOverlay({
     [pulseOrbDom]
   );
 
+  // Mode 1: Real-Time Full-Duplex Native Audio (Multilingual + Female/Male Voice)
   const startDuplexLive = useCallback(
     async (useFallbackModel = false) => {
       cleanupAll();
       const sid = sessionIdRef.current;
+      const { activeLang: lang, activeVoice: voice } = propsRef.current;
       setPhase("connecting");
-      setStatusText("Linking DOOM Live Voice...");
+      setStatusText(`Connecting ${voice.displayName} (${lang.label})...`);
 
       let settled = false;
       const connectGuard = window.setTimeout(() => {
@@ -317,7 +326,7 @@ export default function JarvisVoiceOverlay({
           setVoiceMode("instant");
           startInstantRef.current();
         }
-      }, 3400);
+      }, 3600);
 
       try {
         const headers = await propsRef.current.getAuthHeaders();
@@ -349,6 +358,7 @@ export default function JarvisVoiceOverlay({
           if (sid !== sessionIdRef.current) return;
           const ctxBits = [
             BRAND.voiceIdentity,
+            `LANGUAGE REQUIREMENT: ${lang.replyRule}`,
             propsRef.current.memories.length
               ? `User memories: ${propsRef.current.memories.slice(0, 8).join("; ")}`
               : "",
@@ -366,7 +376,8 @@ export default function JarvisVoiceOverlay({
                 generationConfig: {
                   responseModalities: ["AUDIO"],
                   speechConfig: {
-                    voiceConfig: { prebuiltVoiceConfig: { voiceName: activePreset.id } },
+                    voiceConfig: { prebuiltVoiceConfig: { voiceName: voice.geminiVoice } },
+                    languageCode: lang.bcp47,
                   },
                 },
                 systemInstruction: { parts: [{ text: ctxBits }] },
@@ -385,7 +396,7 @@ export default function JarvisVoiceOverlay({
               settled = true;
               window.clearTimeout(connectGuard);
               setPhase("listening");
-              setStatusText("DOOM Voice Ready — speak naturally");
+              setStatusText(`${voice.displayName} (${lang.label}) · Speak naturally`);
             }
           } catch {
             settled = true;
@@ -424,7 +435,7 @@ export default function JarvisVoiceOverlay({
               for (const p of parts) {
                 if (p?.inlineData?.data) {
                   setPhase("speaking");
-                  setStatusText(`${BRAND.name} is speaking...`);
+                  setStatusText(`${propsRef.current.activeVoice.displayName} is speaking...`);
                   enqueuePcm24k(p.inlineData.data);
                 }
                 if (typeof p?.text === "string" && p.text) {
@@ -472,13 +483,15 @@ export default function JarvisVoiceOverlay({
         startInstantRef.current();
       }
     },
-    [activePreset.id, attachWorkletMic, cleanupAll, enqueuePcm24k, stopPlayback]
+    [attachWorkletMic, cleanupAll, enqueuePcm24k, stopPlayback]
   );
   startDuplexRef.current = startDuplexLive;
 
+  // Mode 2: Studio Multilingual Instant Voice (SpeechRec in target language -> Fast DOOM -> Studio 24kHz TTS!)
   const speakFastReply = useCallback(
-    async (text: string, sid: number) => {
+    async (text: string, sid: number, autoResume = true) => {
       stopPlayback();
+      const { activeLang: lang, activeVoice: voice } = propsRef.current;
       const clean = text
         .replace(/<(?:forge_artifact|forge|doom_artifact)[\s\S]*?<\/(?:forge_artifact|forge|doom_artifact)>/gi, "Done — opened it in DOOM Studio.")
         .replace(/```[\s\S]*?```/g, "")
@@ -492,17 +505,39 @@ export default function JarvisVoiceOverlay({
       }
 
       setPhase("speaking");
-      setStatusText(`${BRAND.name} is speaking...`);
+      setStatusText(`${voice.displayName} (${lang.label}) is speaking...`);
 
+      const resumeNext = () => {
+        if (!autoResume) {
+          if (openRef.current && sid === sessionIdRef.current) {
+            setPhase("listening");
+            setStatusText(`${voice.displayName} (${lang.label}) · Listening...`);
+          }
+          return;
+        }
+        if (openRef.current && sid === sessionIdRef.current) {
+          window.setTimeout(() => {
+            if (openRef.current && sid === sessionIdRef.current) startInstantRef.current();
+          }, 260);
+        }
+      };
+
+      // Studio Multilingual TTS (5.8s timeout so Gemini 3.8 TTS finishes smoothly!)
       const ctrl = new AbortController();
-      const timer = window.setTimeout(() => ctrl.abort(), 2200);
+      const timer = window.setTimeout(() => ctrl.abort(), 5800);
       try {
         const headers = await propsRef.current.getAuthHeaders();
         const res = await fetch("/api/tts", {
           method: "POST",
           signal: ctrl.signal,
           headers: { "Content-Type": "application/json", ...headers },
-          body: JSON.stringify({ text: clean, voice: activePreset.orpheus }),
+          body: JSON.stringify({
+            text: clean,
+            voice: voice.orpheusVoice,
+            geminiVoice: voice.geminiVoice,
+            languageCode: lang.bcp47,
+            gender: voice.gender,
+          }),
         });
         window.clearTimeout(timer);
         const ct = res.headers.get("content-type") || "";
@@ -513,7 +548,11 @@ export default function JarvisVoiceOverlay({
           htmlAudioRef.current = audio;
           audio.onended = () => {
             URL.revokeObjectURL(url);
-            if (openRef.current && sid === sessionIdRef.current) window.setTimeout(() => { if (openRef.current && sid === sessionIdRef.current) startInstantRef.current(); }, 250);
+            resumeNext();
+          };
+          audio.onerror = () => {
+            URL.revokeObjectURL(url);
+            resumeNext();
           };
           await audio.play();
           return;
@@ -522,14 +561,15 @@ export default function JarvisVoiceOverlay({
         window.clearTimeout(timer);
       }
 
+      // Smart language & gender matched neural browser fallback
       if (typeof window !== "undefined" && "speechSynthesis" in window && sid === sessionIdRef.current) {
         const utter = new SpeechSynthesisUtterance(clean);
-        const best = pickBestBrowserVoice();
+        utter.lang = lang.bcp47;
+        const best = pickBrowserVoiceForProfile(lang, voice);
         if (best) utter.voice = best;
-        utter.rate = 1.02;
-        utter.onend = () => {
-          if (openRef.current && sid === sessionIdRef.current) window.setTimeout(() => { if (openRef.current && sid === sessionIdRef.current) startInstantRef.current(); }, 250);
-        };
+        utter.pitch = voice.gender === "female" ? 1.06 : 0.94;
+        utter.rate = 1.0;
+        utter.onend = resumeNext;
         utter.onerror = () => {
           if (openRef.current && sid === sessionIdRef.current) setPhase("idle");
         };
@@ -538,12 +578,13 @@ export default function JarvisVoiceOverlay({
         setPhase("idle");
       }
     },
-    [activePreset.orpheus, stopPlayback]
+    [stopPlayback]
   );
 
   const dispatchInstantPrompt = useCallback(
     async (spokenText: string, sid: number) => {
       const prompt = spokenText.trim();
+      const { activeLang: lang } = propsRef.current;
       if (!prompt || sid !== sessionIdRef.current) {
         setPhase("idle");
         setStatusText("Tap the Core to speak");
@@ -562,10 +603,10 @@ export default function JarvisVoiceOverlay({
       setPhase("thinking");
       setStatusText("DOOM is replying...");
       try {
-        const reply = await propsRef.current.onFastVoiceTurn(prompt);
+        const reply = await propsRef.current.onFastVoiceTurn(prompt, lang.replyRule);
         if (sid !== sessionIdRef.current || !openRef.current) return;
         setReplyPreview(reply.slice(0, 320));
-        await speakFastReply(reply, sid);
+        await speakFastReply(reply, sid, true);
       } catch {
         if (sid === sessionIdRef.current) {
           setPhase("idle");
@@ -579,6 +620,7 @@ export default function JarvisVoiceOverlay({
   const startInstantVoice = useCallback(() => {
     cleanupAll();
     const sid = sessionIdRef.current;
+    const { activeLang: lang, activeVoice: voice } = propsRef.current;
     latestHeardRef.current = "";
     setHeardText("");
 
@@ -592,7 +634,7 @@ export default function JarvisVoiceOverlay({
     }
 
     const rec = new SR();
-    rec.lang = "en-IN";
+    rec.lang = lang.speechRecLang;
     rec.interimResults = true;
     rec.continuous = true;
     speechRecRef.current = rec;
@@ -611,7 +653,7 @@ export default function JarvisVoiceOverlay({
     rec.onstart = () => {
       if (sid !== sessionIdRef.current) return;
       setPhase("listening");
-      setStatusText("Listening... pause briefly to send");
+      setStatusText(`${voice.displayName} (${lang.label}) · Listening...`);
     };
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -671,12 +713,13 @@ export default function JarvisVoiceOverlay({
     else startInstantVoice();
     return () => cleanupAll();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, voiceMode, presetIdx]);
+  }, [open, voiceMode, voiceLangCode, voiceGender]);
 
   if (!open) return null;
 
   return (
-    <div className="enter-voice fixed inset-0 z-50 flex flex-col items-center justify-between px-4 sm:px-6 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] bg-[#040710]/95 backdrop-blur-2xl text-[#edf4ff]">
+    <div className="enter-voice fixed inset-0 z-50 flex flex-col items-center justify-between px-4 sm:px-6 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] bg-[#040710]/96 text-[#edf4ff]">
+      {/* Top Bar */}
       <div className="w-full max-w-2xl flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-2 text-xs uppercase tracking-[0.22em] text-sky-400 font-mono">
           <Volume2 className="w-4 h-4" />
@@ -720,7 +763,8 @@ export default function JarvisVoiceOverlay({
         </div>
       </div>
 
-      <div className="flex flex-col items-center gap-7 max-w-xl w-full text-center">
+      {/* Center Audio-Reactive DOOM Orb */}
+      <div className="flex flex-col items-center gap-6 max-w-xl w-full text-center">
         <button
           type="button"
           onClick={() => {
@@ -737,7 +781,7 @@ export default function JarvisVoiceOverlay({
               setMuted((m) => !m);
             }
           }}
-          className="relative w-48 h-48 rounded-full flex items-center justify-center focus:outline-none"
+          className="relative w-44 h-44 sm:w-48 sm:h-48 rounded-full flex items-center justify-center focus:outline-none"
         >
           <div
             ref={orbRingRef}
@@ -747,68 +791,106 @@ export default function JarvisVoiceOverlay({
                 "radial-gradient(circle, rgba(56,189,248,0.42) 0%, rgba(37,99,235,0.16) 52%, transparent 74%)",
             }}
           />
-          <div className="relative w-36 h-36 rounded-full border border-sky-400/40 bg-[#081022]/90 flex items-center justify-center shadow-2xl">
-            <DoomLogo size={78} thinking={phase === "thinking" || phase === "connecting"} theme={theme} />
+          <div className="relative w-32 h-32 sm:w-36 sm:h-36 rounded-full border border-sky-400/40 bg-[#081022]/90 flex items-center justify-center shadow-2xl">
+            <DoomLogo size={72} thinking={phase === "thinking" || phase === "connecting"} theme={theme} />
           </div>
         </button>
 
-        <div className="space-y-2.5 min-h-[110px]">
-          <p className="text-xs font-mono uppercase tracking-[0.22em] text-sky-400">
+        <div className="space-y-2 min-h-[96px]">
+          <p className="text-xs font-mono uppercase tracking-[0.2em] text-sky-400">
             {muted ? "Microphone Muted" : statusText}
           </p>
-          {heardText && <p className="text-lg font-serif text-white/95">&ldquo;{heardText}&rdquo;</p>}
+          {heardText && <p className="text-base sm:text-lg font-serif text-white/95">&ldquo;{heardText}&rdquo;</p>}
           {replyPreview && <p className="text-sm text-sky-100/75 line-clamp-3">{replyPreview}</p>}
         </div>
       </div>
 
-      <div className="flex items-center gap-2.5 flex-wrap justify-center">
-        {voiceMode === "instant" && phase === "listening" && heardText.trim().length > 0 && (
+      {/* Bottom Controls: Language Selector + Clean 2-Option Female / Male Toggle per Language */}
+      <div className="w-full max-w-2xl space-y-3">
+        {/* Clean 2-Option Voice Switcher (Female vs Male) + Language Selector */}
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5">
+          {/* Language Dropdown */}
+          <div className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-white/5 border border-white/15 w-full sm:w-auto">
+            <Globe className="w-4 h-4 text-sky-400 shrink-0" />
+            <select
+              value={voiceLangCode}
+              onChange={(e) => onChangeVoiceLang(e.target.value)}
+              aria-label="Voice language"
+              className="bg-transparent text-xs font-medium text-white focus:outline-none w-full sm:w-auto cursor-pointer"
+            >
+              {VOICE_LANGUAGES.map((l) => (
+                <option key={l.code} value={l.code} className="bg-[#081022] text-white">
+                  {l.label} ({l.nativeLabel})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Exactly 2 Voice Options for the Selected Language: Female & Male */}
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-white/5 border border-white/15 w-full sm:w-auto">
+            <button
+              type="button"
+              onClick={() => onChangeVoiceGender("female")}
+              className={`px-3.5 py-1.5 rounded-lg text-xs transition text-center ${
+                voiceGender === "female"
+                  ? "bg-sky-400 text-slate-950 font-semibold shadow-sm"
+                  : "text-white/75 hover:text-white hover:bg-white/5"
+              }`}
+            >
+              <span>Female · {activeLang.female.displayName}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeVoiceGender("male")}
+              className={`px-3.5 py-1.5 rounded-lg text-xs transition text-center ${
+                voiceGender === "male"
+                  ? "bg-sky-400 text-slate-950 font-semibold shadow-sm"
+                  : "text-white/75 hover:text-white hover:bg-white/5"
+              }`}
+            >
+              <span>Male · {activeLang.male.displayName}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Action Pills */}
+        <div className="flex items-center gap-2 flex-wrap justify-center">
+          {voiceMode === "instant" && phase === "listening" && heardText.trim().length > 0 && (
+            <button
+              type="button"
+              onClick={() => dispatchInstantPrompt(latestHeardRef.current || heardText, sessionIdRef.current)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-sky-400 text-slate-950"
+            >
+              <Send className="w-3.5 h-3.5" /> Send Now
+            </button>
+          )}
+
           <button
             type="button"
-            onClick={() => dispatchInstantPrompt(latestHeardRef.current || heardText, sessionIdRef.current)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-sky-400 text-slate-950"
+            onClick={() => setMuted((m) => !m)}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border transition ${
+              muted
+                ? "bg-red-500/20 border-red-500/40 text-red-300"
+                : "bg-white/5 border-white/10 text-white/85 hover:bg-white/10"
+            }`}
           >
-            <Send className="w-3.5 h-3.5" /> Send Now
+            {muted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+            {muted ? "Unmute" : "Mute"}
           </button>
-        )}
 
-        <button
-          type="button"
-          onClick={() => setMuted((m) => !m)}
-          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border transition ${
-            muted
-              ? "bg-red-500/20 border-red-500/40 text-red-300"
-              : "bg-white/5 border-white/10 text-white/85 hover:bg-white/10"
-          }`}
-        >
-          {muted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-          {muted ? "Unmute" : "Mute"}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setEchoGuard((e) => !e)}
-          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border transition ${
-            echoGuard
-              ? "bg-sky-500/15 border-sky-400/40 text-sky-300"
-              : "bg-white/5 border-white/10 text-white/70"
-          }`}
-        >
-          <Shield className="w-4 h-4" />
-          Echo Guard: {echoGuard ? "ON" : "OFF"}
-        </button>
-
-        <select
-          value={presetIdx}
-          onChange={(e) => setPresetIdx(Number(e.target.value))}
-          className="px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-white/90 focus:outline-none"
-        >
-          {VOICE_PRESETS.map((vp, idx) => (
-            <option key={vp.id} value={idx} className="bg-[#081022]">
-              {vp.label}
-            </option>
-          ))}
-        </select>
+          <button
+            type="button"
+            onClick={() => setEchoGuard((e) => !e)}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border transition ${
+              echoGuard
+                ? "bg-sky-500/15 border-sky-400/40 text-sky-300"
+                : "bg-white/5 border-white/10 text-white/70"
+            }`}
+          >
+            <Shield className="w-4 h-4" />
+            Echo Guard: {echoGuard ? "ON" : "OFF"}
+          </button>
+        </div>
       </div>
     </div>
   );

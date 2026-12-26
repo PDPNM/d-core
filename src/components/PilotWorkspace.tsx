@@ -76,7 +76,7 @@ export default function PilotWorkspace({
     <div className="enter-pilot flex-1 overflow-y-auto px-4 sm:px-6 py-5">
       <div className="max-w-4xl mx-auto space-y-5 pb-8">
         {/* Top Status Header */}
-        <div className="rounded-2xl border border-[var(--border-glass)] bg-[var(--bg-glass-strong)] backdrop-blur-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="rounded-2xl border border-[var(--border-glass)] bg-[var(--bg-glass-strong)] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <MousePointerClick className="w-5 h-5 text-[var(--accent)]" />

@@ -199,6 +199,7 @@ export async function POST(req: NextRequest) {
       searchMode = "auto",
       forgeMode = false,
       fastVoice = false,
+      voiceLanguageRule = "",
       systemPrompt = "",
       replicaVoice = "",
       files = [],
@@ -211,6 +212,7 @@ export async function POST(req: NextRequest) {
       searchMode?: SearchMode;
       forgeMode?: boolean;
       fastVoice?: boolean;
+      voiceLanguageRule?: string;
       systemPrompt?: string;
       replicaVoice?: string;
       files?: Array<{ name: string; content: string }>;
@@ -258,7 +260,7 @@ export async function POST(req: NextRequest) {
       fastVoice ? BRAND.voiceIdentity : BRAND.assistantIdentity,
       `Current date and time (India): ${nowStr}.`,
       fastVoice
-        ? "No markdown tables, bullet lists, or code blocks unless specifically requested."
+        ? `${voiceLanguageRule ? `${voiceLanguageRule} ` : ""}No markdown tables, bullet lists, or code blocks unless specifically requested.`
         : STYLE_PROMPTS[style] || STYLE_PROMPTS.default,
     ];
 

@@ -50,7 +50,7 @@ function highlightLine(line: string): React.ReactNode[] {
   return nodes;
 }
 
-export default function SyntaxCodeBlock({ code, language = "text" }: SyntaxCodeBlockProps) {
+function SyntaxCodeBlockInner({ code, language = "text" }: SyntaxCodeBlockProps) {
   const [copied, setCopied] = useState(false);
   const lines = useMemo(() => code.replace(/\n$/, "").split("\n"), [code]);
   const isLong = lines.length > 28;
@@ -120,3 +120,6 @@ export default function SyntaxCodeBlock({ code, language = "text" }: SyntaxCodeB
     </div>
   );
 }
+
+const SyntaxCodeBlock = React.memo(SyntaxCodeBlockInner);
+export default SyntaxCodeBlock;

@@ -234,7 +234,7 @@ export default function SpatialCanvas({
                   onPointerUp={handleCardPointerUp}
                   onDoubleClick={() => setEditingId(node.id)}
                   style={{ left: node.x, top: node.y }}
-                  className={`absolute w-[280px] rounded-2xl border p-3.5 bg-[var(--bg-glass-strong)] backdrop-blur-xl shadow-2xl select-none cursor-grab active:cursor-grabbing transition-shadow ${
+                  className={`absolute w-[280px] rounded-2xl border p-3.5 bg-[var(--bg-glass-strong)] shadow-2xl select-none cursor-grab active:cursor-grabbing transition-shadow ${
                     draggingId === node.id
                       ? "border-[var(--accent)] shadow-sky-500/25 z-20"
                       : "border-[var(--border-glass)] hover:border-[var(--border-strong)] z-10"

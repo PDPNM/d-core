@@ -41,6 +41,12 @@ import {
   X,
 } from "lucide-react";
 import { BRAND } from "@/lib/brand";
+import {
+  VOICE_LANGUAGES,
+  getVoiceProfile,
+  pickBrowserVoiceForProfile,
+  type VoiceGender,
+} from "@/lib/voices";
 import { getSupabaseClient } from "@/lib/supabase";
 import { extractMediaIntent } from "@/lib/intentRouter";
 import { extractTextFromPdfFile, resizeImageToDataUrl } from "@/lib/pdfExtract";
@@ -252,10 +258,12 @@ export default function DoomApp() {
   const [lastFailedPrompt, setLastFailedPrompt] = useState("");
   const [draggingFiles, setDraggingFiles] = useState(false);
 
-  // Voice & Wake Word
+  // Voice, Language & Female/Male Preference
   const [jarvisOpen, setJarvisOpen] = useState(false);
   const [wakeWordOn, setWakeWordOn] = useState(false);
   const [listening, setListening] = useState(false);
+  const [voiceLangCode, setVoiceLangCode] = useState<string>("en-IN");
+  const [voiceGender, setVoiceGender] = useState<VoiceGender>("female");
 
   // Forms & Helpers
   const [newProjName, setNewProjName] = useState("");
@@ -304,6 +312,10 @@ export default function DoomApp() {
     if (typeof window === "undefined") return;
     const savedTheme = localStorage.getItem("doom_theme");
     if (savedTheme === "light" || savedTheme === "dark") setTheme(savedTheme);
+    const savedLang = localStorage.getItem("doom_voice_lang");
+    if (savedLang) setVoiceLangCode(savedLang);
+    const savedGender = localStorage.getItem("doom_voice_gender");
+    if (savedGender === "female" || savedGender === "male") setVoiceGender(savedGender);
   }, []);
 
   useEffect(() => {
@@ -312,6 +324,12 @@ export default function DoomApp() {
     document.documentElement.classList.toggle("dark", theme === "dark");
     localStorage.setItem("doom_theme", theme);
   }, [theme]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    localStorage.setItem("doom_voice_lang", voiceLangCode);
+    localStorage.setItem("doom_voice_gender", voiceGender);
+  }, [voiceLangCode, voiceGender]);
 
   // Shortcuts: Tab toggles Visual History Filmstrip (when not typing), Escape aborts Pilot
   useEffect(() => {
@@ -875,8 +893,9 @@ export default function DoomApp() {
       return;
     }
     const baseText = input.trim();
+    const { lang: dictLang } = getVoiceProfile(voiceLangCode, voiceGender);
     const rec = new SR();
-    rec.lang = "en-IN";
+    rec.lang = dictLang.speechRecLang;
     rec.interimResults = true;
     rec.continuous = true;
     recognitionRef.current = rec;
@@ -909,15 +928,22 @@ export default function DoomApp() {
     if (!clean) return;
     setSpeakingMsgId(msg.id);
 
+    const { lang: vLang, profile: vProf } = getVoiceProfile(voiceLangCode, voiceGender);
     const ctrl = new AbortController();
-    const timer = window.setTimeout(() => ctrl.abort(), 2300);
+    const timer = window.setTimeout(() => ctrl.abort(), 5600);
     try {
       const headers = await getAuthHeaders();
       const res = await fetch("/api/tts", {
         method: "POST",
         signal: ctrl.signal,
         headers: { "Content-Type": "application/json", ...headers },
-        body: JSON.stringify({ text: clean }),
+        body: JSON.stringify({
+          text: clean,
+          voice: vProf.orpheusVoice,
+          geminiVoice: vProf.geminiVoice,
+          languageCode: vLang.bcp47,
+          gender: vProf.gender,
+        }),
       });
       window.clearTimeout(timer);
       const ct = res.headers.get("content-type") || "";
@@ -938,6 +964,10 @@ export default function DoomApp() {
 
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       const utter = new SpeechSynthesisUtterance(clean);
+      utter.lang = vLang.bcp47;
+      const best = pickBrowserVoiceForProfile(vLang, vProf);
+      if (best) utter.voice = best;
+      utter.pitch = vProf.gender === "female" ? 1.06 : 0.94;
       utter.rate = 1.0;
       utter.onend = () => setSpeakingMsgId(null);
       utter.onerror = () => setSpeakingMsgId(null);
@@ -1229,7 +1259,7 @@ export default function DoomApp() {
   );
 
   const runFastVoiceTurn = useCallback(
-    async (spokenText: string): Promise<string> => {
+    async (spokenText: string, voiceLanguageRule = ""): Promise<string> => {
       const clean = spokenText.trim();
       if (!clean) return "";
 
@@ -1269,6 +1299,7 @@ export default function DoomApp() {
           style: "concise",
           searchMode: "auto",
           fastVoice: true,
+          voiceLanguageRule,
           systemPrompt: activeProject?.system_prompt || "",
           files: activeProjFiles.map((f) => ({ name: f.name, content: f.content })),
           memories: memories.map((m) => m.content),
@@ -1747,11 +1778,11 @@ export default function DoomApp() {
     return (
       <div className="h-dvh-safe relative flex items-center justify-center p-4 bg-[var(--bg-canvas)] overflow-hidden">
         <div className="pointer-events-none fixed inset-0">
-          <div className="liquid-aura-orb-1 absolute -left-24 -top-24 h-[480px] w-[480px] rounded-full blur-3xl" />
-          <div className="liquid-aura-orb-2 absolute -bottom-28 right-[-8%] h-[500px] w-[500px] rounded-full blur-3xl" />
+          <div className="liquid-aura-orb-1 absolute -left-24 -top-24 h-[480px] w-[480px] rounded-full" />
+          <div className="liquid-aura-orb-2 absolute -bottom-28 right-[-8%] h-[500px] w-[500px] rounded-full" />
         </div>
 
-        <div className="relative z-10 w-full max-w-md rounded-3xl border border-[var(--border-glass)] bg-[var(--bg-glass-strong)] backdrop-blur-2xl p-8 shadow-2xl space-y-6">
+        <div className="relative z-10 w-full max-w-md rounded-3xl border border-[var(--border-glass)] bg-[var(--bg-glass-strong)] p-8 shadow-2xl space-y-6">
           <div className="flex flex-col items-center text-center gap-3">
             <DoomLogo size={60} thinking theme={theme} />
             <div>
@@ -1843,18 +1874,19 @@ export default function DoomApp() {
     >
       {/* Ambient Cobalt Plasma Orbs + 60fps Interactive Moving Spheres & Elliptical Orbital Paths */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden opacity-85">
-        <div className="liquid-aura-orb-1 absolute -left-32 -top-32 h-[520px] w-[520px] rounded-full blur-3xl" />
-        <div className="liquid-aura-orb-2 absolute -bottom-40 right-[-10%] h-[540px] w-[540px] rounded-full blur-3xl" />
+        <div className="liquid-aura-orb-1 absolute -left-32 -top-32 h-[520px] w-[520px] rounded-full" />
+        <div className="liquid-aura-orb-2 absolute -bottom-40 right-[-10%] h-[540px] w-[540px] rounded-full" />
       </div>
       <OrbitalCoreBackdrop
         theme={theme}
         active={sending || verifying || pilotRunning || jarvisOpen}
         subtle={mode !== "home" || messages.length > 0}
+        paused={mode === "studio" || mode === "canvas"}
       />
 
       {/* Drag & Drop Glass Overlay */}
       {draggingFiles && (
-        <div className="fixed inset-4 z-50 flex flex-col items-center justify-center gap-3 rounded-3xl border-2 border-dashed border-[var(--accent)] bg-[#040710]/85 backdrop-blur-xl pointer-events-none">
+        <div className="fixed inset-4 z-50 flex flex-col items-center justify-center gap-3 rounded-3xl border-2 border-dashed border-[var(--accent)] bg-[#040710]/85 pointer-events-none">
           <Paperclip className="w-10 h-10 text-[var(--accent)]" />
           <p className="text-lg font-serif font-semibold">Drop PDFs, screenshots, or code into {BRAND.name}</p>
         </div>
@@ -1862,7 +1894,7 @@ export default function DoomApp() {
 
       {/* Responsive Top Command Bar: 1 Clean Row on Laptop (md+), 2 Zero-Overflow Rows on Mobile */}
       <header className="relative z-30 px-2.5 sm:px-5 pt-[max(0.6rem,env(safe-area-inset-top))] pb-1.5 sm:pb-2 shrink-0 w-full">
-        <div className="max-w-6xl mx-auto flex flex-col md:flex-row md:items-center md:justify-between gap-2 px-2.5 sm:px-3.5 py-2 rounded-2xl bg-[var(--bg-glass)] backdrop-blur-2xl border border-[var(--border-glass)] shadow-lg">
+        <div className="max-w-6xl mx-auto flex flex-col md:flex-row md:items-center md:justify-between gap-2 px-2.5 sm:px-3.5 py-2 rounded-2xl bg-[var(--bg-glass)] border border-[var(--border-glass)] shadow-lg">
           {/* Row 1 (Mobile: Brand + History on left, Utilities on right; Desktop: splits left & right seamlessly via md:contents) */}
           <div className="flex items-center justify-between gap-2 w-full md:contents">
             {/* Left: Brand + History Filmstrip */}
@@ -2025,14 +2057,14 @@ export default function DoomApp() {
                     className="relative group focus:outline-none"
                   >
                     <span
-                      className="absolute -inset-5 sm:-inset-6 rounded-full blur-2xl opacity-75 group-hover:opacity-100 transition"
+                      className="absolute -inset-5 sm:-inset-6 rounded-full opacity-75 group-hover:opacity-100 transition"
                       style={{ background: "radial-gradient(circle, var(--accent-glow) 0%, transparent 72%)" }}
                     />
                     <span className="sm:hidden relative z-10 inline-flex">
-                      <DoomLogo size={54} thinking theme={theme} />
+                      <DoomLogo size={54} thinking={sending || jarvisOpen} theme={theme} />
                     </span>
                     <span className="hidden sm:inline-flex relative z-10">
-                      <DoomLogo size={72} thinking theme={theme} />
+                      <DoomLogo size={72} thinking={sending || jarvisOpen} theme={theme} />
                     </span>
                   </button>
 
@@ -2290,7 +2322,7 @@ export default function DoomApp() {
                 </div>
               )}
 
-              <div className="max-w-3xl mx-auto rounded-2xl border border-[var(--border-glass)] focus-within:border-[var(--border-strong)] bg-[var(--bg-glass-strong)] backdrop-blur-2xl shadow-xl transition">
+              <div className="max-w-3xl mx-auto rounded-2xl border border-[var(--border-glass)] focus-within:border-[var(--border-strong)] bg-[var(--bg-glass-strong)] shadow-xl transition">
                 {attachments.length > 0 && (
                   <div className="px-3.5 pt-3 flex flex-wrap gap-2">
                     {attachments.map((att) => (
@@ -2638,12 +2670,12 @@ export default function DoomApp() {
       {/* VISION-OS STYLE VISUAL HISTORY FILMSTRIP DRAWER */}
       {historyOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm flex items-end justify-center p-3 sm:p-5"
+          className="fixed inset-0 z-40 bg-black/60 flex items-end justify-center p-3 sm:p-5"
           onClick={() => setHistoryOpen(false)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="enter-drawer w-full max-w-5xl rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-glass-strong)] backdrop-blur-2xl p-5 shadow-2xl space-y-4"
+            className="enter-drawer w-full max-w-5xl rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-glass-strong)] p-5 shadow-2xl space-y-4"
           >
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <div className="flex items-center gap-2">
@@ -2760,6 +2792,10 @@ export default function DoomApp() {
       <JarvisVoiceOverlay
         open={jarvisOpen}
         theme={theme}
+        voiceLangCode={voiceLangCode}
+        voiceGender={voiceGender}
+        onChangeVoiceLang={setVoiceLangCode}
+        onChangeVoiceGender={setVoiceGender}
         memories={memories.map((m) => m.content)}
         projectContext={
           activeProject
@@ -2781,12 +2817,12 @@ export default function DoomApp() {
       {/* SETTINGS, PROJECTS, MEMORY & SOVEREIGN STATUS MODAL */}
       {settingsOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65"
           onClick={() => setSettingsOpen(false)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xl max-h-[85vh] flex flex-col rounded-3xl border border-[var(--border-glass)] bg-[var(--bg-glass-strong)] backdrop-blur-2xl shadow-2xl overflow-hidden"
+            className="w-full max-w-xl max-h-[85vh] flex flex-col rounded-3xl border border-[var(--border-glass)] bg-[var(--bg-glass-strong)] shadow-2xl overflow-hidden"
           >
             <div className="px-6 py-4 border-b border-[var(--border-glass)] flex items-center justify-between">
               <div className="flex items-center gap-2.5">
@@ -2841,6 +2877,50 @@ export default function DoomApp() {
                     <button type="button" onClick={() => setPreviewThinking((v) => !v)} className="px-3 py-1 rounded-lg border border-[var(--border-glass)] text-xs">
                       {previewThinking ? "Pause" : "Play"}
                     </button>
+                  </div>
+
+                  {/* Voice Language & 2-Option Female/Male Selector */}
+                  <div className="rounded-2xl border border-[var(--border-glass)] bg-[var(--bg-canvas)] p-3.5 space-y-3">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="flex items-center gap-2 text-xs font-semibold">
+                        <Volume2 className="w-4 h-4 text-[var(--accent)]" />
+                        <span>DOOM Voice &amp; Language</span>
+                      </div>
+                      <select
+                        value={voiceLangCode}
+                        onChange={(e) => setVoiceLangCode(e.target.value)}
+                        className="px-2.5 py-1 rounded-lg bg-[var(--bg-glass)] border border-[var(--border-glass)] text-xs focus:outline-none"
+                      >
+                        {VOICE_LANGUAGES.map((l) => (
+                          <option key={l.code} value={l.code} className="bg-[#081020]">
+                            {l.label} ({l.nativeLabel})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {(["female", "male"] as const).map((g) => {
+                        const vp = getVoiceProfile(voiceLangCode, g).profile;
+                        const active = voiceGender === g;
+                        return (
+                          <button
+                            key={g}
+                            type="button"
+                            onClick={() => setVoiceGender(g)}
+                            className={`p-2.5 rounded-xl border text-left transition ${
+                              active
+                                ? "border-[var(--border-strong)] bg-[var(--accent-soft)]"
+                                : "border-[var(--border-glass)] bg-[var(--bg-glass)] hover:border-[var(--border-strong)]"
+                            }`}
+                          >
+                            <div className="text-xs font-semibold text-[var(--text-main)]">
+                              {g === "female" ? "Female" : "Male"} · {vp.displayName}
+                            </div>
+                            <div className="text-[11px] text-[var(--text-muted)]">{vp.tagline}</div>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
 
                   <div className="flex items-center justify-between rounded-2xl border border-[var(--border-glass)] bg-[var(--bg-canvas)] p-3.5">
@@ -3034,7 +3114,7 @@ export default function DoomApp() {
 
       {/* RISKY ACTION CONFIRMATION MODAL FOR PILOT */}
       {pendingPilotConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75">
           <div className="w-full max-w-sm rounded-2xl border border-sky-400/50 bg-[var(--bg-glass-strong)] p-5 space-y-4 shadow-2xl">
             <h3 className="text-base font-semibold text-[var(--accent)]">Confirm Pilot Action</h3>
             <p className="text-xs text-[var(--text-main)] leading-relaxed">{pendingPilotConfirm.prompt}</p>
@@ -3052,7 +3132,7 @@ export default function DoomApp() {
 
       {/* REPORT AI CONTENT MODAL */}
       {reportTargetId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm" onClick={() => setReportTargetId(null)}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65" onClick={() => setReportTargetId(null)}>
           <div onClick={(e) => e.stopPropagation()} className="w-full max-w-sm rounded-2xl border border-[var(--border-glass)] bg-[var(--bg-glass-strong)] p-5 space-y-4 shadow-2xl">
             <h3 className="text-base font-semibold">Report Output</h3>
             <select value={reportReason} onChange={(e) => setReportReason(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)] text-xs">

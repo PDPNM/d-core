@@ -5,8 +5,8 @@
 :root,
 html[data-theme="dark"] {
   --bg-canvas: #050811;
-  --bg-glass: rgba(11, 18, 34, 0.78);
-  --bg-glass-strong: rgba(9, 15, 29, 0.94);
+  --bg-glass: rgba(10, 17, 33, 0.92);
+  --bg-glass-strong: rgba(8, 14, 28, 0.97);
   --bg-elevated: rgba(18, 29, 54, 0.88);
   --bg-user-pill: rgba(37, 99, 235, 0.22);
   --border-glass: rgba(96, 165, 250, 0.16);
@@ -24,8 +24,8 @@ html[data-theme="dark"] {
 
 html[data-theme="light"] {
   --bg-canvas: #f4f8ff;
-  --bg-glass: rgba(255, 255, 255, 0.86);
-  --bg-glass-strong: rgba(255, 255, 255, 0.96);
+  --bg-glass: rgba(255, 255, 255, 0.94);
+  --bg-glass-strong: rgba(255, 255, 255, 0.98);
   --bg-elevated: rgba(235, 243, 255, 0.92);
   --bg-user-pill: rgba(37, 99, 235, 0.11);
   --border-glass: rgba(37, 99, 235, 0.14);
@@ -71,12 +71,10 @@ body {
   50% { transform: translate3d(-40px, -26px, 0) scale(1.1); }
 }
 .liquid-aura-orb-1 {
-  background: radial-gradient(circle, var(--aura-1) 0%, transparent 70%);
-  animation: auraDriftOne 18s ease-in-out infinite;
+  background: radial-gradient(circle, var(--aura-1) 0%, transparent 68%);
 }
 .liquid-aura-orb-2 {
-  background: radial-gradient(circle, var(--aura-2) 0%, transparent 70%);
-  animation: auraDriftTwo 22s ease-in-out infinite;
+  background: radial-gradient(circle, var(--aura-2) 0%, transparent 68%);
 }
 
 /* DOOM Cipher Dual-D Counter-Rotation & Magnetic Rejoin */
@@ -97,11 +95,11 @@ body {
   24%, 70% { transform: translateY(-14px) scale(0.95); opacity: 0.92; }
 }
 @keyframes doomCorePulse {
-  0%, 10% { transform: scale(1); filter: drop-shadow(0 0 0px var(--accent-glow)); }
-  22% { transform: scale(1.14); filter: drop-shadow(0 0 12px var(--accent-glow)); }
-  50% { transform: scale(0.96); filter: drop-shadow(0 0 6px var(--accent-glow)); }
-  84% { transform: scale(1.18); filter: drop-shadow(0 0 16px var(--accent-glow)); }
-  100% { transform: scale(1); filter: drop-shadow(0 0 0px var(--accent-glow)); }
+  0%, 10% { transform: scale(1); opacity: 0.9; }
+  22% { transform: scale(1.14); opacity: 1; }
+  50% { transform: scale(0.96); opacity: 0.82; }
+  84% { transform: scale(1.16); opacity: 1; }
+  100% { transform: scale(1); opacity: 0.9; }
 }
 @keyframes doomBorderGlow {
   0%, 100% { stroke-opacity: 0.35; }
@@ -119,8 +117,8 @@ body {
 
 /* Signature Opening Animations for Every Mode */
 @keyframes animHomeBloom {
-  0% { opacity: 0; transform: scale(0.94); filter: blur(6px); }
-  100% { opacity: 1; transform: scale(1); filter: blur(0); }
+  0% { opacity: 0; transform: scale(0.96); }
+  100% { opacity: 1; transform: scale(1); }
 }
 @keyframes animCanvasZoom {
   0% { opacity: 0; transform: scale(0.9) translateY(14px); }
