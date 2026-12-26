@@ -40,6 +40,13 @@ export function extractMediaIntent(input: string): MediaIntentResult {
     return { kind: "video", prompt: cleanMediaPrompt(trimmed) };
   }
 
+  // "generate an image of ..." is unambiguous, so code words in the subject don't block it.
+  const explicitImageOf =
+    /^(?:please\s+|can\s+you\s+)?(?:generate|create|make|draw|paint|render)\s+(?:me\s+)?(?:an?\s+)?(?:image|picture|pic|photo)\s+of\s+\S/i;
+  if (explicitImageOf.test(trimmed) && !COMPLAINT_OR_META_GUARD.test(trimmed) && trimmed.length <= 360) {
+    return { kind: "image", prompt: cleanMediaPrompt(trimmed) };
+  }
+
   if (CODE_OR_TEXT_GUARD.test(trimmed) || COMPLAINT_OR_META_GUARD.test(trimmed)) {
     return { kind: "chat", prompt: trimmed };
   }

@@ -174,7 +174,15 @@ export function matchInstantOsCommand(prompt: string): {
   );
   if (openMatch) {
     const target = openMatch[1].trim();
-    if (!/\b(file|pdf|chat|project|tab|window|prompt|canvas|studio|verify)\b/i.test(target)) {
+    const verb = /\b(open|launch|start|run)\s/i.exec(clean)![1].toLowerCase();
+    // "start" / "run" are everyday words, so they only count for a known app.
+    const knownApp =
+      /^(chrome|google chrome|edge|vs ?code|notepad|calculator|spotify|explorer|settings|whatsapp|youtube|camera|paint)$/i.test(
+        target
+      );
+    const looksLikeSentence = /^(a|an|the|my|this|your|source)\b/i.test(target);
+    const allowed = verb === "open" || verb === "launch" ? !looksLikeSentence : knownApp;
+    if (allowed && !/\b(file|pdf|chat|project|tab|window|prompt|canvas|studio|verify)\b/i.test(target)) {
       return { matched: true, kind: "open_app", target };
     }
   }
