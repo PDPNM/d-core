@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Globe, Mic, MicOff, Send, Shield, Volume2, X } from "lucide-react";
+import { Globe, Mic, MicOff, Play, Send, Shield, Volume2, X } from "lucide-react";
 import { BRAND } from "@/lib/brand";
 import {
   VOICE_LANGUAGES,
@@ -30,6 +30,27 @@ interface JarvisVoiceOverlayProps {
 
 type VoiceMode = "instant" | "duplex";
 type OrbPhase = "idle" | "connecting" | "listening" | "thinking" | "speaking";
+
+const SAMPLE_LINES: Record<string, string> = {
+  "en-IN": "Hello, I am ready whenever you are. How can I help you today?",
+  "en-US": "Hello, I am ready whenever you are. How can I help you today?",
+  "hi-IN": "नमस्ते, मैं तैयार हूँ। बताइए, आज मैं आपकी क्या मदद कर सकता हूँ?",
+  hinglish: "Hey, main ready hoon! Batao aaj kya help chahiye?",
+  "gu-IN": "નમસ્તે, હું તૈયાર છું. કહો, આજે હું તમને કેવી રીતે મદદ કરી શકું?",
+  "mr-IN": "नमस्कार, मी तयार आहे. सांगा, आज मी तुम्हाला कशी मदत करू शकतो?",
+  "ta-IN": "வணக்கம், நான் தயாராக இருக்கிறேன். இன்று உங்களுக்கு எப்படி உதவலாம்?",
+  "te-IN": "నమస్కారం, నేను సిద్ధంగా ఉన్నాను. ఈరోజు మీకు ఎలా సహాయం చేయగలను?",
+  "bn-IN": "নমস্কার, আমি প্রস্তুত আছি। আজ আপনাকে কীভাবে সাহায্য করতে পারি?",
+  "pa-IN": "ਸਤ ਸ੍ਰੀ ਅਕਾਲ, ਮੈਂ ਤਿਆਰ ਹਾਂ। ਦੱਸੋ ਅੱਜ ਮੈਂ ਤੁਹਾਡੀ ਕੀ ਮਦਦ ਕਰ ਸਕਦਾ ਹਾਂ?",
+  "ur-IN": "السلام علیکم، میں تیار ہوں۔ بتائیے آج میں آپ کی کیا مدد کر سکتا ہوں؟",
+  "es-US": "Hola, estoy listo cuando quieras. ¿En qué te puedo ayudar hoy?",
+  "fr-FR": "Bonjour, je suis prêt. Comment puis-je vous aider aujourd'hui ?",
+  "de-DE": "Hallo, ich bin bereit. Wie kann ich dir heute helfen?",
+  "ar-EG": "مرحباً، أنا جاهز. كيف يمكنني مساعدتك اليوم؟",
+  "ja-JP": "こんにちは、準備できています。今日はどのようなご用件でしょうか？",
+  "ko-KR": "안녕하세요, 준비되었습니다. 오늘 무엇을 도와드릴까요?",
+  "pt-BR": "Olá, estou pronto. Como posso ajudar você hoje?",
+};
 
 function pcm16ToBase64(int16: Int16Array): string {
   const bytes = new Uint8Array(int16.buffer, int16.byteOffset, int16.byteLength);
@@ -124,6 +145,19 @@ export default function JarvisVoiceOverlay({
   const startDuplexRef = useRef<(useFallback?: boolean) => Promise<void>>(async () => {});
   const startInstantRef = useRef<() => void>(() => {});
 
+  // Warm up browser speech synthesis voices immediately so Female/Male fallback works on first turn
+  useEffect(() => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    window.speechSynthesis.getVoices();
+    const onVoices = () => {
+      window.speechSynthesis.getVoices();
+    };
+    window.speechSynthesis.addEventListener?.("voiceschanged", onVoices);
+    return () => {
+      window.speechSynthesis.removeEventListener?.("voiceschanged", onVoices);
+    };
+  }, []);
+
   const clearSilenceTimer = () => {
     if (silenceTimerRef.current !== null) {
       window.clearTimeout(silenceTimerRef.current);
@@ -157,7 +191,7 @@ export default function JarvisVoiceOverlay({
     clearSilenceTimer();
     stopPlayback();
     try {
-      wsRef.current?.close();
+      wsRef.current?.close(1000, "cleanup");
     } catch {
       // ignore
     }
@@ -291,7 +325,6 @@ export default function JarvisVoiceOverlay({
         if (echoGuardRef.current && phaseRef.current === "speaking") return;
 
         const b64 = pcm16ToBase64(new Int16Array(pcm));
-        // Official 2026 BidiGenerateContent realtimeInput.audio payload
         ws.send(
           JSON.stringify({
             realtimeInput: {
@@ -311,7 +344,8 @@ export default function JarvisVoiceOverlay({
     [pulseOrbDom]
   );
 
-  // Mode 1: Real-Time Full-Duplex Native Audio (Multilingual + Female/Male Voice)
+  // Mode 1: Real-Time Full-Duplex Native Audio
+  // Strictly waits for server `setupComplete` before streaming mic audio so the socket NEVER drops early!
   const startDuplexLive = useCallback(
     async (useFallbackModel = false) => {
       cleanupAll();
@@ -320,13 +354,13 @@ export default function JarvisVoiceOverlay({
       setPhase("connecting");
       setStatusText(`Connecting ${voice.displayName} (${lang.label})...`);
 
-      let settled = false;
+      let setupDone = false;
       const connectGuard = window.setTimeout(() => {
-        if (!settled && sid === sessionIdRef.current) {
+        if (!setupDone && sid === sessionIdRef.current) {
           setVoiceMode("instant");
           startInstantRef.current();
         }
-      }, 3600);
+      }, 4200);
 
       try {
         const headers = await propsRef.current.getAuthHeaders();
@@ -344,9 +378,10 @@ export default function JarvisVoiceOverlay({
         }
 
         const model = useFallbackModel ? tok.fallbackModel : tok.primaryModel;
-        const wsUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained?access_token=${encodeURIComponent(
-          tok.token
-        )}`;
+        const wsBase =
+          tok.wsBase ||
+          "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained";
+        const wsUrl = `${wsBase}?access_token=${encodeURIComponent(tok.token)}`;
 
         const ws = new WebSocket(wsUrl);
         wsRef.current = ws;
@@ -354,7 +389,7 @@ export default function JarvisVoiceOverlay({
         let userTurnBuf = "";
         let modelTurnBuf = "";
 
-        ws.onopen = async () => {
+        ws.onopen = () => {
           if (sid !== sessionIdRef.current) return;
           const ctxBits = [
             BRAND.voiceIdentity,
@@ -377,7 +412,6 @@ export default function JarvisVoiceOverlay({
                   responseModalities: ["AUDIO"],
                   speechConfig: {
                     voiceConfig: { prebuiltVoiceConfig: { voiceName: voice.geminiVoice } },
-                    languageCode: lang.bcp47,
                   },
                 },
                 systemInstruction: { parts: [{ text: ctxBits }] },
@@ -389,21 +423,6 @@ export default function JarvisVoiceOverlay({
               },
             })
           );
-
-          try {
-            await attachWorkletMic(ws, sid);
-            if (sid === sessionIdRef.current) {
-              settled = true;
-              window.clearTimeout(connectGuard);
-              setPhase("listening");
-              setStatusText(`${voice.displayName} (${lang.label}) · Speak naturally`);
-            }
-          } catch {
-            settled = true;
-            window.clearTimeout(connectGuard);
-            setStatusText("Allow microphone permission and tap the Core.");
-            setPhase("idle");
-          }
         };
 
         ws.onmessage = async (event) => {
@@ -412,10 +431,27 @@ export default function JarvisVoiceOverlay({
             const raw = event.data instanceof Blob ? await event.data.text() : String(event.data);
             const msg = JSON.parse(raw);
 
+            // Start mic streaming ONLY AFTER server confirms setupComplete!
+            if (msg?.setupComplete !== undefined && !setupDone) {
+              setupDone = true;
+              window.clearTimeout(connectGuard);
+              try {
+                await attachWorkletMic(ws, sid);
+                if (sid === sessionIdRef.current) {
+                  setPhase("listening");
+                  setStatusText(`${voice.displayName} (${lang.label}) · Speak naturally`);
+                }
+              } catch {
+                setStatusText("Allow microphone permission and tap the Core.");
+                setPhase("idle");
+              }
+              return;
+            }
+
             if (msg?.serverContent?.interrupted) {
               stopPlayback();
               setPhase("listening");
-              setStatusText("Listening...");
+              setStatusText(`${propsRef.current.activeVoice.displayName} · Listening...`);
             }
 
             const inTx = msg?.serverContent?.inputTranscription?.text;
@@ -462,17 +498,24 @@ export default function JarvisVoiceOverlay({
         ws.onerror = () => {
           if (sid !== sessionIdRef.current) return;
           window.clearTimeout(connectGuard);
-          if (!useFallbackModel) startDuplexRef.current(true);
-          else {
+          if (!setupDone && !useFallbackModel) startDuplexRef.current(true);
+          else if (!setupDone) {
             setVoiceMode("instant");
             startInstantRef.current();
           }
         };
 
-        ws.onclose = () => {
+        ws.onclose = (ev) => {
           if (sid !== sessionIdRef.current) return;
           window.clearTimeout(connectGuard);
-          if (!settled) {
+          if (!setupDone) {
+            if (!useFallbackModel) startDuplexRef.current(true);
+            else {
+              setVoiceMode("instant");
+              startInstantRef.current();
+            }
+          } else if (ev.code !== 1000 && openRef.current) {
+            // Mid-call unexpected drop: fall back cleanly to Instant Voice so screen never freezes
             setVoiceMode("instant");
             startInstantRef.current();
           }
@@ -487,7 +530,7 @@ export default function JarvisVoiceOverlay({
   );
   startDuplexRef.current = startDuplexLive;
 
-  // Mode 2: Studio Multilingual Instant Voice (SpeechRec in target language -> Fast DOOM -> Studio 24kHz TTS!)
+  // Mode 2: Studio Multilingual Instant Voice (works reliably across all 18 languages!)
   const speakFastReply = useCallback(
     async (text: string, sid: number, autoResume = true) => {
       stopPlayback();
@@ -511,7 +554,7 @@ export default function JarvisVoiceOverlay({
         if (!autoResume) {
           if (openRef.current && sid === sessionIdRef.current) {
             setPhase("listening");
-            setStatusText(`${voice.displayName} (${lang.label}) · Listening...`);
+            setStatusText(`${voice.displayName} (${lang.label}) · Ready`);
           }
           return;
         }
@@ -522,9 +565,9 @@ export default function JarvisVoiceOverlay({
         }
       };
 
-      // Studio Multilingual TTS (5.8s timeout so Gemini 3.8 TTS finishes smoothly!)
+      // Studio Multilingual 24kHz WAV TTS
       const ctrl = new AbortController();
-      const timer = window.setTimeout(() => ctrl.abort(), 5800);
+      const timer = window.setTimeout(() => ctrl.abort(), 6000);
       try {
         const headers = await propsRef.current.getAuthHeaders();
         const res = await fetch("/api/tts", {
@@ -554,8 +597,13 @@ export default function JarvisVoiceOverlay({
             URL.revokeObjectURL(url);
             resumeNext();
           };
-          await audio.play();
-          return;
+          try {
+            await audio.play();
+            return;
+          } catch {
+            URL.revokeObjectURL(url);
+            // Autoplay blocked -> fall through to speechSynthesis
+          }
         }
       } catch {
         window.clearTimeout(timer);
@@ -580,6 +628,12 @@ export default function JarvisVoiceOverlay({
     },
     [stopPlayback]
   );
+
+  const handleTestVoice = () => {
+    const sample = SAMPLE_LINES[activeLang.code] || SAMPLE_LINES["en-IN"];
+    setReplyPreview(sample);
+    speakFastReply(sample, sessionIdRef.current, false);
+  };
 
   const dispatchInstantPrompt = useCallback(
     async (spokenText: string, sid: number) => {
@@ -718,9 +772,12 @@ export default function JarvisVoiceOverlay({
   if (!open) return null;
 
   return (
-    <div className="enter-voice fixed inset-0 z-50 flex flex-col items-center justify-between px-4 sm:px-6 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] bg-[#040710]/96 text-[#edf4ff]">
+    <div
+      style={{ backgroundColor: "#050811" }}
+      className="enter-voice fixed inset-0 z-[100] flex flex-col items-center justify-between overflow-y-auto no-scrollbar px-4 sm:px-6 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] bg-[#050811] text-[#edf4ff]"
+    >
       {/* Top Bar */}
-      <div className="w-full max-w-2xl flex items-center justify-between gap-2 flex-wrap">
+      <div className="w-full max-w-2xl flex items-center justify-between gap-2 flex-wrap shrink-0">
         <div className="flex items-center gap-2 text-xs uppercase tracking-[0.22em] text-sky-400 font-mono">
           <Volume2 className="w-4 h-4" />
           {BRAND.name} VOICE
@@ -755,7 +812,7 @@ export default function JarvisVoiceOverlay({
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-full bg-white/5 hover:bg-white/15 text-white transition"
+            className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition"
             aria-label="Close DOOM Voice"
           >
             <X className="w-5 h-5" />
@@ -764,7 +821,7 @@ export default function JarvisVoiceOverlay({
       </div>
 
       {/* Center Audio-Reactive DOOM Orb */}
-      <div className="flex flex-col items-center gap-6 max-w-xl w-full text-center">
+      <div className="flex flex-col items-center justify-center gap-5 max-w-xl w-full text-center my-4">
         <button
           type="button"
           onClick={() => {
@@ -781,7 +838,7 @@ export default function JarvisVoiceOverlay({
               setMuted((m) => !m);
             }
           }}
-          className="relative w-44 h-44 sm:w-48 sm:h-48 rounded-full flex items-center justify-center focus:outline-none"
+          className="relative w-40 h-40 sm:w-48 sm:h-48 rounded-full flex items-center justify-center focus:outline-none"
         >
           <div
             ref={orbRingRef}
@@ -791,12 +848,12 @@ export default function JarvisVoiceOverlay({
                 "radial-gradient(circle, rgba(56,189,248,0.42) 0%, rgba(37,99,235,0.16) 52%, transparent 74%)",
             }}
           />
-          <div className="relative w-32 h-32 sm:w-36 sm:h-36 rounded-full border border-sky-400/40 bg-[#081022]/90 flex items-center justify-center shadow-2xl">
-            <DoomLogo size={72} thinking={phase === "thinking" || phase === "connecting"} theme={theme} />
+          <div className="relative w-32 h-32 sm:w-36 sm:h-36 rounded-full border border-sky-400/40 bg-[#081022] flex items-center justify-center shadow-2xl">
+            <DoomLogo size={70} thinking={phase === "thinking" || phase === "connecting"} theme={theme} />
           </div>
         </button>
 
-        <div className="space-y-2 min-h-[96px]">
+        <div className="space-y-2 min-h-[84px]">
           <p className="text-xs font-mono uppercase tracking-[0.2em] text-sky-400">
             {muted ? "Microphone Muted" : statusText}
           </p>
@@ -805,11 +862,10 @@ export default function JarvisVoiceOverlay({
         </div>
       </div>
 
-      {/* Bottom Controls: Language Selector + Clean 2-Option Female / Male Toggle per Language */}
-      <div className="w-full max-w-2xl space-y-3">
-        {/* Clean 2-Option Voice Switcher (Female vs Male) + Language Selector */}
+      {/* Bottom Controls: Language Selector + Clean 2-Option Female / Male Toggle + Test Voice */}
+      <div className="w-full max-w-2xl space-y-3 shrink-0">
         <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5">
-          {/* Language Dropdown */}
+          {/* Language Selector */}
           <div className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-white/5 border border-white/15 w-full sm:w-auto">
             <Globe className="w-4 h-4 text-sky-400 shrink-0" />
             <select
@@ -826,7 +882,7 @@ export default function JarvisVoiceOverlay({
             </select>
           </div>
 
-          {/* Exactly 2 Voice Options for the Selected Language: Female & Male */}
+          {/* 2 Curated Voices for the Selected Language: Female & Male */}
           <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-white/5 border border-white/15 w-full sm:w-auto">
             <button
               type="button"
@@ -837,7 +893,7 @@ export default function JarvisVoiceOverlay({
                   : "text-white/75 hover:text-white hover:bg-white/5"
               }`}
             >
-              <span>Female · {activeLang.female.displayName}</span>
+              Female · {activeLang.female.displayName}
             </button>
             <button
               type="button"
@@ -848,7 +904,7 @@ export default function JarvisVoiceOverlay({
                   : "text-white/75 hover:text-white hover:bg-white/5"
               }`}
             >
-              <span>Male · {activeLang.male.displayName}</span>
+              Male · {activeLang.male.displayName}
             </button>
           </div>
         </div>
@@ -864,6 +920,14 @@ export default function JarvisVoiceOverlay({
               <Send className="w-3.5 h-3.5" /> Send Now
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={handleTestVoice}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border bg-white/5 border-white/15 text-sky-300 hover:bg-white/10 transition"
+          >
+            <Play className="w-3.5 h-3.5" /> Test Voice
+          </button>
 
           <button
             type="button"

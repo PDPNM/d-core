@@ -1881,7 +1881,7 @@ export default function DoomApp() {
         theme={theme}
         active={sending || verifying || pilotRunning || jarvisOpen}
         subtle={mode !== "home" || messages.length > 0}
-        paused={mode === "studio" || mode === "canvas"}
+        paused={mode === "studio" || mode === "canvas" || jarvisOpen}
       />
 
       {/* Drag & Drop Glass Overlay */}
@@ -1922,7 +1922,7 @@ export default function DoomApp() {
                   }`}
                 >
                   <History className="w-3.5 h-3.5" />
-                  <span className="hidden xs:inline sm:inline">History</span>
+                  <span className="hidden sm:inline">History</span>
                   <span className="text-[10px] font-mono opacity-75">{threads.length}</span>
                 </button>
                 <div className="doom-tip-box hidden md:block">

@@ -18,7 +18,6 @@ const ALLOWED_GEMINI_VOICES = new Set([
 ]);
 
 function wrapPcm16ToWav(pcm: Buffer, sampleRate = 24000, channels = 1): Buffer {
-  // If already starts with "RIFF", return directly
   if (pcm.length >= 12 && pcm.subarray(0, 4).toString("ascii") === "RIFF") {
     return pcm;
   }
@@ -31,7 +30,7 @@ function wrapPcm16ToWav(pcm: Buffer, sampleRate = 24000, channels = 1): Buffer {
   header.write("WAVE", 8, "ascii");
   header.write("fmt ", 12, "ascii");
   header.writeUInt32LE(16, 16);
-  header.writeUInt16LE(1, 20); // PCM
+  header.writeUInt16LE(1, 20);
   header.writeUInt16LE(channels, 22);
   header.writeUInt32LE(sampleRate, 24);
   header.writeUInt32LE(byteRate, 28);
@@ -43,7 +42,7 @@ function wrapPcm16ToWav(pcm: Buffer, sampleRate = 24000, channels = 1): Buffer {
 }
 
 export async function POST(req: NextRequest) {
-  const guard = await protectApiRoute(req, "tts", 30);
+  const guard = await protectApiRoute(req, "tts", 35);
   if (!guard.ok) {
     return NextResponse.json({ error: guard.error }, { status: guard.status });
   }
@@ -82,13 +81,18 @@ export async function POST(req: NextRequest) {
         ? geminiVoice
         : defaultGemVoice;
 
-    // Tier 1: Gemini 3.8 Flash-Lite TTS -> Flash TTS (103-132 languages, studio female & male voices)
+    // Tier 1: Studio Multilingual Neural TTS (auto-detects all 100+ languages natively!)
     const geminiKey = (process.env.GEMINI_API_KEY || "").trim();
     if (geminiKey) {
-      const ttsModels = ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts"];
+      const ttsModels = [
+        "gemini-3.8-flash-lite-tts",
+        "gemini-3.8-flash-tts",
+        "gemini-3.1-flash-tts-preview",
+        "gemini-2.5-flash-preview-tts",
+      ];
       for (const model of ttsModels) {
         const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 5500);
+        const timer = setTimeout(() => ctrl.abort(), 5200);
         try {
           const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
             geminiKey
@@ -98,14 +102,13 @@ export async function POST(req: NextRequest) {
             signal: ctrl.signal,
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              contents: [{ role: "user", parts: [{ text: clean }] }],
+              contents: [{ parts: [{ text: clean }] }],
               generationConfig: {
                 responseModalities: ["AUDIO"],
                 speechConfig: {
                   voiceConfig: {
                     prebuiltVoiceConfig: { voiceName: chosenGemVoice },
                   },
-                  languageCode: String(languageCode || "en-IN").slice(0, 12),
                 },
               },
             }),
@@ -119,8 +122,8 @@ export async function POST(req: NextRequest) {
             const audioPart = parts.find((p: any) => p?.inlineData?.data);
             if (audioPart?.inlineData?.data) {
               const rawBuf = Buffer.from(audioPart.inlineData.data, "base64");
-              const mime = String(audioPart.inlineData.mimeType || "audio/wav").toLowerCase();
-              const isRawPcm = mime.includes("l16") || mime.includes("pcm");
+              const mime = String(audioPart.inlineData.mimeType || "audio/L16").toLowerCase();
+              const isRawPcm = mime.includes("l16") || mime.includes("pcm") || !mime.includes("wav");
               const outBuf = isRawPcm ? wrapPcm16ToWav(rawBuf, 24000, 1) : rawBuf;
               const outType = isRawPcm ? "audio/wav" : mime;
               return new Response(new Uint8Array(outBuf), {
@@ -138,7 +141,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Tier 2: ElevenLabs (if user added ELEVENLABS_API_KEY)
+    // Tier 2: ElevenLabs (if configured)
     const elKey = (process.env.ELEVENLABS_API_KEY || "").trim();
     if (elKey) {
       const ctrl = new AbortController();

@@ -14,35 +14,55 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ available: false });
   }
 
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 2600);
-  try {
-    const expireTime = new Date(Date.now() + 15 * 60 * 1000).toISOString();
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1alpha/auth_tokens?key=${encodeURIComponent(apiKey)}`,
-      {
+  const expireTime = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+  const newSessionExpireTime = new Date(Date.now() + 2 * 60 * 1000).toISOString();
+
+  // Mint ephemeral token for browser WebSocket Live API (try v1alpha -> v1beta)
+  const endpoints = [
+    {
+      url: `https://generativelanguage.googleapis.com/v1alpha/auth_tokens?key=${encodeURIComponent(apiKey)}`,
+      wsBase:
+        "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained",
+    },
+    {
+      url: `https://generativelanguage.googleapis.com/v1beta/auth_tokens?key=${encodeURIComponent(apiKey)}`,
+      wsBase:
+        "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained",
+    },
+  ];
+
+  for (const ep of endpoints) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 2800);
+    try {
+      const res = await fetch(ep.url, {
         method: "POST",
         signal: ctrl.signal,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ uses: 1, expireTime }),
-      }
-    );
-    clearTimeout(timer);
+        body: JSON.stringify({
+          uses: 1,
+          expireTime,
+          newSessionExpireTime,
+        }),
+      });
+      clearTimeout(timer);
 
-    if (res.ok) {
-      const data = await res.json();
-      if (data?.name) {
-        return NextResponse.json({
-          available: true,
-          token: data.name,
-          primaryModel: "models/gemini-live-1",
-          fallbackModel: "models/gemini-4-live",
-        });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.name) {
+          return NextResponse.json({
+            available: true,
+            token: data.name,
+            wsBase: ep.wsBase,
+            primaryModel: "models/gemini-live-1",
+            fallbackModel: "models/gemini-4-live",
+          });
+        }
       }
+    } catch {
+      clearTimeout(timer);
     }
-    return NextResponse.json({ available: false });
-  } catch {
-    clearTimeout(timer);
-    return NextResponse.json({ available: false });
   }
+
+  return NextResponse.json({ available: false });
 }
