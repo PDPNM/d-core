@@ -7,16 +7,9 @@ const securityHeaders = [
 ];
 
 const nextConfig = {
-  images: {
-    unoptimized: true,
-  },
+  images: { unoptimized: true },
   async headers() {
-    return [
-      {
-        source: "/(.*)",
-        headers: securityHeaders,
-      },
-    ];
+    return [{ source: "/(.*)", headers: securityHeaders }];
   },
 };
 

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { protectApiRoute } from "@/lib/security";
 
 export const runtime = "nodejs";
-export const maxDuration = 30;
+export const maxDuration = 20;
 
 export async function POST(req: NextRequest) {
   const guard = await protectApiRoute(req, "stt", 20);
@@ -11,9 +11,7 @@ export async function POST(req: NextRequest) {
   }
 
   const groqKey = (process.env.GROQ_API_KEY || "").trim();
-  if (!groqKey) {
-    return NextResponse.json({ text: "", fallback: true });
-  }
+  if (!groqKey) return NextResponse.json({ text: "", fallback: true });
 
   try {
     const formData = await req.formData();
@@ -33,10 +31,7 @@ export async function POST(req: NextRequest) {
       body: upstream,
     });
 
-    if (!res.ok) {
-      return NextResponse.json({ text: "", fallback: true });
-    }
-
+    if (!res.ok) return NextResponse.json({ text: "", fallback: true });
     const data = await res.json();
     return NextResponse.json({ text: String(data?.text || "").trim() });
   } catch {

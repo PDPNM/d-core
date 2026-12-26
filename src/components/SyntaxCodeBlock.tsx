@@ -28,36 +28,25 @@ function highlightLine(line: string): React.ReactNode[] {
   let idx = 0;
 
   while ((match = tokenRegex.exec(line)) !== null) {
-    if (match.index > lastIndex) {
-      nodes.push(line.slice(lastIndex, match.index));
-    }
+    if (match.index > lastIndex) nodes.push(line.slice(lastIndex, match.index));
     const token = match[0];
     let cls = "";
     if (token.startsWith("//") || token.startsWith("#")) {
-      cls = "text-emerald-400/50 italic";
+      cls = "text-sky-300/45 italic";
     } else if (token.startsWith('"') || token.startsWith("'") || token.startsWith("`")) {
-      cls = "text-amber-300";
+      cls = "text-indigo-300";
     } else if (/^\d/.test(token)) {
-      cls = "text-sky-300";
+      cls = "text-cyan-300";
     } else if (KEYWORDS.has(token) || KEYWORDS.has(token.toUpperCase())) {
-      cls = "text-[var(--accent)] font-medium";
+      cls = "text-sky-400 font-medium";
     }
 
-    if (cls) {
-      nodes.push(
-        <span key={idx++} className={cls}>
-          {token}
-        </span>
-      );
-    } else {
-      nodes.push(token);
-    }
+    if (cls) nodes.push(<span key={idx++} className={cls}>{token}</span>);
+    else nodes.push(token);
     lastIndex = match.index + token.length;
   }
 
-  if (lastIndex < line.length) {
-    nodes.push(line.slice(lastIndex));
-  }
+  if (lastIndex < line.length) nodes.push(line.slice(lastIndex));
   return nodes;
 }
 
@@ -66,7 +55,6 @@ export default function SyntaxCodeBlock({ code, language = "text" }: SyntaxCodeB
   const lines = useMemo(() => code.replace(/\n$/, "").split("\n"), [code]);
   const isLong = lines.length > 28;
   const [collapsed, setCollapsed] = useState(isLong);
-
   const visibleLines = collapsed ? lines.slice(0, 18) : lines;
 
   const handleCopy = async () => {
@@ -80,9 +68,9 @@ export default function SyntaxCodeBlock({ code, language = "text" }: SyntaxCodeB
   };
 
   return (
-    <div className="my-3 rounded-xl overflow-hidden border border-[var(--border-glass)] bg-[#0b100e] text-[#e2efe8]">
-      <div className="flex items-center justify-between px-3.5 py-2 border-b border-white/10 bg-[#101815] text-xs">
-        <span className="font-mono uppercase tracking-wider text-[var(--accent)]">
+    <div className="my-3 rounded-xl overflow-hidden border border-[var(--border-glass)] bg-[#070d1c] text-[#e4eeff]">
+      <div className="flex items-center justify-between px-3.5 py-2 border-b border-white/10 bg-[#0b1429] text-xs">
+        <span className="font-mono uppercase tracking-wider text-sky-400">
           {language || "code"} · {lines.length} lines
         </span>
         <div className="flex items-center gap-2">
@@ -90,7 +78,7 @@ export default function SyntaxCodeBlock({ code, language = "text" }: SyntaxCodeB
             <button
               type="button"
               onClick={() => setCollapsed((c) => !c)}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/5 hover:bg-white/10 text-white/80 transition"
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/5 hover:bg-white/10 text-sky-100/80 transition"
             >
               {collapsed ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
               {collapsed ? `Expand (${lines.length - 18} more)` : "Collapse"}
@@ -99,9 +87,9 @@ export default function SyntaxCodeBlock({ code, language = "text" }: SyntaxCodeB
           <button
             type="button"
             onClick={handleCopy}
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/5 hover:bg-white/10 text-white/90 transition"
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/5 hover:bg-white/10 text-sky-100 transition"
           >
-            {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+            {copied ? <Check className="w-3.5 h-3.5 text-sky-400" /> : <Copy className="w-3.5 h-3.5" />}
             {copied ? "Copied" : "Copy"}
           </button>
         </div>

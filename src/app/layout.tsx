@@ -28,7 +28,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#080D0B",
+  themeColor: "#050811",
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
@@ -44,7 +44,6 @@ export default function RootLayout({
     <html
       lang="en"
       data-theme="dark"
-      data-accent="emerald"
       className={`${inter.variable} ${newsreader.variable} ${jetbrainsMono.variable} dark`}
     >
       <head>
@@ -54,7 +53,7 @@ export default function RootLayout({
           crossOrigin="anonymous"
         />
       </head>
-      <body className="font-sans antialiased selection:bg-emerald-500/30">
+      <body className="font-sans antialiased selection:bg-sky-500/30">
         {children}
       </body>
     </html>

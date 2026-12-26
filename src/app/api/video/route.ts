@@ -37,7 +37,7 @@ export async function POST(req: NextRequest) {
 
     if (!res.ok) {
       return NextResponse.json(
-        { error: `DOOM Studio video engine returned ${res.status}. Try a shorter prompt.` },
+        { error: `DOOM Studio video engine returned ${res.status}.` },
         { status: 502 }
       );
     }

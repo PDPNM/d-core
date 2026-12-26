@@ -6,10 +6,6 @@ import { uploadMediaToR2 } from "@/lib/r2Storage";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-/**
- * Fast ~300ms Visual Prompt Translator so cultural/Indian names (e.g., "Lord Ram")
- * render accurately as intended rather than literal English homonyms.
- */
 async function translateToVisualPrompt(rawPrompt: string): Promise<string> {
   const groqKey = (process.env.GROQ_API_KEY || "").trim();
   const geminiKey = (process.env.GEMINI_API_KEY || "").trim();
@@ -23,7 +19,7 @@ async function translateToVisualPrompt(rawPrompt: string): Promise<string> {
     ? {
         url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
         key: geminiKey,
-        model: process.env.GEMINI_FAST_MODEL || "gemini-3.8-flash",
+        model: process.env.GEMINI_FAST_MODEL || "gemini-3.5-flash-lite",
       }
     : null;
 
@@ -88,7 +84,6 @@ export async function POST(req: NextRequest) {
     let contentType = "image/jpeg";
     const engineLabel = "DOOM Studio";
 
-    // Tier 1: Cloudflare Workers AI FLUX.1 Schnell (sharp 6 steps)
     if (cfAccount && cfToken) {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), 18000);
@@ -129,7 +124,6 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Tier 2: fal.ai
     if (!imageBuffer && falKey) {
       try {
         const res = await fetch("https://fal.run/fal-ai/flux/schnell", {
@@ -167,7 +161,6 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Tier 3: Pollinations Backup (768x768 keeps base64 fast & small)
     if (!imageBuffer) {
       try {
         const encoded = encodeURIComponent(visualPrompt);
@@ -192,7 +185,7 @@ export async function POST(req: NextRequest) {
 
     if (!imageBuffer) {
       return NextResponse.json(
-        { error: "DOOM Studio could not render this image right now. Please try again." },
+        { error: "DOOM Studio could not render this visual right now. Please try again." },
         { status: 502 }
       );
     }

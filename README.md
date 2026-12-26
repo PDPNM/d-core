@@ -1,14 +1,13 @@
-# DOOM — Complete Unified AI App (Cloud Core + Windows .exe + Android .apk)
+# DOOM v7 — Electric Cobalt Sovereign Spatial AI OS
 
-Everything in one repository (`PDPNM/d-core`):
-1. **Cloud Brain & Liquid Aura HUD (`src/`):** Deploys automatically on Vercel — Zero-Lag Multi-Model Router (DeepSeek, Gemini, Groq, OpenRouter), Auto-Healing 3D WebGL Forge Studio, Jarvis Live Voice + "Hey DOOM" wake word, 4-Tier Live Google Search, FLUX Images + `/video` + Cloudflare R2 offload, Projects/PDF Vault, and Anti-Hack JWT + Upstash Rate Limiting.
-2. **Native Windows App (`src-tauri/`):** Tauri 2.0 + Rust binary with **Windows Boot Autostart**, **System Tray**, **`Alt + Space` global wake**, **0.1s App Launcher**, and **Vision Cursor Control (Pilot Mode)** with `Ctrl + Shift + X` / `ESC` kill-switch.
-3. **Native Android App (`android-app/`):** Kotlin Android app with Microphone/Camera Jarvis Voice, instant Android app launching, and opt-in **Screen Pilot Accessibility Service** (`DoomPilotService.kt`).
+Built & owned by **Parth Mehta** (Est. December 2026).
 
-## How to Go Live & Download Your Installers
-1. **Supabase:** Run `supabase/schema.sql` in **Supabase -> SQL Editor**.
-2. **GitHub + Vercel:** Upload all files inside this folder to `PDPNM/d-core` and commit to `main` — Vercel builds your cloud brain automatically.
-3. **Download `DOOM-Windows-Setup.exe` & `DOOM-Android.apk` (Free via GitHub Actions):**
-   - Open your repo on GitHub -> **Actions** tab -> click **Build DOOM Windows (.exe) & Android (.apk)** -> **Run workflow**.
-   - Enter your live Vercel URL (e.g. `https://d-core.vercel.app`) and click **Run workflow**.
-   - In ~5 minutes, download both **DOOM-Windows-Setup** (`.exe`) and **DOOM-Android-APK** (`.apk`) right from the completed run!
+## Included in This Release
+- **Pure Electric Cobalt Blue Spatial OS (Zero Green):** Unified normal buttons with hover tooltips, click spring animations, and signature mode-open animations across **Home**, **Canvas**, **Verify**, **Studio**, **Pilot**, **Visual History Filmstrip**, and **DOOM Voice**.
+- **Per-Chat Separate Canvas Boards:** Every conversation stores and loads its own independent draggable visual Canvas board (persisted to Supabase `threads.canvas_nodes` + local fallback).
+- **Real 3-Mind Verify Council (`/api/verify`):** Architect Draft -> Live Web Skeptic Audit -> Verified Verdict + Confidence Score + clickable sources.
+- **Auto-Healing 3D & Code Studio (`/api/forge-heal`):** Live sandboxed 3D WebGL / HTML / React / SVG / Mermaid / CSV / Markdown preview with runtime error watchdog and 1-click Auto-Heal.
+- **Sub-Second DOOM Voice:** Live Duplex native audio + Instant (<1s) lane + "Hey DOOM" hands-free wake word.
+- **Hardened Windows (`.exe`) & Android (`.apk`) Pilot Mode:**
+  - Windows Tauri 2.0: Boot autostart, System Tray pedometer background mode, `Alt + Space` global wake, `Ctrl + Shift + X` emergency abort, physical mouse-move kill-switch (>45px override), smooth cursor gliding, window-hide-before-screenshot, foreground banking/password screen guard, and Windows Settings deep-links.
+  - Android Kotlin: Android 14/15/16 compliant foreground background service (`DoomBackgroundService`), boot auto-start receiver (`DoomBootReceiver`), Display-Over-Other-Apps floating Cobalt pill, Settings deep-links (Overlay, Accessibility, Battery), and hardened `DoomPilotService` UI-tree automation that strictly blocks banking/UPI apps and password fields.

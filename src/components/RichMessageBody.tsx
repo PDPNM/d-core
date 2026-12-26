@@ -80,11 +80,7 @@ function renderInline(text: string): React.ReactNode[] {
         </strong>
       );
     } else if (tok.startsWith("*")) {
-      out.push(
-        <em key={k++} className="italic">
-          {tok.slice(1, -1)}
-        </em>
-      );
+      out.push(<em key={k++} className="italic">{tok.slice(1, -1)}</em>);
     } else if (tok.startsWith("[")) {
       out.push(
         <a
@@ -117,11 +113,7 @@ function renderMarkdownBlocks(segment: string, keyPrefix: string): React.ReactNo
   while (i < lines.length) {
     const line = lines[i];
     const trimmed = line.trim();
-
-    if (!trimmed) {
-      i += 1;
-      continue;
-    }
+    if (!trimmed) { i += 1; continue; }
 
     if (trimmed.startsWith("$$")) {
       const mathLines: string[] = [];
@@ -172,11 +164,7 @@ function renderMarkdownBlocks(segment: string, keyPrefix: string): React.ReactNo
 
     if (trimmed.includes("|") && i + 1 < lines.length && /^\s*\|?[\s:-]+\|[\s|:-]*$/.test(lines[i + 1])) {
       const parseRow = (row: string) =>
-        row
-          .trim()
-          .replace(/^\||\|$/g, "")
-          .split("|")
-          .map((c) => c.trim());
+        row.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
 
       const headers = parseRow(lines[i]);
       i += 2;
@@ -187,10 +175,7 @@ function renderMarkdownBlocks(segment: string, keyPrefix: string): React.ReactNo
       }
 
       blocks.push(
-        <div
-          key={`${keyPrefix}-tbl-${bIdx++}`}
-          className="my-3 overflow-x-auto rounded-xl border border-[var(--border-glass)]"
-        >
+        <div key={`${keyPrefix}-tbl-${bIdx++}`} className="my-3 overflow-x-auto rounded-xl border border-[var(--border-glass)]">
           <table className="w-full text-left text-sm border-collapse">
             <thead>
               <tr className="bg-[var(--accent-soft)] border-b border-[var(--border-glass)]">
@@ -225,10 +210,7 @@ function renderMarkdownBlocks(segment: string, keyPrefix: string): React.ReactNo
         i += 1;
       }
       blocks.push(
-        <blockquote
-          key={`${keyPrefix}-q-${bIdx++}`}
-          className="my-3 pl-3.5 py-1 border-l-2 border-[var(--accent)] text-[var(--text-muted)] italic"
-        >
+        <blockquote key={`${keyPrefix}-q-${bIdx++}`} className="my-3 pl-3.5 py-1 border-l-2 border-[var(--accent)] text-[var(--text-muted)] italic">
           {renderInline(qLines.join(" "))}
         </blockquote>
       );
@@ -244,9 +226,7 @@ function renderMarkdownBlocks(segment: string, keyPrefix: string): React.ReactNo
       blocks.push(
         <ul key={`${keyPrefix}-ul-${bIdx++}`} className="my-2.5 pl-5 list-disc space-y-1.5">
           {items.map((it, ii) => (
-            <li key={ii} className="leading-relaxed">
-              {renderInline(it)}
-            </li>
+            <li key={ii} className="leading-relaxed">{renderInline(it)}</li>
           ))}
         </ul>
       );
@@ -262,9 +242,7 @@ function renderMarkdownBlocks(segment: string, keyPrefix: string): React.ReactNo
       blocks.push(
         <ol key={`${keyPrefix}-ol-${bIdx++}`} className="my-2.5 pl-5 list-decimal space-y-1.5">
           {items.map((it, ii) => (
-            <li key={ii} className="leading-relaxed">
-              {renderInline(it)}
-            </li>
+            <li key={ii} className="leading-relaxed">{renderInline(it)}</li>
           ))}
         </ol>
       );
@@ -295,9 +273,8 @@ function renderMarkdownBlocks(segment: string, keyPrefix: string): React.ReactNo
 export default function RichMessageBody({ content }: { content: string }) {
   const sanitized = content.replace(
     /<(?:forge_artifact|forge|doom_artifact)[^>]*>[\s\S]*?(?:<\/(?:forge_artifact|forge|doom_artifact)>|$)/gi,
-    "\n> *Forging interactive deliverable in Studio...*\n"
+    "\n> *Building live deliverable in DOOM Studio...*\n"
   );
-
   const parts = sanitized.split(/(```[a-zA-Z0-9_-]*\n[\s\S]*?```)/g);
 
   return (

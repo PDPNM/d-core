@@ -1,4 +1,4 @@
-const CACHE_NAME = "doom-v5-shell";
+const CACHE_NAME = "doom-v7-cobalt";
 const SHELL_URLS = ["/", "/manifest.json", "/icon.svg"];
 
 self.addEventListener("install", (event) => {

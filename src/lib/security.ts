@@ -128,7 +128,7 @@ export async function checkRateLimit(
 export async function protectApiRoute(
   req: NextRequest,
   routeTag: string,
-  maxPerMinute = 22
+  maxPerMinute = 26
 ): Promise<
   | { ok: true; userId: string; ip: string }
   | { ok: false; status: number; error: string }

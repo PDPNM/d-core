@@ -15,7 +15,7 @@ export async function POST(req: NextRequest) {
   }
 
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 2800);
+  const timer = setTimeout(() => ctrl.abort(), 2600);
   try {
     const expireTime = new Date(Date.now() + 15 * 60 * 1000).toISOString();
     const res = await fetch(
@@ -24,10 +24,7 @@ export async function POST(req: NextRequest) {
         method: "POST",
         signal: ctrl.signal,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          uses: 1,
-          expireTime,
-        }),
+        body: JSON.stringify({ uses: 1, expireTime }),
       }
     );
     clearTimeout(timer);

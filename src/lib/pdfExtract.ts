@@ -50,7 +50,7 @@ export async function extractTextFromPdfFile(file: File): Promise<ExtractedPdfRe
     return {
       text: `[PDF attached: ${file.name} (${totalPages} pages). No selectable text found — may be scanned images.]`,
       pages: totalPages,
-      warning: "This PDF appears scanned. Take a screenshot of a page and paste it for Vision OCR.",
+      warning: "This PDF appears scanned. Paste a screenshot of a page for Vision reading.",
     };
   } catch {
     const raw = new TextDecoder("latin1").decode(arrayBuffer);

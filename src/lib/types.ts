@@ -1,9 +1,19 @@
 export type ThemeMode = "dark" | "light";
-export type CoreAccent = "emerald" | "crimson" | "cobalt";
+export type WorkspaceMode = "home" | "canvas" | "verify" | "studio" | "pilot";
 export type ModelRoute = "auto" | "fast" | "pro" | "vision";
 export type WritingStyle = "default" | "concise" | "explanatory" | "formal" | "replica";
 export type SearchMode = "auto" | "always" | "off";
 export type ArtifactType = "html" | "react" | "svg" | "mermaid" | "csv" | "markdown" | "code";
+
+export interface CanvasCardNode {
+  id: string;
+  parentId?: string | null;
+  title: string;
+  body: string;
+  tag: string;
+  x: number;
+  y: number;
+}
 
 export interface ArtifactItem {
   id: string;
@@ -19,6 +29,16 @@ export interface WebSource {
   url: string;
   snippet: string;
   provider?: string;
+}
+
+export interface VerifyReport {
+  query: string;
+  architect: string;
+  skeptic: string;
+  verdict: string;
+  confidence: number;
+  sources: WebSource[];
+  timestamp: string;
 }
 
 export interface ChatAttachment {
@@ -61,6 +81,7 @@ export interface ChatThread {
   node_id: string | null;
   title: string;
   starred: boolean;
+  canvas_nodes?: CanvasCardNode[];
   created_at: string;
   updated_at: string;
 }

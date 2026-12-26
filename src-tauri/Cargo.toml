@@ -1,8 +1,8 @@
 [package]
 name = "doom-os"
-version = "5.0.0"
-description = "DOOM — Native Windows AI Studio with Cursor Pilot, App Launcher, Tray & Boot Auto-Wake"
-authors = ["DOOM"]
+version = "7.0.0"
+description = "DOOM — Sovereign Windows AI OS with Hardened Cursor Pilot, Boot Auto-Wake, Tray & Settings Deep-Links"
+authors = ["Parth Mehta"]
 edition = "2021"
 
 [lib]

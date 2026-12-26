@@ -1,17 +1,26 @@
 export type NativePlatform = "windows" | "android" | "web";
 
+export interface NativePermissions {
+  autostart: boolean;
+  backgroundService: boolean;
+  overlayPermission: boolean;
+  accessibilityPilot: boolean;
+  batteryUnrestricted: boolean;
+}
+
 export interface NativeStatus {
   platform: NativePlatform;
-  autostartEnabled: boolean;
   pilotReady: boolean;
   screenWidth: number;
   screenHeight: number;
+  permissions: NativePermissions;
 }
 
 export interface ScreenCaptureResult {
   width: number;
   height: number;
   dataUrl: string;
+  activeWindowTitle?: string;
 }
 
 interface TauriCoreApi {
@@ -25,8 +34,16 @@ interface TauriEventApi {
 interface DoomAndroidBridge {
   isNative?: () => boolean;
   isPilotEnabled?: () => boolean;
+  hasOverlayPermission?: () => boolean;
+  isIgnoringBatteryOptimizations?: () => boolean;
+  isBackgroundServiceRunning?: () => boolean;
   openAccessibilitySettings?: () => void;
+  openOverlaySettings?: () => void;
+  openBatterySettings?: () => void;
+  startBackgroundService?: () => boolean;
+  hideToBackground?: () => void;
   openApp?: (appName: string) => string;
+  captureUiTree?: () => string;
   pilotTap?: (normX: number, normY: number) => boolean;
   pilotSwipe?: (x1: number, y1: number, x2: number, y2: number, durationMs: number) => boolean;
   pilotType?: (text: string) => boolean;
@@ -75,18 +92,30 @@ export async function getNativeStatus(): Promise<NativeStatus> {
         }>("native_get_status");
         return {
           platform: "windows",
-          autostartEnabled: Boolean(res?.autostart_enabled),
           pilotReady: true,
           screenWidth: res?.screen_width || 1920,
           screenHeight: res?.screen_height || 1080,
+          permissions: {
+            autostart: Boolean(res?.autostart_enabled),
+            backgroundService: true,
+            overlayPermission: true,
+            accessibilityPilot: true,
+            batteryUnrestricted: true,
+          },
         };
       } catch {
         return {
           platform: "windows",
-          autostartEnabled: false,
           pilotReady: true,
           screenWidth: 1920,
           screenHeight: 1080,
+          permissions: {
+            autostart: false,
+            backgroundService: true,
+            overlayPermission: true,
+            accessibilityPilot: true,
+            batteryUnrestricted: true,
+          },
         };
       }
     }
@@ -95,26 +124,42 @@ export async function getNativeStatus(): Promise<NativeStatus> {
   if (platform === "android" && window.DoomAndroid) {
     const sizeStr = window.DoomAndroid.getScreenSize?.() || "1080x2400";
     const [w, h] = sizeStr.split("x").map((n) => parseInt(n, 10) || 1080);
+    const acc = Boolean(window.DoomAndroid.isPilotEnabled?.());
+    const ov = Boolean(window.DoomAndroid.hasOverlayPermission?.());
+    const bat = Boolean(window.DoomAndroid.isIgnoringBatteryOptimizations?.());
+    const bg = Boolean(window.DoomAndroid.isBackgroundServiceRunning?.());
     return {
       platform: "android",
-      autostartEnabled: true,
-      pilotReady: Boolean(window.DoomAndroid.isPilotEnabled?.()),
+      pilotReady: acc,
       screenWidth: w,
       screenHeight: h,
+      permissions: {
+        autostart: true,
+        backgroundService: bg,
+        overlayPermission: ov,
+        accessibilityPilot: acc,
+        batteryUnrestricted: bat,
+      },
     };
   }
 
   return {
     platform: "web",
-    autostartEnabled: false,
     pilotReady: false,
     screenWidth: typeof window !== "undefined" ? window.screen.width : 1920,
     screenHeight: typeof window !== "undefined" ? window.screen.height : 1080,
+    permissions: {
+      autostart: false,
+      backgroundService: false,
+      overlayPermission: false,
+      accessibilityPilot: false,
+      batteryUnrestricted: false,
+    },
   };
 }
 
 /**
- * 0.1-second local command detector (no AI call needed for instant app launching or system controls)
+ * 0.1-second local OS command matcher (launches apps & controls system with zero cloud lag)
  */
 export function matchInstantOsCommand(prompt: string): {
   matched: boolean;
@@ -129,13 +174,13 @@ export function matchInstantOsCommand(prompt: string): {
   );
   if (openMatch) {
     const target = openMatch[1].trim();
-    if (!/\b(file|pdf|chat|project|tab|window|prompt)\b/i.test(target)) {
+    if (!/\b(file|pdf|chat|project|tab|window|prompt|canvas|studio|verify)\b/i.test(target)) {
       return { matched: true, kind: "open_app", target };
     }
   }
 
   const sysMatch = clean.match(
-    /^(?:hey\s+doom[,\s]+|doom[,\s]+)?(lock\s+screen|lock\s+pc|lock\s+laptop|mute|unmute|volume\s+up|volume\s+down|go\s+home|go\s+back)$/i
+    /^(?:hey\s+doom[,\s]+|doom[,\s]+)?(lock\s+screen|lock\s+pc|lock\s+laptop|mute|unmute|volume\s+up|volume\s+down|go\s+home|go\s+back|hide\s+doom|minimize\s+doom)$/i
   );
   if (sysMatch) {
     return { matched: true, kind: "system", target: sysMatch[1].toLowerCase().trim() };
@@ -164,13 +209,17 @@ export async function nativeOpenApp(appName: string): Promise<{ ok: boolean; mes
 
   return {
     ok: false,
-    message:
-      "Local app launching runs inside the installed DOOM Windows (.exe) or Android (.apk) app.",
+    message: "Local app launching runs inside the installed DOOM Windows (.exe) or Android (.apk) app.",
   };
 }
 
 export async function nativeSystemAction(action: string): Promise<{ ok: boolean; message: string }> {
   const platform = detectNativePlatform();
+  if (action.includes("hide") || action.includes("minimize")) {
+    await nativeHideToBackground();
+    return { ok: true, message: "DOOM minimized to background service." };
+  }
+
   if (platform === "windows") {
     const invoke = getTauriInvoke();
     if (!invoke) return { ok: false, message: "Native Windows bridge unavailable." };
@@ -181,89 +230,179 @@ export async function nativeSystemAction(action: string): Promise<{ ok: boolean;
       return { ok: false, message: String(e) };
     }
   }
+
   if (platform === "android" && window.DoomAndroid?.pilotGlobalAction) {
     const mapped = action.includes("back") ? "back" : "home";
     const ok = window.DoomAndroid.pilotGlobalAction(mapped);
-    return { ok, message: ok ? `Executed Android ${mapped}` : "Enable DOOM Pilot Accessibility service first." };
+    return {
+      ok,
+      message: ok ? `Executed Android ${mapped}` : "Enable DOOM Screen Pilot in Android Accessibility Settings first.",
+    };
   }
   return { ok: false, message: "System actions require the native DOOM app." };
 }
 
-export async function nativeCaptureScreen(): Promise<ScreenCaptureResult | null> {
+export async function nativeOpenSettings(
+  section: "startup" | "background" | "microphone" | "overlay" | "accessibility" | "battery"
+): Promise<boolean> {
+  const platform = detectNativePlatform();
+  if (platform === "windows") {
+    const invoke = getTauriInvoke();
+    if (!invoke) return false;
+    try {
+      await invoke("native_open_settings", { section });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  if (platform === "android" && window.DoomAndroid) {
+    if (section === "overlay") window.DoomAndroid.openOverlaySettings?.();
+    else if (section === "accessibility") window.DoomAndroid.openAccessibilitySettings?.();
+    else if (section === "battery" || section === "background" || section === "startup") {
+      window.DoomAndroid.openBatterySettings?.();
+    }
+    return true;
+  }
+  return false;
+}
+
+export async function nativeHideToBackground(): Promise<boolean> {
+  const platform = detectNativePlatform();
+  if (platform === "windows") {
+    const invoke = getTauriInvoke();
+    if (!invoke) return false;
+    try {
+      await invoke("native_hide_to_tray");
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  if (platform === "android" && window.DoomAndroid) {
+    window.DoomAndroid.startBackgroundService?.();
+    window.DoomAndroid.hideToBackground?.();
+    return true;
+  }
+  return false;
+}
+
+export async function nativeStartAndroidBackground(): Promise<boolean> {
+  if (detectNativePlatform() === "android" && window.DoomAndroid?.startBackgroundService) {
+    return Boolean(window.DoomAndroid.startBackgroundService());
+  }
+  return false;
+}
+
+export async function nativeResetPilotSession(): Promise<void> {
+  const invoke = getTauriInvoke();
+  if (invoke) {
+    await invoke("native_reset_pilot_guard").catch(() => {});
+  }
+}
+
+export async function nativeCaptureScreen(hideWindowFirst = true): Promise<ScreenCaptureResult | null> {
   const invoke = getTauriInvoke();
   if (!invoke) return null;
   try {
-    return await invoke<ScreenCaptureResult>("native_capture_screen");
+    return await invoke<ScreenCaptureResult>("native_capture_screen", { hideWindowFirst });
   } catch {
     return null;
   }
+}
+
+export function nativeCaptureAndroidUiTree(): string | null {
+  if (detectNativePlatform() === "android" && window.DoomAndroid?.captureUiTree) {
+    return window.DoomAndroid.captureUiTree() || null;
+  }
+  return null;
 }
 
 export async function nativeMouseAction(params: {
   action: "click" | "double_click" | "right_click" | "move";
   normX: number;
   normY: number;
-}): Promise<boolean> {
+}): Promise<{ ok: boolean; error?: string }> {
   const platform = detectNativePlatform();
   if (platform === "windows") {
     const invoke = getTauriInvoke();
-    if (!invoke) return false;
-    await invoke("native_mouse_action", {
-      action: params.action,
-      normX: Math.max(0, Math.min(1000, Math.round(params.normX))),
-      normY: Math.max(0, Math.min(1000, Math.round(params.normY))),
-    });
-    return true;
+    if (!invoke) return { ok: false, error: "Windows bridge unavailable." };
+    try {
+      await invoke("native_mouse_action", {
+        action: params.action,
+        normX: Math.max(0, Math.min(1000, Math.round(params.normX))),
+        normY: Math.max(0, Math.min(1000, Math.round(params.normY))),
+      });
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: String(e) };
+    }
   }
   if (platform === "android" && window.DoomAndroid?.pilotTap) {
-    return Boolean(window.DoomAndroid.pilotTap(params.normX, params.normY));
+    const ok = Boolean(window.DoomAndroid.pilotTap(params.normX, params.normY));
+    return ok ? { ok: true } : { ok: false, error: "Android Screen Pilot is not enabled in Accessibility Settings." };
   }
-  return false;
+  return { ok: false, error: "Native Pilot unavailable in browser." };
 }
 
-export async function nativeTypeText(text: string): Promise<boolean> {
+export async function nativeTypeText(text: string): Promise<{ ok: boolean; error?: string }> {
   const platform = detectNativePlatform();
   if (platform === "windows") {
     const invoke = getTauriInvoke();
-    if (!invoke) return false;
-    await invoke("native_type_text", { text });
-    return true;
+    if (!invoke) return { ok: false, error: "Windows bridge unavailable." };
+    try {
+      await invoke("native_type_text", { text });
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: String(e) };
+    }
   }
   if (platform === "android" && window.DoomAndroid?.pilotType) {
-    return Boolean(window.DoomAndroid.pilotType(text));
+    const ok = Boolean(window.DoomAndroid.pilotType(text));
+    return ok ? { ok: true } : { ok: false, error: "Could not type into focused Android field (password fields are protected)." };
   }
-  return false;
+  return { ok: false, error: "Native Pilot unavailable in browser." };
 }
 
-export async function nativePressKey(key: string): Promise<boolean> {
+export async function nativePressKey(key: string): Promise<{ ok: boolean; error?: string }> {
   const platform = detectNativePlatform();
   if (platform === "windows") {
     const invoke = getTauriInvoke();
-    if (!invoke) return false;
-    await invoke("native_press_key", { key });
-    return true;
+    if (!invoke) return { ok: false, error: "Windows bridge unavailable." };
+    try {
+      await invoke("native_press_key", { key });
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: String(e) };
+    }
   }
   if (platform === "android" && window.DoomAndroid?.pilotGlobalAction) {
-    return Boolean(window.DoomAndroid.pilotGlobalAction(key));
+    const ok = Boolean(window.DoomAndroid.pilotGlobalAction(key));
+    return { ok };
   }
-  return false;
+  return { ok: false };
 }
 
-export async function nativeScroll(delta: number): Promise<boolean> {
+export async function nativeScroll(delta: number): Promise<{ ok: boolean; error?: string }> {
   const platform = detectNativePlatform();
   if (platform === "windows") {
     const invoke = getTauriInvoke();
-    if (!invoke) return false;
-    await invoke("native_scroll", { delta });
-    return true;
+    if (!invoke) return { ok: false };
+    try {
+      await invoke("native_scroll", { delta });
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: String(e) };
+    }
   }
   if (platform === "android" && window.DoomAndroid?.pilotSwipe) {
     const down = delta < 0;
-    return Boolean(
+    const ok = Boolean(
       window.DoomAndroid.pilotSwipe(500, down ? 720 : 280, 500, down ? 280 : 720, 320)
     );
+    return { ok };
   }
-  return false;
+  return { ok: false };
 }
 
 export async function nativeSetAutostart(enabled: boolean): Promise<boolean> {
@@ -274,10 +413,6 @@ export async function nativeSetAutostart(enabled: boolean): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-export function openAndroidPilotSettings(): void {
-  window.DoomAndroid?.openAccessibilitySettings?.();
 }
 
 export async function subscribeNativeEvents(handlers: {

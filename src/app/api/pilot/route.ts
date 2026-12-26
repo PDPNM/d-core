@@ -15,43 +15,66 @@ interface PilotActionStep {
     | "scroll"
     | "wait"
     | "done";
-  x?: number; // Normalized 0..1000 horizontal screen coordinate
-  y?: number; // Normalized 0..1000 vertical screen coordinate
+  x?: number;
+  y?: number;
   text?: string;
   key?: string;
   appName?: string;
-  scrollDelta?: number; // positive = up, negative = down
+  scrollDelta?: number;
   thought: string;
   requiresConfirmation?: boolean;
   confirmationPrompt?: string;
 }
 
-const PILOT_SYSTEM_PROMPT = `You are DOOM OS PILOT — an autonomous desktop & mobile UI navigator.
-You receive a screenshot of the user's screen, the user's goal, and the previous steps already taken.
-Output ONLY a single valid JSON object (no markdown fences, no commentary) describing the NEXT single UI action to take.
+const SENSITIVE_WINDOW_PATTERN =
+  /\b(bank|banking|upi|gpay|phonepe|paytm|bhim|netbanking|password|1password|bitwarden|keepass|lastpass|authenticator|wallet|checkout|payment|otp|pin|credential|uac)\b/i;
 
-Coordinate system:
-- x and y are normalized integers from 0 to 1000 (0,0 = top-left; 1000,1000 = bottom-right; 500,500 = exact center).
-- Always aim for the visual center of buttons, icons, links, or text inputs.
+const PILOT_SYSTEM_PROMPT = `You are DOOM OS PILOT — a careful, reliable desktop & Android UI navigator.
+You receive either a live Windows screenshot OR an Android Accessibility UI element list (with exact normalized 0..1000 bounds), the user's goal, and previous steps.
+Output ONLY ONE valid JSON object (no markdown fences, no commentary) for the exact NEXT step.
 
-Allowed JSON schema:
+Coordinates:
+- x and y are integers from 0 to 1000 (0,0 = top-left; 1000,1000 = bottom-right).
+- Always target the exact visual center of the intended button, link, or input field.
+- On Android, ALWAYS pick the center (cx, cy) of an actual clickable element from the Accessibility UI Tree when available.
+
+JSON schema:
 {
   "action": "open_app" | "click" | "double_click" | "right_click" | "type" | "key" | "scroll" | "wait" | "done",
   "x": 500,
   "y": 500,
-  "text": "string (only for type)",
-  "key": "enter | escape | tab | backspace | space | up | down | left | right | ctrl+c | ctrl+v | ctrl+l | alt+f4 | win",
+  "text": "text to type (only when action=type)",
+  "key": "enter | escape | tab | backspace | space | up | down | left | right | ctrl+c | ctrl+v | ctrl+l | back | home",
   "appName": "chrome | vscode | notepad | calculator | spotify | explorer | settings | whatsapp | youtube",
   "scrollDelta": -5,
-  "thought": "Short 1-sentence status of what you see and why you chose this step",
+  "thought": "Short 1-sentence reason for this exact step",
   "requiresConfirmation": false,
-  "confirmationPrompt": "Only if sending a message, deleting files, making a payment, or submitting a form"
+  "confirmationPrompt": "Required ONLY before sending messages/emails, deleting files, buying/paying, or submitting forms"
 }
 
-Safety rules:
-- NEVER type passwords, OTPs, bank PINs, or payment details.
-- Set requiresConfirmation=true before sending emails/messages, deleting data, or clicking Buy/Pay/Submit.
-- Return action="done" as soon as the user's goal is visibly completed on screen.`;
+STRICT SAFETY RULES:
+1. NEVER type passwords, OTPs, PINs, card numbers, or interact with banking/payment/UPI apps. If you see a login/password/payment screen, immediately return action="done" with thought explaining that Pilot stopped to protect user credentials.
+2. ALWAYS set requiresConfirmation=true before clicking Send, Delete, Submit, Purchase, Pay, or Uninstall.
+3. NEVER repeat the exact same click coordinate twice in a row if the screen didn't change — try a different element, press Enter/Tab, or stop cleanly with action="done".
+4. Return action="done" immediately once the user's requested goal is visibly accomplished.`;
+
+function parsePilotJson(raw: string): PilotActionStep | null {
+  const cleaned = raw.replace(/^```json\s*|\s*```$/gi, "").trim();
+  try {
+    return JSON.parse(cleaned) as PilotActionStep;
+  } catch {
+    const start = cleaned.indexOf("{");
+    const end = cleaned.lastIndexOf("}");
+    if (start !== -1 && end > start) {
+      try {
+        return JSON.parse(cleaned.slice(start, end + 1)) as PilotActionStep;
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+}
 
 export async function POST(req: NextRequest) {
   const guard = await protectApiRoute(req, "pilot", 30);
@@ -60,27 +83,71 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const { goal, screenshotDataUrl, history = [], platform = "windows" } = (await req.json()) as {
+    const {
+      goal,
+      screenshotDataUrl,
+      uiTree,
+      activeWindowTitle = "",
+      history = [],
+      platform = "windows",
+    } = (await req.json()) as {
       goal?: string;
       screenshotDataUrl?: string;
+      uiTree?: string;
+      activeWindowTitle?: string;
       history?: string[];
       platform?: string;
     };
 
-    const cleanGoal = String(goal || "").trim().slice(0, 1200);
+    const cleanGoal = String(goal || "").trim().slice(0, 1000);
     if (!cleanGoal) {
       return NextResponse.json({ error: "Pilot goal is empty." }, { status: 400 });
     }
 
+    // Hard server-side safety gate against banking / password / credential screens
+    if (
+      SENSITIVE_WINDOW_PATTERN.test(activeWindowTitle) ||
+      /\b(password|otp|cvv|bank\s+pin|upi\s+pin|enter\s+pin)\b/i.test(cleanGoal)
+    ) {
+      return NextResponse.json({
+        step: {
+          action: "done",
+          thought:
+            "Pilot paused automatically because a protected credential, password, or banking screen was detected.",
+        } satisfies PilotActionStep,
+        model: "DOOM Safety Guard",
+      });
+    }
+
     const geminiKey = (process.env.GEMINI_API_KEY || "").trim();
+    const groqKey = (process.env.GROQ_API_KEY || "").trim();
     const openrouterKey = (process.env.OPENROUTER_API_KEY || "").trim();
+
+    const hasImage = Boolean(screenshotDataUrl && screenshotDataUrl.startsWith("data:image/"));
 
     const candidates = [
       geminiKey
         ? {
             url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
             key: geminiKey,
-            model: process.env.GEMINI_FAST_MODEL || "gemini-2.5-flash",
+            model: process.env.GEMINI_PRO_MODEL || "gemini-3.8-flash",
+            supportsVision: true,
+          }
+        : null,
+      geminiKey
+        ? {
+            url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+            key: geminiKey,
+            model: process.env.GEMINI_FAST_MODEL || "gemini-3.5-flash-lite",
+            supportsVision: true,
+          }
+        : null,
+      !hasImage && groqKey
+        ? {
+            url: "https://api.groq.com/openai/v1/chat/completions",
+            key: groqKey,
+            model: process.env.GROQ_FAST_MODEL || "llama-3.3-70b-versatile",
+            supportsVision: false,
           }
         : null,
       openrouterKey
@@ -88,41 +155,51 @@ export async function POST(req: NextRequest) {
             url: "https://openrouter.ai/api/v1/chat/completions",
             key: openrouterKey,
             model: process.env.OPENROUTER_FAST_MODEL || "openrouter/free",
+            supportsVision: true,
           }
         : null,
-    ].filter((c): c is { url: string; key: string; model: string } => c !== null);
+    ].filter((c): c is { url: string; key: string; model: string; supportsVision: boolean } => c !== null);
 
     if (candidates.length === 0) {
       return NextResponse.json(
-        { error: "Pilot Mode requires GEMINI_API_KEY (or OPENROUTER_API_KEY) in Vercel." },
+        { error: "DOOM Pilot Vision engine is not configured on the server." },
         { status: 400 }
       );
     }
 
     const histText =
       history.length > 0
-        ? `Previous steps already executed:\n${history.map((h, i) => `${i + 1}. ${h}`).join("\n")}`
+        ? `Previous steps executed:\n${history.slice(-8).map((h, i) => `${i + 1}. ${h}`).join("\n")}`
         : "No steps executed yet.";
 
+    const treeBlock = uiTree
+      ? `\nLive Android Accessibility UI Elements (normalized 0..1000 centers):\n${String(uiTree).slice(0, 9000)}`
+      : "";
+
+    const winBlock = activeWindowTitle ? `\nActive Window: ${activeWindowTitle}` : "";
+
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const userContent: any[] = [
+    const userParts: any[] = [
       {
         type: "text",
-        text: `Platform: ${platform}\nUser Goal: ${cleanGoal}\n${histText}\n\nAnalyze the current screen and return the exact next JSON step.`,
+        text: `Platform: ${platform}${winBlock}\nUser Goal: ${cleanGoal}\n${histText}${treeBlock}\n\nReturn the single next JSON action step:`,
       },
     ];
 
-    if (screenshotDataUrl && screenshotDataUrl.startsWith("data:image/")) {
-      userContent.push({
+    if (hasImage && screenshotDataUrl) {
+      userParts.push({
         type: "image_url",
         image_url: { url: screenshotDataUrl },
       });
     }
 
     for (const c of candidates) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 14000);
       try {
         const res = await fetch(c.url, {
           method: "POST",
+          signal: ctrl.signal,
           headers: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${c.key}`,
@@ -131,29 +208,32 @@ export async function POST(req: NextRequest) {
             model: c.model,
             messages: [
               { role: "system", content: PILOT_SYSTEM_PROMPT },
-              { role: "user", content: userContent },
+              { role: "user", content: c.supportsVision && hasImage ? userParts : userParts[0].text },
             ],
             temperature: 0.1,
-            max_tokens: 512,
+            max_tokens: 420,
           }),
         });
+        clearTimeout(timer);
 
         if (!res.ok) continue;
         const data = await res.json();
         const raw = String(data?.choices?.[0]?.message?.content || "").trim();
-        const jsonStr = raw.replace(/^```json\s*|\s*```$/gi, "").trim();
-        const parsed = JSON.parse(jsonStr) as PilotActionStep;
+        const parsed = parsePilotJson(raw);
 
         if (parsed && parsed.action) {
-          return NextResponse.json({ step: parsed, model: c.model });
+          // Clamp coordinates safely into 0..1000
+          if (typeof parsed.x === "number") parsed.x = Math.max(0, Math.min(1000, Math.round(parsed.x)));
+          if (typeof parsed.y === "number") parsed.y = Math.max(0, Math.min(1000, Math.round(parsed.y)));
+          return NextResponse.json({ step: parsed, model: "DOOM Pilot" });
         }
       } catch {
-        // try next vision provider
+        clearTimeout(timer);
       }
     }
 
     return NextResponse.json(
-      { error: "Vision Pilot could not plan the next action from this screenshot." },
+      { error: "DOOM Pilot could not plan the next step from this screen." },
       { status: 502 }
     );
   } catch (err) {

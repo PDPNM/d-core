@@ -13,19 +13,18 @@ export async function POST(req: NextRequest) {
   try {
     const { text, voice } = (await req.json()) as { text?: string; voice?: string };
     const clean = String(text || "")
-      .replace(/<(?:forge_artifact|forge|doom_artifact)[\s\S]*?<\/(?:forge_artifact|forge|doom_artifact)>/gi, "I built that in the Forge Studio.")
+      .replace(/<(?:forge_artifact|forge|doom_artifact)[\s\S]*?<\/(?:forge_artifact|forge|doom_artifact)>/gi, "Done — opened it in DOOM Studio.")
       .replace(/```[\s\S]*?```/g, " code block ")
       .replace(/[#*_`>|]/g, "")
       .trim()
-      .slice(0, 750);
+      .slice(0, 700);
 
     if (!clean) return NextResponse.json({ fallback: true }, { status: 200 });
 
-    // Tier 1: ElevenLabs (strict 2.4s timeout)
     const elKey = (process.env.ELEVENLABS_API_KEY || "").trim();
     if (elKey) {
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 2400);
+      const timer = setTimeout(() => ctrl.abort(), 2300);
       try {
         const voiceId = (process.env.ELEVENLABS_VOICE_ID || "21m00Tcm4TlvDq8ikWAM").trim();
         const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}`, {
@@ -55,11 +54,10 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Tier 2: Groq Orpheus Expressive TTS (strict 2.4s timeout so it NEVER stalls voice)
     const groqKey = (process.env.GROQ_API_KEY || "").trim();
     if (groqKey) {
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 2400);
+      const timer = setTimeout(() => ctrl.abort(), 2300);
       try {
         const allowed = new Set(["daniel", "troy", "austin", "autumn", "diana", "hannah"]);
         const chosen = voice && allowed.has(voice.toLowerCase()) ? voice.toLowerCase() : "daniel";

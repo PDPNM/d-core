@@ -14,10 +14,7 @@ export function shouldAutoSearch(prompt: string, mode: "auto" | "always" | "off"
   if (mode === "off") return false;
   const text = prompt.trim();
   if (text.length < 4) return false;
-
-  // Never waste latency searching the web for DOOM identity or greetings
   if (IDENTITY_OR_CHAT_SKIP.test(text)) return false;
-
   if (mode === "always") return true;
 
   const pureCreativeOrCode =
@@ -71,13 +68,12 @@ export async function runLiveWebSearch(rawQuery: string): Promise<SearchRunOutpu
   const query = cleanSearchQuery(rawQuery);
   if (!query) return { results: [], provider: "none", attempted: false };
 
-  const deadline = Date.now() + 4800; // Hard 4.8s search budget so chat never lags
+  const deadline = Date.now() + 4800;
   const serperKey = (process.env.SERPER_API_KEY || "").trim();
   const tavilyKey = (process.env.TAVILY_API_KEY || "").trim();
   const firecrawlKey = (process.env.FIRECRAWL_API_KEY || "").trim();
   const serpApiKey = (process.env.SERPAPI_API_KEY || "").trim();
 
-  // Tier 1: Serper (Google Search / News)
   if (serperKey && Date.now() < deadline) {
     try {
       const news = isNewsQuery(query);
@@ -137,7 +133,6 @@ export async function runLiveWebSearch(rawQuery: string): Promise<SearchRunOutpu
     }
   }
 
-  // Tier 2: Tavily
   if (tavilyKey && Date.now() < deadline) {
     try {
       const res = await fetchWithTimeout(
@@ -176,7 +171,6 @@ export async function runLiveWebSearch(rawQuery: string): Promise<SearchRunOutpu
     }
   }
 
-  // Tier 3: Firecrawl
   if (firecrawlKey && Date.now() < deadline) {
     try {
       const res = await fetchWithTimeout(
@@ -212,7 +206,6 @@ export async function runLiveWebSearch(rawQuery: string): Promise<SearchRunOutpu
     }
   }
 
-  // Tier 4: SerpApi
   if (serpApiKey && Date.now() < deadline) {
     try {
       const url = `https://serpapi.com/search.json?engine=google&q=${encodeURIComponent(
@@ -240,7 +233,6 @@ export async function runLiveWebSearch(rawQuery: string): Promise<SearchRunOutpu
     }
   }
 
-  // Zero-Key Fast DuckDuckGo Fallback
   if (Date.now() < deadline) {
     try {
       const res = await fetchWithTimeout(

@@ -5,7 +5,9 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
@@ -27,7 +29,7 @@ class MainActivity : AppCompatActivity() {
 
     private val requestPermissionsLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) { /* permissions granted or denied */ }
+    ) { /* handled */ }
 
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -41,7 +43,8 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        requestAudioAndCameraPermissions()
+        requestRuntimePermissions()
+        ensureBackgroundServiceStarted(showBubble = false)
 
         webView = WebView(this)
         setContentView(webView)
@@ -54,20 +57,15 @@ class MainActivity : AppCompatActivity() {
             allowFileAccess = true
             allowContentAccess = true
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-            userAgentString = "$userAgentString DoomAndroid/5.0"
+            userAgentString = "$userAgentString DoomAndroid/7.0"
         }
 
         webView.addJavascriptInterface(AndroidOsBridge(), "DoomAndroid")
 
         webView.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(
-                view: WebView?,
-                request: WebResourceRequest?
-            ): Boolean {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val url = request?.url?.toString() ?: return false
-                if (url.startsWith("http://") || url.startsWith("https://")) {
-                    return false
-                }
+                if (url.startsWith("http://") || url.startsWith("https://")) return false
                 return try {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                     true
@@ -79,9 +77,7 @@ class MainActivity : AppCompatActivity() {
 
         webView.webChromeClient = object : WebChromeClient() {
             override fun onPermissionRequest(request: PermissionRequest) {
-                runOnUiThread {
-                    request.grant(request.resources)
-                }
+                runOnUiThread { request.grant(request.resources) }
             }
 
             override fun onShowFileChooser(
@@ -110,7 +106,9 @@ class MainActivity : AppCompatActivity() {
                 if (webView.canGoBack()) {
                     webView.goBack()
                 } else {
-                    finish()
+                    // Move to background like a pedometer instead of killing DOOM!
+                    ensureBackgroundServiceStarted(showBubble = true)
+                    moveTaskToBack(true)
                 }
             }
         })
@@ -118,12 +116,38 @@ class MainActivity : AppCompatActivity() {
         webView.loadUrl(BuildConfig.DOOM_URL)
     }
 
-    private fun requestAudioAndCameraPermissions() {
-        val needed = listOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA).filter {
+    override fun onResume() {
+        super.onResume()
+        val hideBubble = Intent(this, DoomBackgroundService::class.java).apply {
+            action = DoomBackgroundService.ACTION_HIDE_BUBBLE
+        }
+        try {
+            startService(hideBubble)
+        } catch (_: Exception) {}
+    }
+
+    private fun requestRuntimePermissions() {
+        val perms = mutableListOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            perms.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        val needed = perms.filter {
             ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
         }
         if (needed.isNotEmpty()) {
             requestPermissionsLauncher.launch(needed.toTypedArray())
+        }
+    }
+
+    private fun ensureBackgroundServiceStarted(showBubble: Boolean): Boolean {
+        return try {
+            val svc = Intent(this, DoomBackgroundService::class.java).apply {
+                if (showBubble) action = DoomBackgroundService.ACTION_SHOW_BUBBLE
+            }
+            ContextCompat.startForegroundService(this, svc)
+            true
+        } catch (_: Exception) {
+            false
         }
     }
 
@@ -135,9 +159,58 @@ class MainActivity : AppCompatActivity() {
         fun isPilotEnabled(): Boolean = DoomPilotService.instance != null
 
         @JavascriptInterface
+        fun hasOverlayPermission(): Boolean = Settings.canDrawOverlays(this@MainActivity)
+
+        @JavascriptInterface
+        fun isBackgroundServiceRunning(): Boolean = DoomBackgroundService.isRunning
+
+        @JavascriptInterface
+        fun isIgnoringBatteryOptimizations(): Boolean {
+            val pm = getSystemService(POWER_SERVICE) as PowerManager
+            return pm.isIgnoringBatteryOptimizations(packageName)
+        }
+
+        @JavascriptInterface
+        fun startBackgroundService(): Boolean = ensureBackgroundServiceStarted(showBubble = false)
+
+        @JavascriptInterface
+        fun hideToBackground() {
+            runOnUiThread {
+                ensureBackgroundServiceStarted(showBubble = true)
+                moveTaskToBack(true)
+            }
+        }
+
+        @JavascriptInterface
+        fun openOverlaySettings() {
+            runOnUiThread {
+                val intent = Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:$packageName")
+                )
+                startActivity(intent)
+            }
+        }
+
+        @JavascriptInterface
         fun openAccessibilitySettings() {
             runOnUiThread {
                 startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+        }
+
+        @SuppressLint("BatteryLife")
+        @JavascriptInterface
+        fun openBatterySettings() {
+            runOnUiThread {
+                try {
+                    val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                        data = Uri.parse("package:$packageName")
+                    }
+                    startActivity(intent)
+                } catch (_: Exception) {
+                    startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                }
             }
         }
 
@@ -145,6 +218,11 @@ class MainActivity : AppCompatActivity() {
         fun getScreenSize(): String {
             val dm = resources.displayMetrics
             return "${dm.widthPixels}x${dm.heightPixels}"
+        }
+
+        @JavascriptInterface
+        fun captureUiTree(): String {
+            return DoomPilotService.instance?.captureUiTree() ?: ""
         }
 
         @JavascriptInterface

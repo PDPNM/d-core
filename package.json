@@ -1,6 +1,6 @@
 {
-  "name": "doom-apex-studio",
-  "version": "5.0.0",
+  "name": "doom-sovereign-os",
+  "version": "7.0.0",
   "private": true,
   "scripts": {
     "dev": "next dev",

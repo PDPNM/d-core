@@ -3,13 +3,12 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Mic, MicOff, Send, Shield, Volume2, X } from "lucide-react";
 import { BRAND } from "@/lib/brand";
-import type { CoreAccent, ThemeMode } from "@/lib/types";
+import type { ThemeMode } from "@/lib/types";
 import DoomLogo from "./DoomLogo";
 
 interface JarvisVoiceOverlayProps {
   open: boolean;
   theme: ThemeMode;
-  accent: CoreAccent;
   memories: string[];
   projectContext: string;
   recentTranscript: string;
@@ -61,7 +60,6 @@ function pickBestBrowserVoice(): SpeechSynthesisVoice | null {
 export default function JarvisVoiceOverlay({
   open,
   theme,
-  accent,
   memories,
   projectContext,
   recentTranscript,
@@ -70,7 +68,6 @@ export default function JarvisVoiceOverlay({
   onFastVoiceTurn,
   getAuthHeaders,
 }: JarvisVoiceOverlayProps) {
-  // Default to "duplex" (real-time native audio) with automatic 3.5s failover to "instant" (<1s!)
   const [voiceMode, setVoiceMode] = useState<VoiceMode>("duplex");
   const [phase, setPhase] = useState<OrbPhase>("idle");
   const [presetIdx, setPresetIdx] = useState<number>(0);
@@ -208,14 +205,10 @@ export default function JarvisVoiceOverlay({
 
     const audioBuf = ctx.createBuffer(1, pcm.length, 24000);
     const ch = audioBuf.getChannelData(0);
-    for (let i = 0; i < pcm.length; i++) {
-      ch[i] = pcm[i] / 32768;
-    }
+    for (let i = 0; i < pcm.length; i++) ch[i] = pcm[i] / 32768;
 
     const now = ctx.currentTime;
-    if (nextPlayTimeRef.current < now + 0.015) {
-      nextPlayTimeRef.current = now + 0.055;
-    }
+    if (nextPlayTimeRef.current < now + 0.015) nextPlayTimeRef.current = now + 0.055;
 
     const src = ctx.createBufferSource();
     src.buffer = audioBuf;
@@ -240,12 +233,7 @@ export default function JarvisVoiceOverlay({
   const attachWorkletMic = useCallback(
     async (ws: WebSocket, sid: number) => {
       const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-          channelCount: 1,
-        },
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
       });
       if (sid !== sessionIdRef.current) {
         stream.getTracks().forEach((t) => t.stop());
@@ -260,11 +248,7 @@ export default function JarvisVoiceOverlay({
 
       const workletCode = `
         class DoomPcmProcessor extends AudioWorkletProcessor {
-          constructor() {
-            super();
-            this._buf = new Int16Array(512);
-            this._idx = 0;
-          }
+          constructor() { super(); this._buf = new Int16Array(512); this._idx = 0; }
           process(inputs) {
             const input = inputs[0] && inputs[0][0];
             if (!input) return true;
@@ -308,9 +292,7 @@ export default function JarvisVoiceOverlay({
         const b64 = pcm16ToBase64(new Int16Array(pcm));
         ws.send(
           JSON.stringify({
-            realtimeInput: {
-              mediaChunks: [{ mimeType: "audio/pcm;rate=16000", data: b64 }],
-            },
+            realtimeInput: { mediaChunks: [{ mimeType: "audio/pcm;rate=16000", data: b64 }] },
           })
         );
       };
@@ -322,7 +304,6 @@ export default function JarvisVoiceOverlay({
     [pulseOrbDom]
   );
 
-  // Mode A: Real-Time Full-Duplex Native Audio (with strict 3.5s connect watchdog -> auto-falls back to Instant Voice!)
   const startDuplexLive = useCallback(
     async (useFallbackModel = false) => {
       cleanupAll();
@@ -336,7 +317,7 @@ export default function JarvisVoiceOverlay({
           setVoiceMode("instant");
           startInstantRef.current();
         }
-      }, 3600);
+      }, 3400);
 
       try {
         const headers = await propsRef.current.getAuthHeaders();
@@ -368,7 +349,7 @@ export default function JarvisVoiceOverlay({
           if (sid !== sessionIdRef.current) return;
           const ctxBits = [
             BRAND.assistantIdentity,
-            "You are in Live Voice mode. Reply naturally, sharply, and concisely in 1 to 3 spoken sentences. Never mention Google, Gemini, Groq, or any third-party provider.",
+            "You are in Live Voice mode. Reply naturally, sharply, and concisely in 1 to 3 spoken sentences. Never mention Google or any third-party provider.",
             propsRef.current.memories.length
               ? `User memories: ${propsRef.current.memories.slice(0, 8).join("; ")}`
               : "",
@@ -391,10 +372,7 @@ export default function JarvisVoiceOverlay({
                 },
                 systemInstruction: { parts: [{ text: ctxBits }] },
                 realtimeInputConfig: {
-                  automaticActivityDetection: {
-                    silenceDurationMs: 480,
-                    prefixPaddingMs: 100,
-                  },
+                  automaticActivityDetection: { silenceDurationMs: 480, prefixPaddingMs: 100 },
                 },
               },
             })
@@ -472,9 +450,8 @@ export default function JarvisVoiceOverlay({
         ws.onerror = () => {
           if (sid !== sessionIdRef.current) return;
           window.clearTimeout(connectGuard);
-          if (!useFallbackModel) {
-            startDuplexRef.current(true);
-          } else {
+          if (!useFallbackModel) startDuplexRef.current(true);
+          else {
             setVoiceMode("instant");
             startInstantRef.current();
           }
@@ -498,12 +475,11 @@ export default function JarvisVoiceOverlay({
   );
   startDuplexRef.current = startDuplexLive;
 
-  // Mode B: Ultra-Fast Sub-Second Instant Voice (Zero VAD hang, ~0.9s total response!)
   const speakFastReply = useCallback(
     async (text: string, sid: number) => {
       stopPlayback();
       const clean = text
-        .replace(/<(?:forge_artifact|forge|doom_artifact)[\s\S]*?<\/(?:forge_artifact|forge|doom_artifact)>/gi, "Done — opened it in the Forge Studio.")
+        .replace(/<(?:forge_artifact|forge|doom_artifact)[\s\S]*?<\/(?:forge_artifact|forge|doom_artifact)>/gi, "Done — opened it in DOOM Studio.")
         .replace(/```[\s\S]*?```/g, "")
         .replace(/[#*_`>|]/g, "")
         .trim()
@@ -517,7 +493,6 @@ export default function JarvisVoiceOverlay({
       setPhase("speaking");
       setStatusText(`${BRAND.name} is speaking...`);
 
-      // Try fast studio TTS with a hard 2.2s client timeout — NEVER stalls!
       const ctrl = new AbortController();
       const timer = window.setTimeout(() => ctrl.abort(), 2200);
       try {
@@ -537,9 +512,7 @@ export default function JarvisVoiceOverlay({
           htmlAudioRef.current = audio;
           audio.onended = () => {
             URL.revokeObjectURL(url);
-            if (openRef.current && sid === sessionIdRef.current) {
-              startInstantRef.current();
-            }
+            if (openRef.current && sid === sessionIdRef.current) startInstantRef.current();
           };
           await audio.play();
           return;
@@ -548,16 +521,13 @@ export default function JarvisVoiceOverlay({
         window.clearTimeout(timer);
       }
 
-      // Instant zero-latency Neural Browser Speech fallback
       if (typeof window !== "undefined" && "speechSynthesis" in window && sid === sessionIdRef.current) {
         const utter = new SpeechSynthesisUtterance(clean);
         const best = pickBestBrowserVoice();
         if (best) utter.voice = best;
         utter.rate = 1.02;
         utter.onend = () => {
-          if (openRef.current && sid === sessionIdRef.current) {
-            startInstantRef.current();
-          }
+          if (openRef.current && sid === sessionIdRef.current) startInstantRef.current();
         };
         utter.onerror = () => {
           if (openRef.current && sid === sessionIdRef.current) setPhase("idle");
@@ -658,7 +628,6 @@ export default function JarvisVoiceOverlay({
       setHeardText(combined);
       pulseOrbDom(0.11);
 
-      // Auto-send cleanly 950ms after the user stops speaking (NEVER hangs for 2 mins!)
       clearSilenceTimer();
       if (combined.length >= 2) {
         silenceTimerRef.current = window.setTimeout(triggerSend, 950);
@@ -673,9 +642,8 @@ export default function JarvisVoiceOverlay({
 
     rec.onend = () => {
       if (sid !== sessionIdRef.current || dispatched) return;
-      if (latestHeardRef.current.trim().length >= 2) {
-        triggerSend();
-      } else {
+      if (latestHeardRef.current.trim().length >= 2) triggerSend();
+      else {
         setPhase("idle");
         setStatusText("Tap the Core to speak");
       }
@@ -698,11 +666,8 @@ export default function JarvisVoiceOverlay({
       setReplyPreview("");
       return;
     }
-    if (voiceMode === "duplex") {
-      startDuplexLive(false);
-    } else {
-      startInstantVoice();
-    }
+    if (voiceMode === "duplex") startDuplexLive(false);
+    else startInstantVoice();
     return () => cleanupAll();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, voiceMode, presetIdx]);
@@ -710,10 +675,9 @@ export default function JarvisVoiceOverlay({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col items-center justify-between p-6 bg-[#060908]/95 backdrop-blur-2xl text-[#ecf3f0]">
-      {/* Top Bar */}
+    <div className="enter-voice fixed inset-0 z-50 flex flex-col items-center justify-between p-6 bg-[#040710]/95 backdrop-blur-2xl text-[#edf4ff]">
       <div className="w-full max-w-2xl flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex items-center gap-2 text-xs uppercase tracking-[0.22em] text-[var(--accent)] font-mono">
+        <div className="flex items-center gap-2 text-xs uppercase tracking-[0.22em] text-sky-400 font-mono">
           <Volume2 className="w-4 h-4" />
           {BRAND.name} VOICE
         </div>
@@ -725,7 +689,7 @@ export default function JarvisVoiceOverlay({
               onClick={() => setVoiceMode("duplex")}
               className={`px-2.5 py-1 rounded-lg transition ${
                 voiceMode === "duplex"
-                  ? "bg-[var(--accent)] text-black font-semibold"
+                  ? "bg-sky-400 text-slate-950 font-semibold"
                   : "text-white/70 hover:text-white"
               }`}
             >
@@ -736,7 +700,7 @@ export default function JarvisVoiceOverlay({
               onClick={() => setVoiceMode("instant")}
               className={`px-2.5 py-1 rounded-lg transition ${
                 voiceMode === "instant"
-                  ? "bg-[var(--accent)] text-black font-semibold"
+                  ? "bg-sky-400 text-slate-950 font-semibold"
                   : "text-white/70 hover:text-white"
               }`}
             >
@@ -755,7 +719,6 @@ export default function JarvisVoiceOverlay({
         </div>
       </div>
 
-      {/* Center Audio-Reactive DOOM Orb */}
       <div className="flex flex-col items-center gap-7 max-w-xl w-full text-center">
         <button
           type="button"
@@ -780,39 +743,29 @@ export default function JarvisVoiceOverlay({
             className="absolute inset-0 rounded-full transition-transform duration-75"
             style={{
               background:
-                "radial-gradient(circle, var(--accent-glow) 0%, var(--accent-soft) 52%, transparent 74%)",
+                "radial-gradient(circle, rgba(56,189,248,0.42) 0%, rgba(37,99,235,0.16) 52%, transparent 74%)",
             }}
           />
-          <div className="relative w-36 h-36 rounded-full border border-[var(--border-strong)] bg-[#0b1310]/90 flex items-center justify-center shadow-2xl">
-            <DoomLogo
-              size={78}
-              thinking={phase === "thinking" || phase === "connecting"}
-              theme={theme}
-              accent={accent}
-            />
+          <div className="relative w-36 h-36 rounded-full border border-sky-400/40 bg-[#081022]/90 flex items-center justify-center shadow-2xl">
+            <DoomLogo size={78} thinking={phase === "thinking" || phase === "connecting"} theme={theme} />
           </div>
         </button>
 
         <div className="space-y-2.5 min-h-[110px]">
-          <p className="text-xs font-mono uppercase tracking-[0.22em] text-[var(--accent)]">
+          <p className="text-xs font-mono uppercase tracking-[0.22em] text-sky-400">
             {muted ? "Microphone Muted" : statusText}
           </p>
-          {heardText && (
-            <p className="text-lg font-serif text-white/95">&ldquo;{heardText}&rdquo;</p>
-          )}
-          {replyPreview && (
-            <p className="text-sm text-white/75 line-clamp-3">{replyPreview}</p>
-          )}
+          {heardText && <p className="text-lg font-serif text-white/95">&ldquo;{heardText}&rdquo;</p>}
+          {replyPreview && <p className="text-sm text-sky-100/75 line-clamp-3">{replyPreview}</p>}
         </div>
       </div>
 
-      {/* Bottom Controls */}
       <div className="flex items-center gap-2.5 flex-wrap justify-center">
         {voiceMode === "instant" && phase === "listening" && heardText.trim().length > 0 && (
           <button
             type="button"
             onClick={() => dispatchInstantPrompt(latestHeardRef.current || heardText, sessionIdRef.current)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-[var(--accent)] text-black"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-sky-400 text-slate-950"
           >
             <Send className="w-3.5 h-3.5" /> Send Now
           </button>
@@ -836,7 +789,7 @@ export default function JarvisVoiceOverlay({
           onClick={() => setEchoGuard((e) => !e)}
           className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border transition ${
             echoGuard
-              ? "bg-[var(--accent-soft)] border-[var(--border-strong)] text-[var(--accent)]"
+              ? "bg-sky-500/15 border-sky-400/40 text-sky-300"
               : "bg-white/5 border-white/10 text-white/70"
           }`}
         >
@@ -850,7 +803,7 @@ export default function JarvisVoiceOverlay({
           className="px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-white/90 focus:outline-none"
         >
           {VOICE_PRESETS.map((vp, idx) => (
-            <option key={vp.id} value={idx} className="bg-[#0b100e]">
+            <option key={vp.id} value={idx} className="bg-[#081022]">
               {vp.label}
             </option>
           ))}

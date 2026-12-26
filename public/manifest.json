@@ -1,11 +1,11 @@
 {
-  "name": "DOOM — Apex AI Studio",
+  "name": "DOOM — Sovereign AI OS",
   "short_name": "DOOM",
-  "description": "Liquid Aura Tactical AI Studio with Auto-Healing 3D Forge, Live Jarvis Voice, 4-Tier Google Search, Projects & PDF Vault.",
+  "description": "Electric Cobalt Spatial AI OS with per-chat Canvas, 3-Mind Verify, Auto-Healing 3D Studio, Sub-Second Voice & OS Pilot.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#080D0B",
-  "theme_color": "#080D0B",
+  "background_color": "#050811",
+  "theme_color": "#050811",
   "orientation": "portrait-primary",
   "icons": [
     {

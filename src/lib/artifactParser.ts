@@ -35,7 +35,7 @@ export function extractArtifactFromContent(text: string): {
     const typeMatch = attrs.match(/type="([^"]+)"/i);
     const langMatch = attrs.match(/language="([^"]+)"/i);
 
-    const title = titleMatch ? titleMatch[1].trim() : "DOOM Forge Deliverable";
+    const title = titleMatch ? titleMatch[1].trim() : "DOOM Studio Build";
     const type = normalizeType(typeMatch ? typeMatch[1] : "html");
     const language = langMatch ? langMatch[1].trim() : undefined;
 
@@ -43,7 +43,7 @@ export function extractArtifactFromContent(text: string): {
     return {
       cleanText:
         cleanText ||
-        `Built **${title}** in the DOOM Forge Studio. Open the panel to preview, inspect code, or Auto-Heal.`,
+        `Built **${title}** in DOOM Studio. Click **Open in Studio** to preview, edit, or Auto-Heal.`,
       artifact: { title, type, language, content: body },
     };
   }
@@ -53,7 +53,7 @@ export function extractArtifactFromContent(text: string): {
     return {
       cleanText: text,
       artifact: {
-        title: "Interactive 3D / Web Preview",
+        title: "Interactive Web Preview",
         type: "html",
         language: "html",
         content: htmlFence[1].trim(),

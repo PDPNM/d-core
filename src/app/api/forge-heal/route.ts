@@ -23,18 +23,18 @@ export async function POST(req: NextRequest) {
     }
 
     const providers = [
+      process.env.GEMINI_API_KEY
+        ? {
+            url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+            key: process.env.GEMINI_API_KEY.trim(),
+            model: process.env.GEMINI_PRO_MODEL || "gemini-3.8-flash",
+          }
+        : null,
       process.env.DEEPSEEK_API_KEY
         ? {
             url: "https://api.deepseek.com/chat/completions",
             key: process.env.DEEPSEEK_API_KEY.trim(),
             model: process.env.DEEPSEEK_FAST_MODEL || "deepseek-chat",
-          }
-        : null,
-      process.env.GEMINI_API_KEY
-        ? {
-            url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-            key: process.env.GEMINI_API_KEY.trim(),
-            model: process.env.GEMINI_FAST_MODEL || "gemini-2.5-flash",
           }
         : null,
       process.env.GROQ_API_KEY
@@ -54,13 +54,13 @@ export async function POST(req: NextRequest) {
     ].filter((p): p is { url: string; key: string; model: string } => p !== null);
 
     if (providers.length === 0) {
-      return NextResponse.json({ error: "No AI provider configured for Auto-Heal." }, { status: 400 });
+      return NextResponse.json({ error: "Auto-Heal engine is not configured." }, { status: 400 });
     }
 
     const systemPrompt =
-      "You are an expert frontend & Three.js WebGL debugger. Fix the exact runtime error in the provided artifact code. Return ONLY the complete, runnable, fixed code with NO markdown fences and NO explanation.";
+      "You are an expert frontend & Three.js WebGL debugger. Fix the exact runtime error in the provided code. Return ONLY the complete, runnable, fixed code with NO markdown fences and NO commentary.";
 
-    const userPrompt = `Artifact: ${title || "Preview"} (type: ${type || "html"})\nRuntime Error Captured in Sandbox:\n${errorMessage.slice(
+    const userPrompt = `Artifact: ${title || "Preview"} (type: ${type || "html"})\nRuntime Error:\n${errorMessage.slice(
       0,
       1200
     )}\n\nBroken Code:\n${code.slice(0, 28000)}\n\nReturn the complete fixed code only:`;
@@ -90,7 +90,7 @@ export async function POST(req: NextRequest) {
         fixed = fixed.replace(/^```[a-zA-Z]*\s*\n?/, "").replace(/\n?```\s*$/, "").trim();
 
         if (fixed.length > 20) {
-          return NextResponse.json({ fixedCode: fixed, model: p.model });
+          return NextResponse.json({ fixedCode: fixed, model: "DOOM Studio" });
         }
       } catch {
         // try next

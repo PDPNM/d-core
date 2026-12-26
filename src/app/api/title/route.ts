@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
       ? {
           url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
           key: process.env.GEMINI_API_KEY.trim(),
-          model: process.env.GEMINI_FAST_MODEL || "gemini-2.5-flash",
+          model: process.env.GEMINI_FAST_MODEL || "gemini-3.5-flash-lite",
         }
       : process.env.DEEPSEEK_API_KEY
       ? {

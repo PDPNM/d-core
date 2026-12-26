@@ -22,7 +22,7 @@ interface IncomingMessage {
 
 interface ProviderCandidate {
   id: string;
-  doomTier: string; // Sovereign DOOM label ONLY — never expose third-party provider names!
+  doomTier: string;
   url: string;
   apiKey: string;
   model: string;
@@ -42,18 +42,18 @@ const STYLE_PROMPTS: Record<WritingStyle, string> = {
 };
 
 const FORGE_SYSTEM_RULES = `
-INTERACTIVE ARTIFACTS & 3D WEBGL FORGE PROTOCOL:
-When the user asks to build a website, interactive app, calculator, dashboard, game, 3D WebGL scene, SVG illustration, Mermaid diagram, or structured report that benefits from a live side-by-side preview, wrap the COMPLETE, self-contained deliverable inside ONE tag:
+INTERACTIVE STUDIO & 3D WEBGL PROTOCOL:
+When the user asks to build a website, interactive app, calculator, dashboard, game, 3D WebGL scene, SVG illustration, Mermaid diagram, or structured report that benefits from a live preview, wrap the COMPLETE, self-contained deliverable inside ONE tag:
 <forge_artifact title="Short Clear Title" type="html">
 ...complete, runnable, non-truncated code...
 </forge_artifact>
 
 Allowed types: "html", "react", "svg", "mermaid", "csv", "markdown", "code".
-- For "html": complete <!DOCTYPE html> document with embedded CSS/JS. For 3D scenes, use Three.js via ES module importmap pointing to https://unpkg.com/three@0.169.0/build/three.module.js and https://unpkg.com/three@0.169.0/examples/jsm/ with OrbitControls, resize handling, lighting, and smooth animation.
+- For "html": complete <!DOCTYPE html> document with embedded CSS/JS. For 3D scenes, use Three.js via ES module importmap pointing to https://unpkg.com/three@0.169.0/build/three.module.js and https://unpkg.com/three@0.169.0/examples/jsm/ with OrbitControls, responsive resize handling, lighting, and smooth Cobalt Blue dark aesthetics.
 - For "react": export a default React component using React hooks and Tailwind utility classes.
 - NEVER truncate code with "// ... rest of code".
-- Outside the <forge_artifact> tag, provide a concise 2-sentence summary.
-- DOOM generates images natively — NEVER tell the user to copy prompts into Midjourney or DALL-E unless they explicitly ask for a Midjourney prompt.
+- Outside the <forge_artifact> tag, give a concise 2-sentence summary.
+- DOOM generates images natively — NEVER tell the user to copy prompts into Midjourney or DALL-E unless explicitly asked.
 `;
 
 function isHeavyTask(prompt: string): boolean {
@@ -71,18 +71,16 @@ function buildProviderChain(
   fastVoice: boolean
 ): ProviderCandidate[] {
   const groqKey = (process.env.GROQ_API_KEY || "").trim();
-  const deepseekKey = (process.env.DEEPSEEK_API_KEY || "").trim();
   const geminiKey = (process.env.GEMINI_API_KEY || "").trim();
+  const deepseekKey = (process.env.DEEPSEEK_API_KEY || "").trim();
   const openrouterKey = (process.env.OPENROUTER_API_KEY || "").trim();
 
   const groqFast = process.env.GROQ_FAST_MODEL || "llama-3.3-70b-versatile";
+  const geminiFast = process.env.GEMINI_FAST_MODEL || "gemini-3.5-flash-lite";
+  const geminiPro = process.env.GEMINI_PRO_MODEL || "gemini-3.8-flash";
   const deepseekFast = process.env.DEEPSEEK_FAST_MODEL || "deepseek-chat";
   const deepseekPro = process.env.DEEPSEEK_PRO_MODEL || "deepseek-reasoner";
-  const geminiFast = process.env.GEMINI_FAST_MODEL || "gemini-3.8-flash";
-  const geminiFallback = "gemini-2.5-flash";
-  const geminiPro = process.env.GEMINI_PRO_MODEL || "gemini-4-neon";
   const orFast = process.env.OPENROUTER_FAST_MODEL || "openrouter/free";
-  const orPro = process.env.OPENROUTER_PRO_MODEL || "deepseek/deepseek-r1:free";
 
   const makeGroq = (tier: string): ProviderCandidate | null =>
     groqKey
@@ -92,20 +90,7 @@ function buildProviderChain(
           url: "https://api.groq.com/openai/v1/chat/completions",
           apiKey: groqKey,
           model: groqFast,
-          maxTokens: fastVoice ? 260 : 4096,
-          supportsVision: false,
-        }
-      : null;
-
-  const makeDeepSeek = (pro: boolean, tier: string): ProviderCandidate | null =>
-    deepseekKey
-      ? {
-          id: "deepseek",
-          doomTier: tier,
-          url: "https://api.deepseek.com/chat/completions",
-          apiKey: deepseekKey,
-          model: pro ? deepseekPro : deepseekFast,
-          maxTokens: fastVoice ? 260 : 8192,
+          maxTokens: fastVoice ? 240 : 4096,
           supportsVision: false,
         }
       : null;
@@ -118,20 +103,33 @@ function buildProviderChain(
           url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
           apiKey: geminiKey,
           model: modelName,
-          maxTokens: fastVoice ? 260 : 8192,
+          maxTokens: fastVoice ? 240 : 8192,
           supportsVision: true,
         }
       : null;
 
-  const makeOpenRouter = (pro: boolean, tier: string): ProviderCandidate | null =>
+  const makeDeepSeek = (pro: boolean, tier: string): ProviderCandidate | null =>
+    deepseekKey
+      ? {
+          id: "deepseek",
+          doomTier: tier,
+          url: "https://api.deepseek.com/chat/completions",
+          apiKey: deepseekKey,
+          model: pro ? deepseekPro : deepseekFast,
+          maxTokens: fastVoice ? 240 : 8192,
+          supportsVision: false,
+        }
+      : null;
+
+  const makeOpenRouter = (tier: string): ProviderCandidate | null =>
     openrouterKey
       ? {
           id: "openrouter",
           doomTier: tier,
           url: "https://openrouter.ai/api/v1/chat/completions",
           apiKey: openrouterKey,
-          model: pro ? orPro : orFast,
-          maxTokens: fastVoice ? 260 : 6144,
+          model: orFast,
+          maxTokens: fastVoice ? 240 : 6144,
           supportsVision: true,
           extraHeaders: {
             "HTTP-Referer": "https://d-core.vercel.app",
@@ -143,47 +141,43 @@ function buildProviderChain(
   const list: Array<ProviderCandidate | null> = [];
 
   if (fastVoice) {
-    // Sub-second voice lane: ultra-low-latency LPU first!
     list.push(
       makeGroq("DOOM Voice"),
       makeGemini(geminiFast, "DOOM Voice"),
-      makeGemini(geminiFallback, "DOOM Voice"),
+      makeGemini(geminiPro, "DOOM Voice"),
       makeDeepSeek(false, "DOOM Voice"),
-      makeOpenRouter(false, "DOOM Voice")
+      makeOpenRouter("DOOM Voice")
     );
   } else if (hasImages || route === "vision") {
     list.push(
+      makeGemini(geminiPro, "DOOM Vision"),
       makeGemini(geminiFast, "DOOM Vision"),
-      makeGemini(geminiFallback, "DOOM Vision"),
-      makeOpenRouter(false, "DOOM Vision"),
+      makeOpenRouter("DOOM Vision"),
       makeGroq("DOOM Vision")
     );
   } else if (route === "pro" || (route === "auto" && heavy)) {
     list.push(
       makeGemini(geminiPro, "DOOM Pro"),
-      makeGemini(geminiFast, "DOOM Pro"),
-      makeGemini(geminiFallback, "DOOM Pro"),
       makeDeepSeek(true, "DOOM Pro"),
       makeDeepSeek(false, "DOOM Pro"),
+      makeGemini(geminiFast, "DOOM Pro"),
       makeGroq("DOOM Pro"),
-      makeOpenRouter(true, "DOOM Pro")
+      makeOpenRouter("DOOM Pro")
     );
   } else if (route === "fast") {
     list.push(
       makeGroq("DOOM Flash"),
-      makeDeepSeek(false, "DOOM Flash"),
       makeGemini(geminiFast, "DOOM Flash"),
-      makeGemini(geminiFallback, "DOOM Flash"),
-      makeOpenRouter(false, "DOOM Flash")
+      makeDeepSeek(false, "DOOM Flash"),
+      makeOpenRouter("DOOM Flash")
     );
   } else {
-    // Auto default: instant ~250ms first token via fast LPU, seamless cloud failover
     list.push(
       makeGroq("DOOM Apex"),
       makeGemini(geminiFast, "DOOM Apex"),
-      makeGemini(geminiFallback, "DOOM Apex"),
+      makeGemini(geminiPro, "DOOM Apex"),
       makeDeepSeek(false, "DOOM Apex"),
-      makeOpenRouter(false, "DOOM Apex")
+      makeOpenRouter("DOOM Apex")
     );
   }
 
@@ -240,7 +234,7 @@ export async function POST(req: NextRequest) {
 
     if (candidates.length === 0) {
       return NextResponse.json(
-        { error: "DOOM Core engine keys are not configured yet in server environment." },
+        { error: "DOOM Core engine keys are not configured yet on the server." },
         { status: 400 }
       );
     }
@@ -264,7 +258,7 @@ export async function POST(req: NextRequest) {
       BRAND.assistantIdentity,
       `Current date and time (India): ${nowStr}.`,
       fastVoice
-        ? "VOICE CONVERSATION MODE: Reply naturally in 1 to 3 concise spoken sentences. No markdown tables, bullet lists, or code blocks unless specifically asked. Speak smoothly like a sharp human collaborator."
+        ? "VOICE CONVERSATION MODE: Reply naturally in 1 to 3 concise spoken sentences. No markdown tables, bullet lists, or code blocks unless specifically asked."
         : STYLE_PROMPTS[style] || STYLE_PROMPTS.default,
     ];
 
@@ -274,7 +268,7 @@ export async function POST(req: NextRequest) {
 
     if (forgeMode) {
       sysParts.push(
-        'FORGE MODE IS ACTIVE (Architect -> Build -> Verify): First write a crisp 3-bullet Architecture Plan, then immediately emit the COMPLETE runnable deliverable inside <forge_artifact title="..." type="html"> (or react/svg/mermaid).'
+        'STUDIO FORGE MODE IS ACTIVE (Architect -> Build -> Verify): First write a crisp 3-bullet Architecture Plan, then immediately emit the COMPLETE runnable deliverable inside <forge_artifact title="..." type="html"> (or react/svg/mermaid).'
       );
     }
 
@@ -305,10 +299,10 @@ export async function POST(req: NextRequest) {
 
     if (existingForge?.content && !fastVoice) {
       sysParts.push(
-        `ACTIVE FORGE ARTIFACT (${existingForge.title}, v${existingForge.version}, type=${existingForge.type}):\n${existingForge.content.slice(
+        `ACTIVE STUDIO ARTIFACT (${existingForge.title}, v${existingForge.version}, type=${existingForge.type}):\n${existingForge.content.slice(
           0,
           16000
-        )}\nIf the user asks to modify or enhance it, output the complete updated artifact inside <forge_artifact>.`
+        )}\nIf the user asks to modify or upgrade it, output the complete updated artifact inside <forge_artifact>.`
       );
     }
 
@@ -321,7 +315,7 @@ export async function POST(req: NextRequest) {
       );
     } else if (!fastVoice) {
       sysParts.push(
-        "FACTUAL INTEGRITY: Never invent specific trademark registration numbers, company CINs, or unverified live statistics. If live web verification wasn't run for a specific registry/brand check, say so clearly."
+        "FACTUAL INTEGRITY: Never invent specific trademark registration numbers, company CINs, or fake URLs."
       );
     }
 
@@ -355,9 +349,7 @@ export async function POST(req: NextRequest) {
         } else {
           out.push({
             role: m.role,
-            content:
-              combinedText ||
-              (imgAtts.length > 0 ? "[User attached an image]" : ""),
+            content: combinedText || (imgAtts.length > 0 ? "[User attached an image]" : ""),
           });
         }
       }
@@ -427,7 +419,6 @@ export async function POST(req: NextRequest) {
             return;
           }
 
-          // Emit ONLY sovereign DOOM tier labels — NEVER third-party names
           emit({
             type: "meta",
             engine: activeCandidate.doomTier,
@@ -492,7 +483,7 @@ export async function POST(req: NextRequest) {
                   }
                 }
               } catch {
-                // Skip keepalive frame
+                // Skip keepalive
               }
             }
           }

@@ -1,6 +1,7 @@
 -- ============================================================================
--- DOOM v5 APEX — PRODUCTION SCHEMA (Idempotent & Strict Row-Level Security)
+-- DOOM v7 COBALT — PRODUCTION SCHEMA (Idempotent & Strict Row-Level Security)
 -- Safe to run on both fresh databases and existing d-core databases.
+-- Adds per-chat `canvas_nodes` so every conversation keeps its own Spatial Board.
 -- ============================================================================
 
 create extension if not exists pgcrypto;
@@ -31,6 +32,7 @@ create table if not exists public.threads (
   node_id uuid references public.nodes(id) on delete set null,
   title text not null default 'New Chat',
   starred boolean not null default false,
+  canvas_nodes jsonb not null default '[]'::jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -53,8 +55,9 @@ create table if not exists public.messages (
   created_at timestamptz not null default now()
 );
 
--- Safe idempotent upgrades for existing installations
+-- Safe idempotent upgrades for existing databases
 alter table public.threads add column if not exists starred boolean not null default false;
+alter table public.threads add column if not exists canvas_nodes jsonb not null default '[]'::jsonb;
 alter table public.messages add column if not exists reasoning text;
 alter table public.messages add column if not exists engine text;
 alter table public.messages add column if not exists model text;
@@ -76,7 +79,6 @@ create table if not exists public.memories (
 create table if not exists public.user_profiles (
   user_id uuid primary key references auth.users(id) on delete cascade,
   replica_voice text not null default '',
-  core_accent text not null default 'emerald',
   updated_at timestamptz not null default now()
 );
 

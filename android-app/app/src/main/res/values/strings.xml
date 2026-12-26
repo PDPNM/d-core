@@ -1,5 +1,5 @@
 <resources>
     <string name="app_name">DOOM</string>
     <string name="pilot_service_label">DOOM Screen Pilot</string>
-    <string name="pilot_service_desc">Allows DOOM Pilot Mode to tap, scroll, and navigate apps on your behalf when you turn Pilot ON.</string>
+    <string name="pilot_service_desc">Lets DOOM Pilot read screen elements, tap, scroll, and follow your voice commands. Banking apps and password fields are strictly blocked.</string>
 </resources>
