@@ -676,7 +676,7 @@ export default function JarvisVoiceOverlay({
   if (!open) return null;
 
   return (
-    <div className="enter-voice fixed inset-0 z-50 flex flex-col items-center justify-between p-6 bg-[#040710]/95 backdrop-blur-2xl text-[#edf4ff]">
+    <div className="enter-voice fixed inset-0 z-50 flex flex-col items-center justify-between px-4 sm:px-6 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] bg-[#040710]/95 backdrop-blur-2xl text-[#edf4ff]">
       <div className="w-full max-w-2xl flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-2 text-xs uppercase tracking-[0.22em] text-sky-400 font-mono">
           <Volume2 className="w-4 h-4" />

@@ -244,7 +244,7 @@ export default function ArtifactPreview({
 
   return (
     <div className="flex flex-col h-full bg-[var(--bg-glass-strong)] backdrop-blur-2xl border-l border-[var(--border-glass)]">
-      <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-[var(--border-glass)]">
+      <div className="flex items-center justify-between gap-2 flex-wrap px-3 sm:px-4 py-2.5 sm:py-3 border-b border-[var(--border-glass)]">
         <div className="min-w-0 flex items-center gap-2">
           <span className="px-2 py-0.5 rounded-md text-[10px] font-mono uppercase tracking-wider bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--border-strong)]">
             {artifact.type}

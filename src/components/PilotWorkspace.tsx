@@ -349,38 +349,40 @@ export default function PilotWorkspace({
             </div>
           </div>
 
-          <form onSubmit={handleRun} className="flex gap-2">
+          <form onSubmit={handleRun} className="flex flex-col sm:flex-row gap-2">
             <input
               value={pilotInput}
               onChange={(e) => setPilotInput(e.target.value)}
-              placeholder='Tell Pilot what to do (e.g. "Open Chrome and search weather in Banswara")...'
-              className="flex-1 px-4 py-2.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)] focus:border-[var(--border-strong)] text-sm focus:outline-none"
+              placeholder='Tell Pilot what to do (e.g. "Open Chrome and search weather")...'
+              className="flex-1 min-w-0 px-4 py-2.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)] focus:border-[var(--border-strong)] text-sm focus:outline-none"
             />
-            <button
-              type="button"
-              onClick={onOpenVoice}
-              title="Give command by voice"
-              className="doom-btn px-3.5 py-2.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)] hover:border-[var(--border-strong)] text-[var(--accent)]"
-            >
-              <Mic className="w-4 h-4" />
-            </button>
-            {pilotRunning ? (
+            <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
-                onClick={onStopPilot}
-                className="doom-btn px-4 py-2.5 rounded-xl bg-red-500 text-white font-semibold text-xs inline-flex items-center gap-1.5"
+                onClick={onOpenVoice}
+                title="Give command by voice"
+                className="doom-btn px-3.5 py-2.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)] hover:border-[var(--border-strong)] text-[var(--accent)]"
               >
-                <Square className="w-3.5 h-3.5 fill-current" /> STOP
+                <Mic className="w-4 h-4" />
               </button>
-            ) : (
-              <button
-                type="submit"
-                disabled={!pilotInput.trim()}
-                className="doom-btn px-4 py-2.5 rounded-xl bg-[var(--accent)] text-slate-950 font-semibold text-xs disabled:opacity-40"
-              >
-                Run Pilot
-              </button>
-            )}
+              {pilotRunning ? (
+                <button
+                  type="button"
+                  onClick={onStopPilot}
+                  className="doom-btn flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-red-500 text-white font-semibold text-xs inline-flex items-center justify-center gap-1.5"
+                >
+                  <Square className="w-3.5 h-3.5 fill-current" /> STOP
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={!pilotInput.trim()}
+                  className="doom-btn flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-[var(--accent)] text-slate-950 font-semibold text-xs disabled:opacity-40"
+                >
+                  Run Pilot
+                </button>
+              )}
+            </div>
           </form>
 
           {/* Quick Safe Pilot Test Actions */}
