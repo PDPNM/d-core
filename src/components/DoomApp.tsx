@@ -88,6 +88,7 @@ import ArtifactPreview from "./ArtifactPreview";
 import JarvisVoiceOverlay from "./JarvisVoiceOverlay";
 import SpatialCanvas from "./SpatialCanvas";
 import PilotWorkspace from "./PilotWorkspace";
+import OrbitalCoreBackdrop from "./OrbitalCoreBackdrop";
 
 const EVERYDAY_PROMPTS = [
   "Explain quantum computing simply",
@@ -1266,7 +1267,7 @@ export default function DoomApp() {
           messages: wireMessages,
           route: "fast",
           style: "concise",
-          searchMode: "off",
+          searchMode: "auto",
           fastVoice: true,
           systemPrompt: activeProject?.system_prompt || "",
           files: activeProjFiles.map((f) => ({ name: f.name, content: f.content })),
@@ -1840,11 +1841,16 @@ export default function DoomApp() {
         if (e.dataTransfer.files?.length) ingestFiles(e.dataTransfer.files);
       }}
     >
-      {/* Ambient Cobalt Plasma Orbs */}
+      {/* Ambient Cobalt Plasma Orbs + 60fps Interactive Moving Spheres & Elliptical Orbital Paths */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden opacity-85">
         <div className="liquid-aura-orb-1 absolute -left-32 -top-32 h-[520px] w-[520px] rounded-full blur-3xl" />
         <div className="liquid-aura-orb-2 absolute -bottom-40 right-[-10%] h-[540px] w-[540px] rounded-full blur-3xl" />
       </div>
+      <OrbitalCoreBackdrop
+        theme={theme}
+        active={sending || verifying || pilotRunning || jarvisOpen}
+        subtle={mode !== "home" || messages.length > 0}
+      />
 
       {/* Drag & Drop Glass Overlay */}
       {draggingFiles && (
@@ -1895,7 +1901,7 @@ export default function DoomApp() {
           </div>
 
           {/* Center: Unified Normal Mode Tabs with Sliding Cobalt Active State + Hover Tooltips */}
-          <nav className="flex items-center gap-1 p-1 rounded-xl bg-[var(--bg-canvas)]/75 border border-[var(--border-glass)] overflow-x-auto max-w-full">
+          <nav className="flex items-center gap-1 p-1 rounded-xl bg-[var(--bg-canvas)]/75 border border-[var(--border-glass)] overflow-visible">
             {NAV_TABS.map((t) => {
               const active = mode === t.id;
               return (
@@ -1977,7 +1983,7 @@ export default function DoomApp() {
       {activeProject && (
         <div className="relative z-20 px-4 pb-1 shrink-0">
           <div className="max-w-4xl mx-auto px-3 py-1.5 rounded-xl bg-[var(--bg-glass)] border border-[var(--border-glass)] flex items-center justify-between gap-2 text-xs">
-            <div className="flex items-center gap-2 overflow-x-auto">
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
               <BookOpen className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
               <span className="font-semibold text-[var(--accent)] shrink-0">{activeProject.name}</span>
               {activeProjFiles.map((f) => (
@@ -2006,7 +2012,7 @@ export default function DoomApp() {
         {/* MODE 1: HOME (Core + Live Streaming Chat) */}
         {mode === "home" && (
           <div className="enter-home flex-1 flex flex-col min-h-0">
-            <div ref={scrollRef} onScroll={handleScroll} className="flex-1 overflow-y-auto px-4 sm:px-6 py-4">
+            <div ref={scrollRef} onScroll={handleScroll} className={`flex-1 px-4 sm:px-6 py-4 ${messages.length === 0 ? "overflow-hidden" : "overflow-y-auto"}`}>
               {messages.length === 0 ? (
                 <div className="max-w-2xl mx-auto min-h-full flex flex-col items-center justify-center text-center gap-5 py-6">
                   <button
@@ -2668,7 +2674,7 @@ export default function DoomApp() {
                 No saved conversations yet. Start chatting to build your visual filmstrip.
               </p>
             ) : (
-              <div className="flex gap-3 overflow-x-auto pb-2">
+              <div className="flex gap-3 overflow-x-auto no-scrollbar pb-2">
                 {filteredThreads.map((t) => {
                   const isActive = activeThreadId === t.id;
                   const cardCount = (canvasByThread[t.id] || t.canvas_nodes || []).length;
@@ -2789,7 +2795,7 @@ export default function DoomApp() {
               </button>
             </div>
 
-            <div className="px-6 pt-3 flex gap-3 border-b border-[var(--border-glass)] text-xs overflow-x-auto">
+            <div className="px-6 pt-3 flex gap-3 border-b border-[var(--border-glass)] text-xs overflow-x-auto no-scrollbar">
               {(
                 [
                   ["core", "Core & Voice"],

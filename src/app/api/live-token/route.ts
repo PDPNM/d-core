@@ -35,8 +35,8 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({
           available: true,
           token: data.name,
-          primaryModel: "models/gemini-4-live",
-          fallbackModel: "models/gemini-live-1",
+          primaryModel: "models/gemini-live-1",
+          fallbackModel: "models/gemini-4-live",
         });
       }
     }

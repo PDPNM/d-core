@@ -348,8 +348,7 @@ export default function JarvisVoiceOverlay({
         ws.onopen = async () => {
           if (sid !== sessionIdRef.current) return;
           const ctxBits = [
-            BRAND.assistantIdentity,
-            "You are in Live Voice mode. Reply naturally, sharply, and concisely in 1 to 3 spoken sentences. Never mention Google or any third-party provider.",
+            BRAND.voiceIdentity,
             propsRef.current.memories.length
               ? `User memories: ${propsRef.current.memories.slice(0, 8).join("; ")}`
               : "",
@@ -371,8 +370,10 @@ export default function JarvisVoiceOverlay({
                   },
                 },
                 systemInstruction: { parts: [{ text: ctxBits }] },
+                inputAudioTranscription: {},
+                outputAudioTranscription: {},
                 realtimeInputConfig: {
-                  automaticActivityDetection: { silenceDurationMs: 480, prefixPaddingMs: 100 },
+                  automaticActivityDetection: { silenceDurationMs: 520, prefixPaddingMs: 100 },
                 },
               },
             })
@@ -512,7 +513,7 @@ export default function JarvisVoiceOverlay({
           htmlAudioRef.current = audio;
           audio.onended = () => {
             URL.revokeObjectURL(url);
-            if (openRef.current && sid === sessionIdRef.current) startInstantRef.current();
+            if (openRef.current && sid === sessionIdRef.current) window.setTimeout(() => { if (openRef.current && sid === sessionIdRef.current) startInstantRef.current(); }, 250);
           };
           await audio.play();
           return;
@@ -527,7 +528,7 @@ export default function JarvisVoiceOverlay({
         if (best) utter.voice = best;
         utter.rate = 1.02;
         utter.onend = () => {
-          if (openRef.current && sid === sessionIdRef.current) startInstantRef.current();
+          if (openRef.current && sid === sessionIdRef.current) window.setTimeout(() => { if (openRef.current && sid === sessionIdRef.current) startInstantRef.current(); }, 250);
         };
         utter.onerror = () => {
           if (openRef.current && sid === sessionIdRef.current) setPhase("idle");

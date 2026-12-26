@@ -170,24 +170,34 @@ body {
 }
 .doom-tip-box {
   pointer-events: none;
+  visibility: hidden;
   opacity: 0;
   transform: translate(-50%, 6px) scale(0.96);
-  transition: opacity 0.16s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 0.16s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.16s ease;
   position: absolute;
   top: calc(100% + 10px);
   left: 50%;
-  z-index: 60;
+  z-index: 80;
   width: 220px;
   padding: 8px 11px;
   border-radius: 12px;
   background: var(--bg-glass-strong);
   border: 1px solid var(--border-strong);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
   text-align: left;
 }
 .doom-tip-wrap:hover .doom-tip-box {
+  visibility: visible;
   opacity: 1;
   transform: translate(-50%, 0px) scale(1);
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

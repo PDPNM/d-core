@@ -241,7 +241,7 @@ export async function POST(req: NextRequest) {
 
     let webSources: WebSource[] = [];
     let searchProvider = "none";
-    const effectiveSearchMode = fastVoice ? "off" : searchMode;
+    const effectiveSearchMode = fastVoice ? "auto" : searchMode;
     if (!forgeMode && shouldAutoSearch(lastPromptText, effectiveSearchMode)) {
       const searchOut = await runLiveWebSearch(lastPromptText);
       webSources = searchOut.results;
@@ -255,10 +255,10 @@ export async function POST(req: NextRequest) {
     });
 
     const sysParts: string[] = [
-      BRAND.assistantIdentity,
+      fastVoice ? BRAND.voiceIdentity : BRAND.assistantIdentity,
       `Current date and time (India): ${nowStr}.`,
       fastVoice
-        ? "VOICE CONVERSATION MODE: Reply naturally in 1 to 3 concise spoken sentences. No markdown tables, bullet lists, or code blocks unless specifically asked."
+        ? "No markdown tables, bullet lists, or code blocks unless specifically requested."
         : STYLE_PROMPTS[style] || STYLE_PROMPTS.default,
     ];
 
