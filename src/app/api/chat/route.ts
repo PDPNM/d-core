@@ -202,6 +202,7 @@ export async function POST(req: NextRequest) {
       voiceLanguageRule = "",
       systemPrompt = "",
       replicaVoice = "",
+      customInstructions = "",
       files = [],
       memories = [],
       existingForge = null,
@@ -215,6 +216,7 @@ export async function POST(req: NextRequest) {
       voiceLanguageRule?: string;
       systemPrompt?: string;
       replicaVoice?: string;
+      customInstructions?: string;
       files?: Array<{ name: string; content: string }>;
       memories?: string[];
       existingForge?: { title: string; type: string; content: string; version: number } | null;
@@ -276,6 +278,10 @@ export async function POST(req: NextRequest) {
 
     if (style === "replica" && replicaVoice?.trim()) {
       sysParts.push(`USER PERSONAL VOICE PROFILE:\n${replicaVoice.slice(0, 2500)}`);
+    }
+
+    if (typeof customInstructions === "string" && customInstructions.trim()) {
+      sysParts.push(`USER CUSTOM INSTRUCTIONS (apply to every reply):\n${customInstructions.slice(0, 3000)}`);
     }
 
     if (systemPrompt?.trim()) {

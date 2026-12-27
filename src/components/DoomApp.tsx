@@ -16,6 +16,7 @@ import {
   FileText,
   Flag,
   FolderPlus,
+  Ghost,
   GitBranch,
   Globe,
   History,
@@ -51,6 +52,8 @@ import { getSupabaseClient } from "@/lib/supabase";
 import { extractMediaIntent } from "@/lib/intentRouter";
 import { extractTextFromPdfFile, resizeImageToDataUrl } from "@/lib/pdfExtract";
 import { extractArtifactFromContent } from "@/lib/artifactParser";
+import { OFFICE_EXT, extractOfficeText } from "@/lib/officeExtract";
+import { downloadCsv, downloadDocx, printAsPdf, tableToCsv } from "@/lib/exportReply";
 import {
   getNativeStatus,
   matchInstantOsCommand,
@@ -284,6 +287,27 @@ export default function DoomApp() {
   const [editingText, setEditingText] = useState("");
   const [renamingThreadId, setRenamingThreadId] = useState<string | null>(null);
   const [renamingTitle, setRenamingTitle] = useState("");
+  const [incognito, setIncognito] = useState(false);
+  const incognitoRef = useRef(false);
+  const [customInstructions, setCustomInstructions] = useState("");
+  const [contentMatchIds, setContentMatchIds] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    try {
+      setCustomInstructions(localStorage.getItem("doom_custom_instructions") || "");
+    } catch {
+      // storage unavailable
+    }
+  }, []);
+
+  const updateCustomInstructions = (value: string) => {
+    setCustomInstructions(value);
+    try {
+      localStorage.setItem("doom_custom_instructions", value);
+    } catch {
+      // storage unavailable
+    }
+  };
 
   // Refs
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -519,6 +543,7 @@ export default function DoomApp() {
   // Load messages for active thread
   useEffect(() => {
     if (!activeThreadId) {
+      if (incognitoRef.current) return;
       setMessages([]);
       setArtifacts([]);
       setActiveArtifactId(null);
@@ -609,7 +634,7 @@ export default function DoomApp() {
 
   const persistMessage = useCallback(
     async (msg: ChatMessage) => {
-      if (!supabase || !user) return;
+      if (!supabase || !user || msg.thread_id === "incognito") return;
       await supabase.from("messages").upsert({
         id: msg.id,
         user_id: user.id,
@@ -696,7 +721,9 @@ export default function DoomApp() {
           },
         ]);
       } else {
-        const text = (await file.text()).slice(0, 80000);
+        const text = OFFICE_EXT.test(file.name)
+          ? await extractOfficeText(await file.arrayBuffer(), file.name)
+          : (await file.text()).slice(0, 80000);
         setAttachments((prev) => [
           ...prev,
           { id: `att_${Date.now()}_${Math.random()}`, name: file.name, kind: "text", size: file.size, textContent: text },
@@ -761,7 +788,9 @@ export default function DoomApp() {
     for (const file of Array.from(files)) {
       const content = file.name.toLowerCase().endsWith(".pdf")
         ? (await extractTextFromPdfFile(file)).text
-        : (await file.text()).slice(0, 120000);
+        : OFFICE_EXT.test(file.name)
+          ? await extractOfficeText(await file.arrayBuffer(), file.name)
+          : (await file.text()).slice(0, 120000);
 
       const pf: ProjectFile = {
         id: crypto.randomUUID(),
@@ -845,6 +874,9 @@ export default function DoomApp() {
 
   // Thread helpers
   const startNewChat = (projectId: string | null = activeProjectId) => {
+    abortRef.current?.abort();
+    incognitoRef.current = false;
+    setIncognito(false);
     setActiveProjectId(projectId);
     setActiveThreadId(null);
     setMessages([]);
@@ -853,6 +885,13 @@ export default function DoomApp() {
     setErrorBanner("");
     setHistoryOpen(false);
     setMode("home");
+  };
+
+  const toggleIncognito = () => {
+    const next = !incognito;
+    startNewChat(activeProjectId);
+    incognitoRef.current = next;
+    setIncognito(next);
   };
 
   const toggleStarThread = async (t: ChatThread) => {
@@ -1211,7 +1250,7 @@ export default function DoomApp() {
   // Voice turn commit & sub-second fast voice turn (also executes OS commands!)
   const commitVoiceTurn = useCallback(
     async (userText: string, assistantText: string, engineLabel: string) => {
-      let threadId = activeThreadId;
+      let threadId = incognito ? "incognito" : activeThreadId;
       if (!threadId) {
         threadId = crypto.randomUUID();
         const newThread: ChatThread = {
@@ -1255,7 +1294,7 @@ export default function DoomApp() {
       persistMessage(uMsg);
       persistMessage(aMsg);
     },
-    [activeProjectId, activeThreadId, persistMessage, supabase, user]
+    [activeProjectId, activeThreadId, incognito, persistMessage, supabase, user]
   );
 
   const runFastVoiceTurn = useCallback(
@@ -1302,7 +1341,8 @@ export default function DoomApp() {
           voiceLanguageRule,
           systemPrompt: activeProject?.system_prompt || "",
           files: activeProjFiles.map((f) => ({ name: f.name, content: f.content })),
-          memories: memories.map((m) => m.content),
+          memories: incognito ? [] : memories.map((m) => m.content),
+          customInstructions,
         }),
       });
 
@@ -1338,6 +1378,8 @@ export default function DoomApp() {
     [
       activeProjectId,
       commitVoiceTurn,
+      customInstructions,
+      incognito,
       executePilotCommand,
       getAuthHeaders,
       memories,
@@ -1367,7 +1409,7 @@ export default function DoomApp() {
       setAttachments([]);
     }
 
-    let threadId = activeThreadId;
+    let threadId = incognito ? "incognito" : activeThreadId;
     const isBrandNewThread = !threadId;
     if (!threadId) {
       threadId = crypto.randomUUID();
@@ -1588,8 +1630,9 @@ export default function DoomApp() {
           forgeMode: isForge,
           systemPrompt: activeProject?.system_prompt || "",
           replicaVoice,
+          customInstructions,
           files: activeProjFiles.map((f) => ({ name: f.name, content: f.content })),
-          memories: memories.map((m) => m.content),
+          memories: incognito ? [] : memories.map((m) => m.content),
           existingForge: currentForge
             ? {
                 title: currentForge.title,
@@ -1672,7 +1715,7 @@ export default function DoomApp() {
       setMessages((prev) => prev.map((m) => (m.id === assistantId ? finalMsg : m)));
       persistMessage(finalMsg);
 
-      if (supabase && user) {
+      if (supabase && user && !incognito) {
         supabase
           .from("threads")
           .update({ updated_at: new Date().toISOString() })
@@ -1754,12 +1797,28 @@ export default function DoomApp() {
   const activeProjFiles = activeProjectId ? projectFiles[activeProjectId] || [] : [];
   const activeThreadObj = threads.find((t) => t.id === activeThreadId) || null;
 
+  useEffect(() => {
+    const q = historySearch.trim();
+    setContentMatchIds(new Set());
+    if (!supabase || !user || q.length < 3) return;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      const pattern = `%${q.replace(/[\\%_]/g, "\\$&")}%`;
+      const { data } = await supabase.from("messages").select("thread_id").ilike("content", pattern).limit(200);
+      if (!cancelled && data) setContentMatchIds(new Set(data.map((r) => r.thread_id as string)));
+    }, 300);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [historySearch, supabase, user]);
+
   const filteredThreads = useMemo(() => {
     let list = activeProjectId ? threads.filter((t) => t.node_id === activeProjectId) : threads;
     const q = historySearch.toLowerCase().trim();
-    if (q) list = list.filter((t) => t.title.toLowerCase().includes(q));
+    if (q) list = list.filter((t) => t.title.toLowerCase().includes(q) || contentMatchIds.has(t.id));
     return [...list].sort((a, b) => Number(b.starred) - Number(a.starred));
-  }, [threads, activeProjectId, historySearch]);
+  }, [threads, activeProjectId, historySearch, contentMatchIds]);
 
   // 1. Boot Screen
   if (authLoading) {
@@ -2033,7 +2092,7 @@ export default function DoomApp() {
               <input
                 type="file"
                 multiple
-                accept=".pdf,.txt,.md,.json,.ts,.tsx,.js,.py,.csv"
+                accept=".pdf,.docx,.xlsx,.pptx,.txt,.md,.json,.ts,.tsx,.js,.py,.csv"
                 className="hidden"
                 onChange={(e) => handleUploadProjectFile(activeProject.id, e.target.files)}
               />
@@ -2250,14 +2309,16 @@ export default function DoomApp() {
                                     {copiedMsgId === msg.id ? <Check className="w-3.5 h-3.5 text-[var(--accent)]" /> : <Copy className="w-3.5 h-3.5" />}
                                     {copiedMsgId === msg.id ? "Copied" : "Copy"}
                                   </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => pinMessageToCanvas(msg)}
-                                    className="inline-flex items-center gap-1 hover:text-[var(--accent)]"
-                                  >
-                                    <GitBranch className="w-3.5 h-3.5" />
-                                    {pinnedNoticeId === msg.id ? "Pinned to Canvas!" : "+ Pin to Canvas"}
-                                  </button>
+                                  {!incognito && (
+                                    <button
+                                      type="button"
+                                      onClick={() => pinMessageToCanvas(msg)}
+                                      className="inline-flex items-center gap-1 hover:text-[var(--accent)]"
+                                    >
+                                      <GitBranch className="w-3.5 h-3.5" />
+                                      {pinnedNoticeId === msg.id ? "Pinned to Canvas!" : "+ Pin to Canvas"}
+                                    </button>
+                                  )}
                                   <button
                                     type="button"
                                     onClick={() => speakMessage(msg)}
@@ -2265,6 +2326,49 @@ export default function DoomApp() {
                                   >
                                     <Volume2 className={`w-3.5 h-3.5 ${speakingMsgId === msg.id ? "text-[var(--accent)]" : ""}`} />
                                     {speakingMsgId === msg.id ? "Stop" : "Listen"}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => downloadDocx(msg.content)}
+                                    className="inline-flex items-center gap-1 hover:text-[var(--text-main)]"
+                                  >
+                                    <Download className="w-3.5 h-3.5" /> Word
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (!printAsPdf(msg.content)) setErrorBanner("Allow pop-ups to save this reply as PDF.");
+                                    }}
+                                    className="inline-flex items-center gap-1 hover:text-[var(--text-main)]"
+                                  >
+                                    <FileText className="w-3.5 h-3.5" /> PDF
+                                  </button>
+                                  {/^\s*\|.*\|\s*$/m.test(msg.content) && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const csv = tableToCsv(msg.content);
+                                        if (csv) downloadCsv(csv);
+                                      }}
+                                      className="inline-flex items-center gap-1 hover:text-[var(--text-main)]"
+                                    >
+                                      <Download className="w-3.5 h-3.5" /> Excel (CSV)
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const idx = messages.findIndex((m) => m.id === msg.id);
+                                      const question = messages.slice(0, idx).reverse().find((m) => m.role === "user")?.content || "";
+                                      const claim = `Fact-check this answer. Question: ${question.slice(0, 300)}\nAnswer: ${msg.content.slice(0, 850)}`;
+                                      setVerifyInput(claim);
+                                      setVerifyReport(null);
+                                      setMode("verify");
+                                      runVerifyCouncil(claim);
+                                    }}
+                                    className="inline-flex items-center gap-1 hover:text-[var(--accent)]"
+                                  >
+                                    <ShieldCheck className="w-3.5 h-3.5" /> Double-check
                                   </button>
                                   {isLastAssistant && (
                                     <button type="button" onClick={handleRegenerate} className="inline-flex items-center gap-1 hover:text-[var(--text-main)]">
@@ -2364,7 +2468,7 @@ export default function DoomApp() {
                       ref={fileInputRef}
                       type="file"
                       multiple
-                      accept="image/*,.pdf,.txt,.md,.json,.ts,.tsx,.js,.py,.csv"
+                      accept="image/*,.pdf,.docx,.xlsx,.pptx,.txt,.md,.json,.ts,.tsx,.js,.py,.csv"
                       className="hidden"
                       onChange={(e) => {
                         if (e.target.files?.length) ingestFiles(e.target.files);
@@ -2374,7 +2478,7 @@ export default function DoomApp() {
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
-                      title="Attach PDF, image, or code file"
+                      title="Attach PDF, Word, Excel, PowerPoint, image or code file"
                       className="doom-btn p-2 rounded-xl hover:bg-white/5 text-[var(--text-muted)] hover:text-[var(--text-main)]"
                     >
                       <Paperclip className="w-4 h-4" />
@@ -2404,6 +2508,21 @@ export default function DoomApp() {
                     >
                       <Globe className="w-3.5 h-3.5" />
                       <span className="hidden sm:inline">Web: {searchMode}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={toggleIncognito}
+                      title="Incognito: chat is not saved and memory is not used. Starts a new chat."
+                      aria-pressed={incognito}
+                      className={`doom-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] border ${
+                        incognito
+                          ? "border-[var(--border-strong)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                          : "border-transparent text-[var(--text-muted)] hover:bg-white/5"
+                      }`}
+                    >
+                      <Ghost className="w-3.5 h-3.5" />
+                      <span className={incognito ? "" : "hidden sm:inline"}>{incognito ? "Incognito ON" : "Incognito"}</span>
                     </button>
 
                     <select
@@ -2692,7 +2811,7 @@ export default function DoomApp() {
                   <input
                     value={historySearch}
                     onChange={(e) => setHistorySearch(e.target.value)}
-                    placeholder="Filter chats..."
+                    placeholder="Search chats and messages..."
                     className="pl-8 pr-3 py-1.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)] text-xs focus:outline-none focus:border-[var(--border-strong)]"
                   />
                 </div>
@@ -2722,6 +2841,9 @@ export default function DoomApp() {
                     <div
                       key={t.id}
                       onClick={() => {
+                        abortRef.current?.abort();
+                        incognitoRef.current = false;
+                        setIncognito(false);
                         setActiveThreadId(t.id);
                         setHistoryOpen(false);
                       }}
@@ -2796,7 +2918,7 @@ export default function DoomApp() {
         voiceGender={voiceGender}
         onChangeVoiceLang={setVoiceLangCode}
         onChangeVoiceGender={setVoiceGender}
-        memories={memories.map((m) => m.content)}
+        memories={incognito ? [] : memories.map((m) => m.content)}
         projectContext={
           activeProject
             ? `${activeProject.name}: ${activeProject.system_prompt}\n${activeProjFiles
@@ -3005,6 +3127,17 @@ export default function DoomApp() {
 
               {settingsTab === "memory" && (
                 <div className="space-y-5">
+                  <div className="space-y-2">
+                    <div className="text-xs font-semibold">Custom Instructions (all chats)</div>
+                    <textarea
+                      rows={3}
+                      value={customInstructions}
+                      onChange={(e) => updateCustomInstructions(e.target.value)}
+                      placeholder="How should DOOM answer you? Saved on this device."
+                      className="w-full p-3 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)] text-xs focus:outline-none"
+                    />
+                  </div>
+
                   <div className="space-y-2">
                     <div className="text-xs font-semibold">Personal Replica Voice</div>
                     <textarea

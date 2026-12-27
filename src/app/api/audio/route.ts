@@ -1,9 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
+import { protectApiRoute } from "@/lib/security";
 
 export const runtime = "nodejs";
 export const maxDuration = 45;
 
 export async function POST(req: NextRequest) {
+  const guard = await protectApiRoute(req, "audio", 15);
+  if (!guard.ok) {
+    return NextResponse.json({ error: guard.error }, { status: guard.status });
+  }
+
   try {
     const { text, voice = "nova" } = (await req.json()) as {
       text?: string;
