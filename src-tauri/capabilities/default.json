@@ -2,11 +2,12 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Allow DOOM desktop window and hosted DOOM HTTPS origins to invoke native Pilot, Settings, Tray & Autostart commands",
-  "windows": ["main"],
+  "windows": [
+    "main"
+  ],
   "remote": {
     "urls": [
-      "https://*.vercel.app",
-      "http://localhost:3000"
+      "https://d-core.vercel.app"
     ]
   },
   "permissions": [
@@ -14,6 +15,18 @@
     "core:event:default",
     "autostart:allow-enable",
     "autostart:allow-disable",
-    "autostart:allow-is-enabled"
+    "autostart:allow-is-enabled",
+    "allow-native-get-status",
+    "allow-native-set-autostart",
+    "allow-native-hide-to-tray",
+    "allow-native-reset-pilot-guard",
+    "allow-native-open-settings",
+    "allow-native-open-app",
+    "allow-native-system-action",
+    "allow-native-capture-screen",
+    "allow-native-mouse-action",
+    "allow-native-type-text",
+    "allow-native-press-key",
+    "allow-native-scroll"
   ]
 }

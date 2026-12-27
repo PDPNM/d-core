@@ -73,8 +73,9 @@ export async function POST(req: NextRequest) {
       storedInR2: false,
     });
   } catch (err) {
+    console.error(err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Video generation failed." },
+      { error: "Video generation failed." },
       { status: 500 }
     );
   }

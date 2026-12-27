@@ -105,6 +105,8 @@ fn native_open_app(app_name: String) -> Result<String, String> {
         return Err("App name is empty".into());
     }
 
+    // Fixed list only: the name comes from a web page or an AI model and must never
+    // reach the Windows shell as free text.
     let target: &str = match clean.as_str() {
         "chrome" | "google chrome" => "chrome",
         "edge" | "microsoft edge" => "msedge",
@@ -113,13 +115,13 @@ fn native_open_app(app_name: String) -> Result<String, String> {
         "calculator" | "calc" => "calc",
         "paint" => "mspaint",
         "explorer" | "file explorer" | "files" => "explorer",
-        "cmd" | "terminal" | "powershell" => "powershell",
         "settings" => "ms-settings:",
+        "camera" => "microsoft.windows.camera:",
         "spotify" => "spotify:",
         "whatsapp" => "whatsapp:",
         "youtube" => "https://www.youtube.com",
         "gmail" | "mail" => "https://mail.google.com",
-        _ => clean.as_str(),
+        _ => return Err(format!("{} is not on DOOM's list of apps it may open", clean)),
     };
 
     #[cfg(target_os = "windows")]
@@ -167,7 +169,7 @@ fn native_system_action(action: String) -> Result<String, String> {
         return Ok("Toggled system mute".into());
     }
 
-    Ok(format!("Executed {}", act))
+    Err("Unknown system action".into())
 }
 
 #[tauri::command]

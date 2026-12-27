@@ -65,6 +65,12 @@ async function fetchWithTimeout(url: string, init: RequestInit, ms = 2600) {
 }
 
 export async function runLiveWebSearch(rawQuery: string): Promise<SearchRunOutput> {
+  const out = await searchProviders(rawQuery);
+  // Source links are clickable, so only real web addresses may pass.
+  return { ...out, results: out.results.filter((r) => /^https?:\/\//i.test(r.url)) };
+}
+
+async function searchProviders(rawQuery: string): Promise<SearchRunOutput> {
   const query = cleanSearchQuery(rawQuery);
   if (!query) return { results: [], provider: "none", attempted: false };
 

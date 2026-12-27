@@ -16,13 +16,19 @@ export function getSupabaseAdmin(): SupabaseClient | null {
 }
 
 export function getClientIp(req: NextRequest): string {
-  const cfIp = req.headers.get("cf-connecting-ip");
-  if (cfIp) return cfIp.trim();
-  const realIp = req.headers.get("x-real-ip");
-  if (realIp) return realIp.trim();
-  const fwd = req.headers.get("x-forwarded-for");
-  if (fwd) return fwd.split(",")[0].trim();
-  return "unknown";
+  // Only headers that Vercel itself sets. "cf-connecting-ip" can be typed in by any caller.
+  const ip =
+    req.headers.get("x-vercel-forwarded-for") ||
+    req.headers.get("x-real-ip") ||
+    req.headers.get("x-forwarded-for")?.split(",")[0];
+  return ip?.trim() || "unknown";
+}
+
+function allowedEmails(): string[] {
+  return (process.env.ALLOWED_EMAILS || "")
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
 }
 
 export async function verifyRequestAuth(req: NextRequest): Promise<
@@ -37,6 +43,10 @@ export async function verifyRequestAuth(req: NextRequest): Promise<
   ).trim();
 
   if (!supabaseUrl || !anonKey) {
+    // Fail closed: a live deployment without sign-in would let anyone spend the API keys.
+    if (process.env.NODE_ENV === "production" && process.env.ALLOW_GUEST_MODE !== "true") {
+      return { ok: false, status: 503, error: "Sign-in is not configured on this server." };
+    }
     return { ok: true, userId: `guest:${getClientIp(req)}`, email: "" };
   }
 
@@ -59,7 +69,13 @@ export async function verifyRequestAuth(req: NextRequest): Promise<
       return { ok: false, status: 401, error: "Session expired. Please sign in again." };
     }
 
-    return { ok: true, userId: data.user.id, email: data.user.email || "" };
+    const email = (data.user.email || "").toLowerCase();
+    const allow = allowedEmails();
+    if (allow.length > 0 && (!data.user.email_confirmed_at || !allow.includes(email))) {
+      return { ok: false, status: 403, error: "This account is not allowed to use this DOOM." };
+    }
+
+    return { ok: true, userId: data.user.id, email };
   } catch {
     return { ok: false, status: 500, error: "Authentication check failed." };
   }
@@ -69,6 +85,11 @@ const memBuckets = new Map<string, { count: number; resetAt: number }>();
 
 function checkMemoryRateLimit(key: string, maxReq: number, windowSec: number): boolean {
   const now = Date.now();
+  if (memBuckets.size > 5000) {
+    memBuckets.forEach((v, k) => {
+      if (now > v.resetAt) memBuckets.delete(k);
+    });
+  }
   const entry = memBuckets.get(key);
   if (!entry || now > entry.resetAt) {
     memBuckets.set(key, { count: 1, resetAt: now + windowSec * 1000 });
@@ -86,10 +107,12 @@ export async function checkRateLimit(
   const baseUrl = (process.env.UPSTASH_REDIS_REST_URL || "").replace(/\/$/, "");
   const token = (process.env.UPSTASH_REDIS_REST_TOKEN || "").trim();
 
-  if (!baseUrl || !token) {
+  const fallback = () => {
     const ok = checkMemoryRateLimit(bucketKey, maxRequests, windowSeconds);
     return { allowed: ok, remaining: ok ? 1 : 0 };
-  }
+  };
+
+  if (!baseUrl || !token) return fallback();
 
   try {
     const res = await fetch(`${baseUrl}/pipeline`, {
@@ -104,7 +127,7 @@ export async function checkRateLimit(
       ]),
     });
 
-    if (!res.ok) return { allowed: true, remaining: 1 };
+    if (!res.ok) return fallback();
     const data = (await res.json()) as Array<{ result?: number }>;
     const count = Number(data?.[0]?.result ?? 1);
     const ttl = Number(data?.[1]?.result ?? -1);
@@ -121,7 +144,7 @@ export async function checkRateLimit(
       remaining: Math.max(0, maxRequests - count),
     };
   } catch {
-    return { allowed: true, remaining: 1 };
+    return fallback();
   }
 }
 
@@ -137,6 +160,11 @@ export async function protectApiRoute(
   if (!auth.ok) return auth;
 
   const ip = getClientIp(req);
+  const dailyMax = Number(process.env.DAILY_LIMIT_PER_USER) || 500;
+  const day = await checkRateLimit(`rl:day:${auth.userId}`, dailyMax, 86400);
+  if (!day.allowed) {
+    return { ok: false, status: 429, error: "Daily limit reached. Please try again tomorrow." };
+  }
   const [userRl, ipRl] = await Promise.all([
     checkRateLimit(`rl:u:${auth.userId}:${routeTag}`, maxPerMinute, 60),
     checkRateLimit(`rl:ip:${ip}:${routeTag}`, maxPerMinute * 2, 60),

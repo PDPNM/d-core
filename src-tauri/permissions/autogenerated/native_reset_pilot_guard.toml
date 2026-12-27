@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-native-reset-pilot-guard"
+description = "Enables the native_reset_pilot_guard command without any pre-configured scope."
+commands.allow = ["native_reset_pilot_guard"]
+
+[[permission]]
+identifier = "deny-native-reset-pilot-guard"
+description = "Denies the native_reset_pilot_guard command without any pre-configured scope."
+commands.deny = ["native_reset_pilot_guard"]

@@ -181,6 +181,17 @@ function saveLocalCanvas(threadKey: string, nodes: CanvasCardNode[]) {
   }
 }
 
+const PROTECTED_SCREEN = /\b(bank|banking|upi|gpay|phonepe|paytm|bhim|password|1password|bitwarden|keepass|lastpass|authenticator|wallet|checkout|payment|otp)\b/i;
+
+/** Actions that can send, run or delete something are always shown to the user first,
+ *  whatever the model says. Text on screen could be trying to steer it. */
+function pilotConfirmReason(step: { action: string; text?: string; key?: string }): string {
+  if (step.action === "type" && step.text) return `Pilot wants to type: "${step.text.slice(0, 200)}"`;
+  if (step.action === "key" && /^(enter|return|delete|win|meta|super|ctrl\+|alt\+)/i.test(step.key || ""))
+    return `Pilot wants to press: ${step.key}`;
+  return "";
+}
+
 export default function DoomApp() {
   const supabase = useMemo(() => getSupabaseClient(), []);
 
@@ -690,6 +701,12 @@ export default function DoomApp() {
   const handleSignOut = async () => {
     if (!supabase) return;
     await supabase.auth.signOut();
+    // Don't leave this account's boards and instructions on a shared device.
+    Object.keys(localStorage)
+      .filter((k) => k.startsWith("doom_canvas_") || k === "doom_custom_instructions")
+      .forEach((k) => localStorage.removeItem(k));
+    setCanvasByThread({});
+    setCustomInstructions("");
     setUser(null);
     setThreads([]);
     setMessages([]);
@@ -1121,6 +1138,12 @@ export default function DoomApp() {
           const androidTree =
             nativeStatus.platform === "android" ? nativeCaptureAndroidUiTree() : null;
 
+          // Never upload a banking or password screen, and never trust the model alone to stop.
+          if (PROTECTED_SCREEN.test(shot?.activeWindowTitle || "") || androidTree?.startsWith("PROTECTED_")) {
+            appendLog("Pilot stopped: protected banking or password screen.");
+            break;
+          }
+
           const res = await fetch("/api/pilot", {
             method: "POST",
             headers: { "Content-Type": "application/json", ...authHeaders },
@@ -1163,10 +1186,11 @@ export default function DoomApp() {
 
           setPilotStepNote(`Step ${stepIdx + 1}: ${step.thought}`);
 
-          if (step.requiresConfirmation) {
+          const risky = pilotConfirmReason(step);
+          if (step.requiresConfirmation || risky) {
             const approved = await new Promise<boolean>((resolve) => {
               setPendingPilotConfirm({
-                prompt: step.confirmationPrompt || step.thought,
+                prompt: risky || step.confirmationPrompt || step.thought,
                 resolve,
               });
             });

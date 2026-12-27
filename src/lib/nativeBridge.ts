@@ -61,7 +61,17 @@ declare global {
       invoke?: <T = unknown>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
     };
     DoomAndroid?: DoomAndroidBridge;
+    __doomBridgeToken?: string;
   }
+}
+
+/** Calls the Android bridge, adding the secret that newer APKs require. */
+function android<T>(name: keyof DoomAndroidBridge, ...args: unknown[]): T | undefined {
+  const bridge = typeof window !== "undefined" ? window.DoomAndroid : undefined;
+  const fn = bridge?.[name] as ((...a: unknown[]) => T) | undefined;
+  if (!fn) return undefined;
+  const token = window.__doomBridgeToken;
+  return fn.apply(bridge, token ? [token, ...args] : args);
 }
 
 function getTauriInvoke(): TauriCoreApi["invoke"] | null {
@@ -122,12 +132,12 @@ export async function getNativeStatus(): Promise<NativeStatus> {
   }
 
   if (platform === "android" && window.DoomAndroid) {
-    const sizeStr = window.DoomAndroid.getScreenSize?.() || "1080x2400";
+    const sizeStr = android<string>("getScreenSize") || "1080x2400";
     const [w, h] = sizeStr.split("x").map((n) => parseInt(n, 10) || 1080);
-    const acc = Boolean(window.DoomAndroid.isPilotEnabled?.());
-    const ov = Boolean(window.DoomAndroid.hasOverlayPermission?.());
-    const bat = Boolean(window.DoomAndroid.isIgnoringBatteryOptimizations?.());
-    const bg = Boolean(window.DoomAndroid.isBackgroundServiceRunning?.());
+    const acc = Boolean(android<boolean>("isPilotEnabled"));
+    const ov = Boolean(android<boolean>("hasOverlayPermission"));
+    const bat = Boolean(android<boolean>("isIgnoringBatteryOptimizations"));
+    const bg = Boolean(android<boolean>("isBackgroundServiceRunning"));
     return {
       platform: "android",
       pilotReady: acc,
@@ -211,7 +221,7 @@ export async function nativeOpenApp(appName: string): Promise<{ ok: boolean; mes
   }
 
   if (platform === "android" && window.DoomAndroid?.openApp) {
-    const msg = window.DoomAndroid.openApp(appName);
+    const msg = android<string>("openApp", appName) || "Error: app bridge unavailable";
     return { ok: !msg.toLowerCase().startsWith("error"), message: msg };
   }
 
@@ -241,7 +251,7 @@ export async function nativeSystemAction(action: string): Promise<{ ok: boolean;
 
   if (platform === "android" && window.DoomAndroid?.pilotGlobalAction) {
     const mapped = action.includes("back") ? "back" : "home";
-    const ok = window.DoomAndroid.pilotGlobalAction(mapped);
+    const ok = Boolean(android<boolean>("pilotGlobalAction", mapped));
     return {
       ok,
       message: ok ? `Executed Android ${mapped}` : "Enable DOOM Screen Pilot in Android Accessibility Settings first.",
@@ -265,10 +275,10 @@ export async function nativeOpenSettings(
     }
   }
   if (platform === "android" && window.DoomAndroid) {
-    if (section === "overlay") window.DoomAndroid.openOverlaySettings?.();
-    else if (section === "accessibility") window.DoomAndroid.openAccessibilitySettings?.();
+    if (section === "overlay") android<boolean>("openOverlaySettings");
+    else if (section === "accessibility") android<boolean>("openAccessibilitySettings");
     else if (section === "battery" || section === "background" || section === "startup") {
-      window.DoomAndroid.openBatterySettings?.();
+      android<boolean>("openBatterySettings");
     }
     return true;
   }
@@ -288,8 +298,8 @@ export async function nativeHideToBackground(): Promise<boolean> {
     }
   }
   if (platform === "android" && window.DoomAndroid) {
-    window.DoomAndroid.startBackgroundService?.();
-    window.DoomAndroid.hideToBackground?.();
+    android<boolean>("startBackgroundService");
+    android<boolean>("hideToBackground");
     return true;
   }
   return false;
@@ -297,7 +307,7 @@ export async function nativeHideToBackground(): Promise<boolean> {
 
 export async function nativeStartAndroidBackground(): Promise<boolean> {
   if (detectNativePlatform() === "android" && window.DoomAndroid?.startBackgroundService) {
-    return Boolean(window.DoomAndroid.startBackgroundService());
+    return Boolean(android<boolean>("startBackgroundService"));
   }
   return false;
 }
@@ -321,7 +331,7 @@ export async function nativeCaptureScreen(hideWindowFirst = true): Promise<Scree
 
 export function nativeCaptureAndroidUiTree(): string | null {
   if (detectNativePlatform() === "android" && window.DoomAndroid?.captureUiTree) {
-    return window.DoomAndroid.captureUiTree() || null;
+    return android<string>("captureUiTree") || null;
   }
   return null;
 }
@@ -347,7 +357,7 @@ export async function nativeMouseAction(params: {
     }
   }
   if (platform === "android" && window.DoomAndroid?.pilotTap) {
-    const ok = Boolean(window.DoomAndroid.pilotTap(params.normX, params.normY));
+    const ok = Boolean(android<boolean>("pilotTap", params.normX, params.normY));
     return ok ? { ok: true } : { ok: false, error: "Android Screen Pilot is not enabled in Accessibility Settings." };
   }
   return { ok: false, error: "Native Pilot unavailable in browser." };
@@ -366,7 +376,7 @@ export async function nativeTypeText(text: string): Promise<{ ok: boolean; error
     }
   }
   if (platform === "android" && window.DoomAndroid?.pilotType) {
-    const ok = Boolean(window.DoomAndroid.pilotType(text));
+    const ok = Boolean(android<boolean>("pilotType", text));
     return ok ? { ok: true } : { ok: false, error: "Could not type into focused Android field (password fields are protected)." };
   }
   return { ok: false, error: "Native Pilot unavailable in browser." };
@@ -385,7 +395,7 @@ export async function nativePressKey(key: string): Promise<{ ok: boolean; error?
     }
   }
   if (platform === "android" && window.DoomAndroid?.pilotGlobalAction) {
-    const ok = Boolean(window.DoomAndroid.pilotGlobalAction(key));
+    const ok = Boolean(android<boolean>("pilotGlobalAction", key));
     return { ok };
   }
   return { ok: false };
@@ -406,7 +416,7 @@ export async function nativeScroll(delta: number): Promise<{ ok: boolean; error?
   if (platform === "android" && window.DoomAndroid?.pilotSwipe) {
     const down = delta < 0;
     const ok = Boolean(
-      window.DoomAndroid.pilotSwipe(500, down ? 720 : 280, 500, down ? 280 : 720, 320)
+      android<boolean>("pilotSwipe", 500, down ? 720 : 280, 500, down ? 280 : 720, 320)
     );
     return { ok };
   }

@@ -99,8 +99,9 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ error: "Auto-Heal could not patch the code right now." }, { status: 502 });
   } catch (err) {
+    console.error(err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Auto-Heal failed." },
+      { error: "Auto-Heal failed." },
       { status: 500 }
     );
   }

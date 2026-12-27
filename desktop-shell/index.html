@@ -72,7 +72,7 @@
     const BAKED_URL = "__DOOM_APP_URL__";
     const saved = localStorage.getItem("doom_native_url");
     const target =
-      (BAKED_URL && !BAKED_URL.includes("__DOOM_APP_URL__") && BAKED_URL.startsWith("http"))
+      (BAKED_URL && !BAKED_URL.includes("__DOOM_APP_URL__") && BAKED_URL.startsWith("https://"))
         ? BAKED_URL
         : saved;
 
@@ -84,7 +84,7 @@
       document.getElementById("setup").style.display = "block";
       document.getElementById("saveBtn").addEventListener("click", () => {
         const val = document.getElementById("urlInput").value.trim().replace(/\/$/, "");
-        if (!val.startsWith("http")) {
+        if (!val.startsWith("https://")) {
           alert("Please enter a valid https:// URL");
           return;
         }

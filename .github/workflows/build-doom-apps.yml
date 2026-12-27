@@ -26,8 +26,13 @@ jobs:
 
       - name: Inject live DOOM URL into Windows desktop shell
         shell: pwsh
+        env:
+          DOOM_URL: ${{ inputs.doom_url }}
         run: |
-          $url = "${{ inputs.doom_url }}".TrimEnd("/")
+          $url = $env:DOOM_URL.TrimEnd("/")
+          if ($url -notmatch '^https://[A-Za-z0-9.-]+$') { throw "doom_url must look like https://name.vercel.app" }
+          $cap = "src-tauri/capabilities/default.json"
+          (Get-Content $cap -Raw).Replace("https://d-core.vercel.app", $url) | Set-Content $cap -NoNewline
           (Get-Content desktop-shell/index.html -Raw) -replace '__DOOM_APP_URL__', $url | Set-Content desktop-shell/index.html -NoNewline
           Write-Host "Configured DOOM Windows app for $url"
 
@@ -60,7 +65,9 @@ jobs:
 
       - name: Compile DOOM Android APK
         working-directory: android-app
-        run: gradle assembleDebug -PDOOM_APP_URL="${{ inputs.doom_url }}"
+        env:
+          DOOM_URL: ${{ inputs.doom_url }}
+        run: gradle assembleDebug -PDOOM_APP_URL="$DOOM_URL"
 
       - name: Upload DOOM-Android.apk
         uses: actions/upload-artifact@v4

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Newsreader, JetBrains_Mono } from "next/font/google";
 import { BRAND } from "@/lib/brand";
+import "katex/dist/katex.min.css";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-sans" });
@@ -46,13 +47,6 @@ export default function RootLayout({
       data-theme="dark"
       className={`${inter.variable} ${newsreader.variable} ${jetbrainsMono.variable} dark`}
     >
-      <head>
-        <link
-          rel="stylesheet"
-          href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css"
-          crossOrigin="anonymous"
-        />
-      </head>
       <body className="font-sans antialiased selection:bg-sky-500/30">
         {children}
       </body>

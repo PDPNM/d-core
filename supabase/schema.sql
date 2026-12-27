@@ -111,15 +111,21 @@ create policy "nodes_owner_all" on public.nodes
 
 drop policy if exists "node_files_owner_all" on public.node_files;
 create policy "node_files_owner_all" on public.node_files
-  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+  for all using (auth.uid() = user_id) with check (
+    auth.uid() = user_id and exists (select 1 from public.nodes n where n.id = node_id and n.user_id = auth.uid())
+  );
 
 drop policy if exists "threads_owner_all" on public.threads;
 create policy "threads_owner_all" on public.threads
-  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+  for all using (auth.uid() = user_id) with check (
+    auth.uid() = user_id and (node_id is null or exists (select 1 from public.nodes n where n.id = node_id and n.user_id = auth.uid()))
+  );
 
 drop policy if exists "messages_owner_all" on public.messages;
 create policy "messages_owner_all" on public.messages
-  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+  for all using (auth.uid() = user_id) with check (
+    auth.uid() = user_id and exists (select 1 from public.threads t where t.id = thread_id and t.user_id = auth.uid())
+  );
 
 drop policy if exists "memories_owner_all" on public.memories;
 create policy "memories_owner_all" on public.memories

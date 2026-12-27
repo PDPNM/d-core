@@ -146,8 +146,9 @@ Set confidence between 55 and 99 based on how well the live web sources corrobor
 
     return NextResponse.json({ error: "Verification council could not complete right now." }, { status: 502 });
   } catch (err) {
+    console.error(err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Verify failed." },
+      { error: "Verify failed." },
       { status: 500 }
     );
   }

@@ -15,8 +15,9 @@ export async function POST(req: NextRequest) {
     const out = await runLiveWebSearch(String(query || ""));
     return NextResponse.json(out);
   } catch (err) {
+    console.error(err);
     return NextResponse.json(
-      { results: [], provider: "none", error: err instanceof Error ? err.message : "Search failed" },
+      { results: [], provider: "none", error: "Search failed" },
       { status: 500 }
     );
   }

@@ -8,9 +8,8 @@ let katexLoader: Promise<any> | null = null;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function loadKatex(): Promise<any> {
   if (!katexLoader && typeof window !== "undefined") {
-    katexLoader = Function("u", "return import(u)")(
-      "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.mjs"
-    ).catch(() => null);
+    // Bundled with the app: no third-party script runs on DOOM's own page.
+    katexLoader = import("katex").catch(() => null);
   }
   return katexLoader || Promise.resolve(null);
 }

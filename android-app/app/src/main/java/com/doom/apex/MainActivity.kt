@@ -21,11 +21,22 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import java.util.UUID
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
+
+    // Only the hosted DOOM page gets this secret, so sandboxed frames (AI-built previews)
+    // cannot use the phone-control bridge.
+    private val bridgeToken = UUID.randomUUID().toString()
+    private val doomUri: Uri by lazy { Uri.parse(BuildConfig.DOOM_URL) }
+
+    private fun isDoomUrl(uri: Uri?): Boolean =
+        uri != null && uri.scheme == "https" && uri.host == doomUri.host && uri.port == doomUri.port
 
     private val requestPermissionsLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -54,30 +65,40 @@ class MainActivity : AppCompatActivity() {
             domStorageEnabled = true
             databaseEnabled = true
             mediaPlaybackRequiresUserGesture = false
-            allowFileAccess = true
-            allowContentAccess = true
-            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            allowFileAccess = false
+            allowContentAccess = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             userAgentString = "$userAgentString DoomAndroid/7.0"
         }
 
         webView.addJavascriptInterface(AndroidOsBridge(), "DoomAndroid")
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(
+                webView,
+                "window.__doomBridgeToken='$bridgeToken';",
+                setOf("https://${doomUri.encodedAuthority}")
+            )
+        }
 
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                val url = request?.url?.toString() ?: return false
-                if (url.startsWith("http://") || url.startsWith("https://")) return false
-                return try {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                    true
-                } catch (_: Exception) {
-                    false
+                val uri = request?.url ?: return false
+                if (!request.isForMainFrame || isDoomUrl(uri)) return false
+                // Every other site opens in the phone's browser, never inside DOOM.
+                if (uri.scheme in setOf("https", "http", "mailto", "tel")) {
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, uri))
+                    } catch (_: Exception) {}
                 }
+                return true
             }
         }
 
         webView.webChromeClient = object : WebChromeClient() {
             override fun onPermissionRequest(request: PermissionRequest) {
-                runOnUiThread { request.grant(request.resources) }
+                runOnUiThread {
+                    if (isDoomUrl(request.origin)) request.grant(request.resources) else request.deny()
+                }
             }
 
             override fun onShowFileChooser(
@@ -156,25 +177,39 @@ class MainActivity : AppCompatActivity() {
         fun isNative(): Boolean = true
 
         @JavascriptInterface
-        fun isPilotEnabled(): Boolean = DoomPilotService.instance != null
+        fun isPilotEnabled(token: String): Boolean {
+            if (token != bridgeToken) return false
+            return DoomPilotService.instance != null
+        }
 
         @JavascriptInterface
-        fun hasOverlayPermission(): Boolean = Settings.canDrawOverlays(this@MainActivity)
+        fun hasOverlayPermission(token: String): Boolean {
+            if (token != bridgeToken) return false
+            return Settings.canDrawOverlays(this@MainActivity)
+        }
 
         @JavascriptInterface
-        fun isBackgroundServiceRunning(): Boolean = DoomBackgroundService.isRunning
+        fun isBackgroundServiceRunning(token: String): Boolean {
+            if (token != bridgeToken) return false
+            return DoomBackgroundService.isRunning
+        }
 
         @JavascriptInterface
-        fun isIgnoringBatteryOptimizations(): Boolean {
+        fun isIgnoringBatteryOptimizations(token: String): Boolean {
+            if (token != bridgeToken) return false
             val pm = getSystemService(POWER_SERVICE) as PowerManager
             return pm.isIgnoringBatteryOptimizations(packageName)
         }
 
         @JavascriptInterface
-        fun startBackgroundService(): Boolean = ensureBackgroundServiceStarted(showBubble = false)
+        fun startBackgroundService(token: String): Boolean {
+            if (token != bridgeToken) return false
+            return ensureBackgroundServiceStarted(showBubble = false)
+        }
 
         @JavascriptInterface
-        fun hideToBackground() {
+        fun hideToBackground(token: String) {
+            if (token != bridgeToken) return
             runOnUiThread {
                 ensureBackgroundServiceStarted(showBubble = true)
                 moveTaskToBack(true)
@@ -182,7 +217,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun openOverlaySettings() {
+        fun openOverlaySettings(token: String) {
+            if (token != bridgeToken) return
             runOnUiThread {
                 val intent = Intent(
                     Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
@@ -193,7 +229,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun openAccessibilitySettings() {
+        fun openAccessibilitySettings(token: String) {
+            if (token != bridgeToken) return
             runOnUiThread {
                 startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             }
@@ -201,7 +238,8 @@ class MainActivity : AppCompatActivity() {
 
         @SuppressLint("BatteryLife")
         @JavascriptInterface
-        fun openBatterySettings() {
+        fun openBatterySettings(token: String) {
+            if (token != bridgeToken) return
             runOnUiThread {
                 try {
                     val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
@@ -215,18 +253,21 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun getScreenSize(): String {
+        fun getScreenSize(token: String): String {
+            if (token != bridgeToken) return ""
             val dm = resources.displayMetrics
             return "${dm.widthPixels}x${dm.heightPixels}"
         }
 
         @JavascriptInterface
-        fun captureUiTree(): String {
+        fun captureUiTree(token: String): String {
+            if (token != bridgeToken) return ""
             return DoomPilotService.instance?.captureUiTree() ?: ""
         }
 
         @JavascriptInterface
-        fun openApp(appName: String): String {
+        fun openApp(token: String, appName: String): String {
+            if (token != bridgeToken) return "Error: blocked"
             val query = appName.trim().lowercase()
             if (query.isEmpty()) return "Error: app name is empty"
 
@@ -253,22 +294,26 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun pilotTap(normX: Int, normY: Int): Boolean {
+        fun pilotTap(token: String, normX: Int, normY: Int): Boolean {
+            if (token != bridgeToken) return false
             return DoomPilotService.instance?.performTap(normX, normY) ?: false
         }
 
         @JavascriptInterface
-        fun pilotSwipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Long): Boolean {
+        fun pilotSwipe(token: String, x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Long): Boolean {
+            if (token != bridgeToken) return false
             return DoomPilotService.instance?.performSwipe(x1, y1, x2, y2, durationMs) ?: false
         }
 
         @JavascriptInterface
-        fun pilotType(text: String): Boolean {
+        fun pilotType(token: String, text: String): Boolean {
+            if (token != bridgeToken) return false
             return DoomPilotService.instance?.typeIntoFocused(text) ?: false
         }
 
         @JavascriptInterface
-        fun pilotGlobalAction(action: String): Boolean {
+        fun pilotGlobalAction(token: String, action: String): Boolean {
+            if (token != bridgeToken) return false
             return DoomPilotService.instance?.runGlobal(action) ?: false
         }
     }

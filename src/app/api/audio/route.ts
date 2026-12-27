@@ -38,9 +38,8 @@ export async function POST(req: NextRequest) {
     });
 
     if (!res.ok) {
-      const errText = await res.text();
       return NextResponse.json(
-        { error: `Voiceover generation failed (${res.status}): ${errText.slice(0, 180)}` },
+        { error: `Voiceover generation failed (${res.status}).` },
         { status: 502 }
       );
     }
@@ -55,7 +54,7 @@ export async function POST(req: NextRequest) {
       model: "Pollinations · Voice Studio",
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Audio error";
+    const message = "Audio error";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
