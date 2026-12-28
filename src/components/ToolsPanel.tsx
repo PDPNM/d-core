@@ -1,9 +1,9 @@
 "use client";
 
 import React, { useState } from "react";
-import { Bell, Calendar, Download, Mail, Sunrise, X } from "lucide-react";
+import { Bell, Calendar, Download, HardDrive, Mail, Sunrise, X } from "lucide-react";
 import {
-  addReminder, connectGoogle, disconnectGoogle, GOOGLE_CLIENT_ID, googleConnected,
+  addReminder, connectGoogle, disconnectGoogle, driveFile, GOOGLE_CLIENT_ID, googleConnected,
   unreadMail, upcomingEvents,
 } from "@/lib/google";
 
@@ -13,6 +13,8 @@ interface Props {
   onAttach: (name: string, text: string) => void;
   onDownloadChat: () => void;
   input: string;
+  /** Messages sent today, or null when unknown. */
+  countToday: () => Promise<number | null>;
   onInsert: (text: string) => void;
 }
 
@@ -31,9 +33,15 @@ function loadShortcuts(): string[] {
   }
 }
 
-export default function ToolsPanel({ onClose, onAttach, onDownloadChat, input, onInsert }: Props) {
+export default function ToolsPanel({ onClose, onAttach, onDownloadChat, input, onInsert, countToday }: Props) {
   const [connected, setConnected] = useState(googleConnected);
   const [note, setNote] = useState("");
+  const [fileName, setFileName] = useState("");
+  const [used, setUsed] = useState<number | null>(null);
+
+  React.useEffect(() => {
+    countToday().then(setUsed).catch(() => setUsed(null));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [title, setTitle] = useState("");
   const [when, setWhen] = useState("");
   const [shortcuts, setShortcuts] = useState<string[]>(loadShortcuts);
@@ -105,7 +113,11 @@ export default function ToolsPanel({ onClose, onAttach, onDownloadChat, input, o
             <button type="button" className={btn} disabled={!connected} onClick={() => run("Reading mail", async () => { onAttach("Google: unread mail", await unreadMail()); onClose(); })}><Mail className="w-3.5 h-3.5" /> Unread mail</button>
             <button type="button" className={btn} disabled={!connected} onClick={() => run("Reading calendar", async () => { onAttach("Google: calendar", await upcomingEvents()); onClose(); })}><Calendar className="w-3.5 h-3.5" /> This week</button>
           </div>
-          <p className="text-[11px] text-[var(--text-muted)]">Mail you attach is sent to the AI provider to answer you. Free AI tiers may use it for training, so don&apos;t attach anything private.</p>
+          <div className="flex gap-2">
+            <input className={field} placeholder="Drive file name" value={fileName} maxLength={100} onChange={(e) => setFileName(e.target.value)} />
+            <button type="button" className={btn} disabled={!connected || !fileName.trim()} onClick={() => run("Searching Drive", async () => { const f = await driveFile(fileName.trim()); onAttach(`Google: ${f.name}`, f.text); onClose(); })}><HardDrive className="w-3.5 h-3.5" /> Attach</button>
+          </div>
+          <p className="text-[11px] text-[var(--text-muted)]">Mail and files you attach is sent to the AI provider to answer you. Free AI tiers may use it for training, so don&apos;t attach anything private.</p>
         </section>
 
         <section className="space-y-2">
@@ -129,6 +141,7 @@ export default function ToolsPanel({ onClose, onAttach, onDownloadChat, input, o
         </section>
 
         <button type="button" className={btn} onClick={onDownloadChat}><Download className="w-3.5 h-3.5" /> Download this chat to share</button>
+        {used !== null && <p className="text-xs text-[var(--text-muted)]">Messages sent today: {used}</p>}
         {note && <p role="status" className="text-xs text-[var(--accent)]">{note}</p>}
       </div>
     </div>

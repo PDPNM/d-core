@@ -3330,6 +3330,17 @@ export default function DoomApp() {
           onClose={() => setToolsOpen(false)}
           input={input}
           onInsert={setInput}
+          countToday={async () => {
+            if (!supabase || !user) return null;
+            const since = new Date();
+            since.setHours(0, 0, 0, 0);
+            const { count, error } = await supabase
+              .from("messages")
+              .select("id", { count: "exact", head: true })
+              .eq("role", "user")
+              .gte("created_at", since.toISOString());
+            return error ? null : count;
+          }}
           onDownloadChat={() => downloadChatPage(messages)}
           onAttach={(name, text) =>
             setAttachments((prev) => [

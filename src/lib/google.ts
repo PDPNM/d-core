@@ -8,6 +8,7 @@ export const GOOGLE_CLIENT_ID = (process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "")
 const SCOPES = [
   "https://www.googleapis.com/auth/gmail.readonly",
   "https://www.googleapis.com/auth/calendar.events",
+  "https://www.googleapis.com/auth/drive.readonly",
 ].join(" ");
 
 let token = "";
@@ -106,4 +107,26 @@ export async function addReminder(title: string, when: Date): Promise<void> {
       reminders: { useDefault: false, overrides: [{ method: "popup", minutes: 0 }] },
     }),
   });
+}
+
+/** Text of the newest Google Doc, Sheet (as CSV) or plain-text file whose name contains `name`. */
+export async function driveFile(name: string): Promise<{ name: string; text: string }> {
+  const safe = name.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+  const kinds = ["application/vnd.google-apps.document", "application/vnd.google-apps.spreadsheet", "text/plain"];
+  const q = new URLSearchParams({
+    q: `name contains '${safe}' and trashed = false and (${kinds.map((k) => `mimeType = '${k}'`).join(" or ")})`,
+    orderBy: "modifiedTime desc",
+    pageSize: "1",
+    fields: "files(id,name,mimeType)",
+  });
+  const base = "https://www.googleapis.com/drive/v3/files";
+  const file = (await api<{ files?: Array<{ id: string; name: string; mimeType: string }> }>(`${base}?${q}`)).files?.[0];
+  if (!file) throw new Error("No Doc, Sheet or text file with that name.");
+  const id = encodeURIComponent(file.id);
+  const url = file.mimeType === "text/plain"
+    ? `${base}/${id}?alt=media`
+    : `${base}/${id}/export?mimeType=${file.mimeType.endsWith("spreadsheet") ? "text/csv" : "text/plain"}`;
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+  if (!res.ok) throw new Error(`Google returned ${res.status}.`);
+  return { name: file.name, text: (await res.text()).slice(0, 18000) };
 }
