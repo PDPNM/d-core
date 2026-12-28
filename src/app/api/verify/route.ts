@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { groqModel } from "@/lib/models";
 import { BRAND } from "@/lib/brand";
 import { protectApiRoute } from "@/lib/security";
 import { runLiveWebSearch } from "@/lib/webSearch";
@@ -51,7 +52,7 @@ export async function POST(req: NextRequest) {
         ? {
             url: "https://api.groq.com/openai/v1/chat/completions",
             key: process.env.GROQ_API_KEY.trim(),
-            model: process.env.GROQ_FAST_MODEL || "llama-3.3-70b-versatile",
+            model: groqModel(),
           }
         : null,
       process.env.GEMINI_API_KEY

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { groqModel } from "@/lib/models";
 import { protectApiRoute } from "@/lib/security";
 
 export const runtime = "nodejs";
@@ -41,7 +42,7 @@ export async function POST(req: NextRequest) {
         ? {
             url: "https://api.groq.com/openai/v1/chat/completions",
             key: process.env.GROQ_API_KEY.trim(),
-            model: process.env.GROQ_FAST_MODEL || "llama-3.3-70b-versatile",
+            model: groqModel(),
           }
         : null,
       process.env.OPENROUTER_API_KEY

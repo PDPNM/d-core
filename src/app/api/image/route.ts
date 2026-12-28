@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { groqModel } from "@/lib/models";
 import { protectApiRoute } from "@/lib/security";
 import { cleanMediaPrompt } from "@/lib/intentRouter";
 import { uploadMediaToR2 } from "@/lib/r2Storage";
@@ -13,7 +14,7 @@ async function translateToVisualPrompt(rawPrompt: string): Promise<string> {
     ? {
         url: "https://api.groq.com/openai/v1/chat/completions",
         key: groqKey,
-        model: process.env.GROQ_FAST_MODEL || "llama-3.3-70b-versatile",
+        model: groqModel(),
       }
     : geminiKey
     ? {

@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { groqModel } from "@/lib/models";
 import { BRAND } from "@/lib/brand";
+import { runResearch } from "@/lib/research";
 import { protectApiRoute } from "@/lib/security";
 import { runLiveWebSearch, shouldAutoSearch } from "@/lib/webSearch";
 import type { ModelRoute, SearchMode, WebSource, WritingStyle } from "@/lib/types";
@@ -75,9 +77,10 @@ function buildProviderChain(
   const deepseekKey = (process.env.DEEPSEEK_API_KEY || "").trim();
   const openrouterKey = (process.env.OPENROUTER_API_KEY || "").trim();
 
-  const groqFast = process.env.GROQ_FAST_MODEL || "llama-3.3-70b-versatile";
+  const groqFast = groqModel();
   const geminiFast = process.env.GEMINI_FAST_MODEL || "gemini-3.5-flash-lite";
   const geminiPro = process.env.GEMINI_PRO_MODEL || "gemini-3.8-flash";
+  const geminiSecond = process.env.GEMINI_SECOND_MODEL || "gemini-4-hydrogen";
   const deepseekFast = process.env.DEEPSEEK_FAST_MODEL || "deepseek-chat";
   const deepseekPro = process.env.DEEPSEEK_PRO_MODEL || "deepseek-reasoner";
   const orFast = process.env.OPENROUTER_FAST_MODEL || "openrouter/free";
@@ -158,6 +161,7 @@ function buildProviderChain(
   } else if (route === "pro" || (route === "auto" && heavy)) {
     list.push(
       makeGemini(geminiPro, "DOOM Pro"),
+      makeGemini(geminiSecond, "DOOM Pro"),
       makeDeepSeek(true, "DOOM Pro"),
       makeDeepSeek(false, "DOOM Pro"),
       makeGemini(geminiFast, "DOOM Pro"),
@@ -172,16 +176,42 @@ function buildProviderChain(
       makeOpenRouter("DOOM Flash")
     );
   } else {
+    // Strongest free model first; lighter ones take over when its free quota runs out.
     list.push(
+      makeGemini(geminiPro, "DOOM Apex"),
+      makeGemini(geminiSecond, "DOOM Apex"),
       makeGroq("DOOM Apex"),
       makeGemini(geminiFast, "DOOM Apex"),
-      makeGemini(geminiPro, "DOOM Apex"),
       makeDeepSeek(false, "DOOM Apex"),
       makeOpenRouter("DOOM Apex")
     );
   }
 
   return list.filter((x): x is ProviderCandidate => x !== null);
+}
+
+/** One short non-streamed reply, used to plan research searches. */
+async function quickAsk(candidates: ProviderCandidate[], system: string, user: string): Promise<string> {
+  for (const c of candidates.slice(-3)) {
+    try {
+      const res = await fetch(c.url, {
+        method: "POST",
+        signal: AbortSignal.timeout(6000),
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${c.apiKey}`, ...(c.extraHeaders || {}) },
+        body: JSON.stringify({
+          model: c.model,
+          max_tokens: 400,
+          messages: [{ role: "system", content: system }, { role: "user", content: user }],
+        }),
+      });
+      if (!res.ok) continue;
+      const text = String((await res.json())?.choices?.[0]?.message?.content || "");
+      if (text.trim()) return text;
+    } catch {
+      // try the next engine
+    }
+  }
+  return "";
 }
 
 export async function POST(req: NextRequest) {
@@ -253,7 +283,13 @@ export async function POST(req: NextRequest) {
     let webSources: WebSource[] = [];
     let searchProvider = "none";
     const effectiveSearchMode = fastVoice ? "auto" : searchMode;
-    if (!forgeMode && shouldAutoSearch(lastPromptText, effectiveSearchMode)) {
+    let researchNotes = "";
+    if (!forgeMode && effectiveSearchMode === "research") {
+      const pack = await runResearch(lastPromptText, (system, user) => quickAsk(candidates, system, user));
+      webSources = pack.sources;
+      researchNotes = pack.notes;
+      searchProvider = "DOOM Research";
+    } else if (!forgeMode && effectiveSearchMode !== "research" && shouldAutoSearch(lastPromptText, effectiveSearchMode)) {
       const searchOut = await runLiveWebSearch(lastPromptText);
       webSources = searchOut.results;
       searchProvider = searchOut.provider;
@@ -321,7 +357,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (webSources.length > 0) {
+    if (!fastVoice) {
+      sysParts.push(
+        "QUALITY: work through hard questions carefully before answering, check calculations and code, say when you are unsure, and push back honestly when the user is mistaken."
+      );
+    }
+
+    if (researchNotes) {
+      sysParts.push(
+        `RESEARCH MATERIAL (pages read just now). Write a structured report: short answer first, then findings with [n] citations, where sources disagree, and what stays uncertain. Use only this material for current facts.\n${researchNotes}`
+      );
+    } else if (webSources.length > 0) {
       const formattedSources = webSources
         .map((s, idx) => `[${idx + 1}] ${s.title}\nURL: ${s.url}\nSnippet: ${s.snippet}`)
         .join("\n\n");

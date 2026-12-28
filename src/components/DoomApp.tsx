@@ -40,6 +40,7 @@ import {
   Trash2,
   Volume2,
   X,
+  Wrench,
 } from "lucide-react";
 import { BRAND } from "@/lib/brand";
 import {
@@ -53,7 +54,8 @@ import { extractMediaIntent } from "@/lib/intentRouter";
 import { extractTextFromPdfFile, resizeImageToDataUrl } from "@/lib/pdfExtract";
 import { extractArtifactFromContent } from "@/lib/artifactParser";
 import { OFFICE_EXT, extractOfficeText } from "@/lib/officeExtract";
-import { downloadCsv, downloadDocx, printAsPdf, tableToCsv } from "@/lib/exportReply";
+import { downloadChatPage, downloadDocx, downloadPptx, downloadXlsx, printAsPdf } from "@/lib/exportReply";
+import ToolsPanel from "./ToolsPanel";
 import {
   getNativeStatus,
   matchInstantOsCommand,
@@ -263,6 +265,7 @@ export default function DoomApp() {
   // Composer & Controls
   const [input, setInput] = useState("");
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [modelRoute, setModelRoute] = useState<ModelRoute>("auto");
   const [searchMode, setSearchMode] = useState<SearchMode>("auto");
   const [writingStyle, setWritingStyle] = useState<WritingStyle>("default");
@@ -659,7 +662,9 @@ export default function DoomApp() {
         video_url: msg.video_url || null,
         sources: msg.sources || [],
         search_verified: Boolean(msg.search_verified),
-        attachments: msg.attachments || [],
+        attachments: (msg.attachments || []).map((a) =>
+          a.name.startsWith("Google:") ? { ...a, textContent: undefined } : a
+        ),
         forge_artifact: msg.forge_artifact || null,
         created_at: msg.created_at,
       });
@@ -2030,6 +2035,15 @@ export default function DoomApp() {
 
               <button
                 type="button"
+                onClick={() => setToolsOpen(true)}
+                title="Tools: Gmail, Calendar, reminders, shortcuts"
+                className="doom-btn p-2 rounded-xl bg-[var(--bg-canvas)]/70 border border-[var(--border-glass)] text-[var(--text-muted)] hover:text-[var(--text-main)]"
+              >
+                <Wrench className="w-3.5 h-3.5" />
+              </button>
+
+              <button
+                type="button"
                 onClick={() => {
                   setSettingsTab("core");
                   setSettingsOpen(true);
@@ -2367,16 +2381,20 @@ export default function DoomApp() {
                                   >
                                     <FileText className="w-3.5 h-3.5" /> PDF
                                   </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => downloadPptx(msg.content)}
+                                    className="inline-flex items-center gap-1 hover:text-[var(--text-main)]"
+                                  >
+                                    <Download className="w-3.5 h-3.5" /> Slides
+                                  </button>
                                   {/^\s*\|.*\|\s*$/m.test(msg.content) && (
                                     <button
                                       type="button"
-                                      onClick={() => {
-                                        const csv = tableToCsv(msg.content);
-                                        if (csv) downloadCsv(csv);
-                                      }}
+                                      onClick={() => downloadXlsx(msg.content)}
                                       className="inline-flex items-center gap-1 hover:text-[var(--text-main)]"
                                     >
-                                      <Download className="w-3.5 h-3.5" /> Excel (CSV)
+                                      <Download className="w-3.5 h-3.5" /> Excel
                                     </button>
                                   )}
                                   <button
@@ -2522,7 +2540,7 @@ export default function DoomApp() {
                     <button
                       type="button"
                       onClick={() =>
-                        setSearchMode((m) => (m === "auto" ? "always" : m === "always" ? "off" : "auto"))
+                        setSearchMode((m) => (m === "auto" ? "always" : m === "always" ? "research" : m === "research" ? "off" : "auto"))
                       }
                       className={`doom-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] border ${
                         searchMode === "off"
@@ -3306,6 +3324,20 @@ export default function DoomApp() {
             </div>
           </div>
         </div>
+      )}
+      {toolsOpen && (
+        <ToolsPanel
+          onClose={() => setToolsOpen(false)}
+          input={input}
+          onInsert={setInput}
+          onDownloadChat={() => downloadChatPage(messages)}
+          onAttach={(name, text) =>
+            setAttachments((prev) => [
+              ...prev.filter((a) => a.name !== name),
+              { id: `att_${Date.now()}_${Math.random()}`, name, kind: "text", size: text.length, textContent: text },
+            ])
+          }
+        />
       )}
     </div>
   );

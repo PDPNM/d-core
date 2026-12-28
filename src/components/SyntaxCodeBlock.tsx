@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Check, ChevronDown, ChevronUp, Copy } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Copy, Play } from "lucide-react";
+import PythonRunner from "./PythonRunner";
 
 interface SyntaxCodeBlockProps {
   code: string;
@@ -52,6 +53,8 @@ function highlightLine(line: string): React.ReactNode[] {
 
 function SyntaxCodeBlockInner({ code, language = "text" }: SyntaxCodeBlockProps) {
   const [copied, setCopied] = useState(false);
+  const [running, setRunning] = useState<string | null>(null);
+  const isPython = /^(python|py)$/i.test(language);
   const lines = useMemo(() => code.replace(/\n$/, "").split("\n"), [code]);
   const isLong = lines.length > 28;
   const [collapsed, setCollapsed] = useState(isLong);
@@ -82,6 +85,15 @@ function SyntaxCodeBlockInner({ code, language = "text" }: SyntaxCodeBlockProps)
             >
               {collapsed ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
               {collapsed ? `Expand (${lines.length - 18} more)` : "Collapse"}
+            </button>
+          )}
+          {isPython && (
+            <button
+              type="button"
+              onClick={() => setRunning((r) => (r === null ? code : null))}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/5 hover:bg-white/10 text-sky-100 transition"
+            >
+              <Play className="w-3.5 h-3.5" /> {running === null ? "Run" : "Close output"}
             </button>
           )}
           <button
@@ -117,6 +129,7 @@ function SyntaxCodeBlockInner({ code, language = "text" }: SyntaxCodeBlockProps)
           </button>
         )}
       </div>
+      {running !== null && <PythonRunner code={running} />}
     </div>
   );
 }
