@@ -504,13 +504,14 @@ export default function DoomApp() {
 
   // System health diagnostics
   useEffect(() => {
-    fetch("/api/health")
+    getAuthHeaders()
+      .then((headers) => fetch("/api/health", { headers }))
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
-        if (d) setHealth(d as CloudHealth);
+        setHealth(d?.providers ? (d as CloudHealth) : null);
       })
       .catch(() => {});
-  }, []);
+  }, [getAuthHeaders, user]);
 
   // Load workspace from Supabase
   const loadWorkspaceData = useCallback(async () => {

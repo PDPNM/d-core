@@ -1,11 +1,15 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { verifyRequestAuth } from "@/lib/security";
 import { isR2Configured } from "@/lib/r2Storage";
 import type { CloudHealth } from "@/lib/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  // Which services are configured is only for signed-in, allowed users.
+  if (!(await verifyRequestAuth(req)).ok) return NextResponse.json({ ok: true });
+
   const health: CloudHealth = {
     ok: true,
     providers: {
