@@ -135,7 +135,7 @@ function buildProviderChain(
           maxTokens: fastVoice ? 240 : 6144,
           supportsVision: true,
           extraHeaders: {
-            "HTTP-Referer": "https://d-core.vercel.app",
+            "HTTP-Referer": "https://doom-core.vercel.app",
             "X-Title": BRAND.name,
           },
         }

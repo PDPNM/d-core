@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       doom_url:
-        description: "Your live DOOM Vercel URL (e.g. https://d-core.vercel.app)"
+        description: "Your live DOOM Vercel URL (e.g. https://doom-core.vercel.app)"
         required: true
-        default: "https://d-core.vercel.app"
+        default: "https://doom-core.vercel.app"
 
 jobs:
   build-windows-exe:
@@ -32,7 +32,7 @@ jobs:
           $url = $env:DOOM_URL.TrimEnd("/")
           if ($url -notmatch '^https://[A-Za-z0-9.-]+$') { throw "doom_url must look like https://name.vercel.app" }
           $cap = "src-tauri/capabilities/default.json"
-          (Get-Content $cap -Raw).Replace("https://d-core.vercel.app", $url) | Set-Content $cap -NoNewline
+          (Get-Content $cap -Raw).Replace("https://doom-core.vercel.app", $url) | Set-Content $cap -NoNewline
           (Get-Content desktop-shell/index.html -Raw) -replace '__DOOM_APP_URL__', $url | Set-Content desktop-shell/index.html -NoNewline
           Write-Host "Configured DOOM Windows app for $url"
 

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import SyntaxCodeBlock from "./SyntaxCodeBlock";
+import { normalizeMath } from "@/lib/mathText";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let katexLoader: Promise<any> | null = null;
@@ -104,7 +105,7 @@ function renderInline(text: string): React.ReactNode[] {
 }
 
 function renderMarkdownBlocks(segment: string, keyPrefix: string): React.ReactNode[] {
-  const lines = segment.split("\n");
+  const lines = normalizeMath(segment).split("\n");
   const blocks: React.ReactNode[] = [];
   let i = 0;
   let bIdx = 0;
@@ -233,13 +234,15 @@ function renderMarkdownBlocks(segment: string, keyPrefix: string): React.ReactNo
     }
 
     if (/^\d+\.\s+/.test(trimmed)) {
+      // Keep the model's numbering when a list is split by maths or paragraphs.
+      const first = parseInt(trimmed, 10);
       const items: string[] = [];
       while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
         items.push(lines[i].trim().replace(/^\d+\.\s+/, ""));
         i += 1;
       }
       blocks.push(
-        <ol key={`${keyPrefix}-ol-${bIdx++}`} className="my-2.5 pl-5 list-decimal space-y-1.5">
+        <ol key={`${keyPrefix}-ol-${bIdx++}`} start={first} className="my-2.5 pl-5 list-decimal space-y-1.5">
           {items.map((it, ii) => (
             <li key={ii} className="leading-relaxed">{renderInline(it)}</li>
           ))}

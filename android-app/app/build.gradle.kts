@@ -5,7 +5,7 @@ plugins {
 
 val doomUrl: String = (project.findProperty("DOOM_APP_URL") as String?)
     ?.takeIf { it.startsWith("http") }
-    ?: "https://d-core.vercel.app"
+    ?: "https://doom-core.vercel.app"
 
 android {
     namespace = "com.doom.apex"
