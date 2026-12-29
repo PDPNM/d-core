@@ -1790,6 +1790,21 @@ export default function DoomApp() {
 
       setErrorBanner(err instanceof Error ? err.message : "Request failed.");
       setLastFailedPrompt(rawPrompt);
+      // Keep whatever had already arrived instead of wiping it.
+      if (accText.trim()) {
+        const partialMsg: ChatMessage = {
+          ...placeholder,
+          content: `${accText}\n\n_Reply was cut off. Click Regenerate to try again._`,
+          reasoning: accReasoning || null,
+          engine: metaEngine,
+          model: metaEngine,
+          sources: metaSources,
+          search_verified: metaVerified,
+        };
+        setMessages((prev) => prev.map((m) => (m.id === assistantId ? partialMsg : m)));
+        persistMessage(partialMsg);
+        return accText;
+      }
       setMessages((prev) => prev.filter((m) => m.id !== assistantId));
       return "";
     } finally {

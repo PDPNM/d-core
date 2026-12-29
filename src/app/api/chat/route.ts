@@ -7,7 +7,7 @@ import { runLiveWebSearch, shouldAutoSearch } from "@/lib/webSearch";
 import type { ModelRoute, SearchMode, WebSource, WritingStyle } from "@/lib/types";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 interface IncomingAttachment {
   name: string;

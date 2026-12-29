@@ -25,7 +25,9 @@ export function shouldAutoSearch(prompt: string, mode: "auto" | "always" | "off"
 
   const freshSignals =
     /\b(today|latest|news|headline|headlines|current|now|2025|2026|2027|price|stock|weather|score|match|who is|ceo|president|prime minister|released|launch|update|taken|exist|exists|available|trademark|registered|startup|company|brand|domain|website|linkedin|vs|compare|best|near me)\b/i;
-  return freshSignals.test(text);
+  // Hindi questions, in Devanagari or typed in English letters (\b does not work with Devanagari).
+  const hindiFresh = /आज|ताज़ा|ताजा|खबर|समाचार|मौसम|राष्ट्रपति|प्रधानमंत्री|\b(aaj|khabar|samachar|mausam|taaza|taza|rashtrapati|pradhan ?mantri)\b/i;
+  return freshSignals.test(text) || hindiFresh.test(text);
 }
 
 function isNewsQuery(q: string): boolean {

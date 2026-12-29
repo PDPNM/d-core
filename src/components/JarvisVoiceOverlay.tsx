@@ -393,6 +393,8 @@ export default function JarvisVoiceOverlay({
           if (sid !== sessionIdRef.current) return;
           const ctxBits = [
             BRAND.voiceIdentity,
+            `Current date and time (India): ${new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "full", timeStyle: "short" })}.`,
+            "For news, current office holders, weather, prices, scores or anything recent, use Google Search before answering.",
             `LANGUAGE REQUIREMENT: ${lang.replyRule}`,
             propsRef.current.memories.length
               ? `User memories: ${propsRef.current.memories.slice(0, 8).join("; ")}`
@@ -415,6 +417,7 @@ export default function JarvisVoiceOverlay({
                   },
                 },
                 systemInstruction: { parts: [{ text: ctxBits }] },
+                tools: [{ googleSearch: {} }],
                 inputAudioTranscription: {},
                 outputAudioTranscription: {},
                 realtimeInputConfig: {
