@@ -40,7 +40,6 @@ const STYLE_PROMPTS: Record<WritingStyle, string> = {
   explanatory:
     "Teach clearly step-by-step with concrete examples, mental models, and edge cases.",
   formal: "Use polished, executive-ready business prose.",
-  replica: "Mirror the user's personal voice profile faithfully.",
 };
 
 const FORGE_SYSTEM_RULES = `
@@ -319,8 +318,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (style === "replica" && replicaVoice?.trim()) {
-      sysParts.push(`USER PERSONAL VOICE PROFILE:\n${replicaVoice.slice(0, 2500)}`);
+    if (typeof replicaVoice === "string" && replicaVoice.trim()) {
+      sysParts.push(
+        `HOW THIS USER TALKS (learned from earlier chats). Reply in the same language mix and vibe, like a close friend would, without forcing slang or letting it lower accuracy or honesty:\n${replicaVoice.slice(0, 2500)}`
+      );
     }
 
     if (typeof customInstructions === "string" && customInstructions.trim()) {
@@ -334,7 +335,7 @@ export async function POST(req: NextRequest) {
     if (Array.isArray(memories) && memories.length > 0) {
       sysParts.push(
         `PERSISTENT USER MEMORIES:\n${memories
-          .slice(0, 25)
+          .slice(0, 40)
           .map((m) => `- ${String(m).slice(0, 300)}`)
           .join("\n")}`
       );

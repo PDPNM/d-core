@@ -194,6 +194,11 @@ function pilotConfirmReason(step: { action: string; text?: string; key?: string 
   return "";
 }
 
+/** Facts typed by hand go first, so the server's cap drops learned ones before them. */
+function memoriesForChat(items: MemoryItem[]): string[] {
+  return [...items.filter((m) => m.category !== "auto"), ...items.filter((m) => m.category === "auto")].map((m) => m.content);
+}
+
 export default function DoomApp() {
   const supabase = useMemo(() => getSupabaseClient(), []);
 
@@ -318,6 +323,34 @@ export default function DoomApp() {
     setCustomInstructions(value);
     try {
       localStorage.setItem("doom_custom_instructions", value);
+    } catch {
+      // storage unavailable
+    }
+  };
+
+  // Auto-learning: every few typed or spoken messages, DOOM updates how you talk and what it knows.
+  const [autoLearn, setAutoLearn] = useState(true);
+  const learnBufferRef = useRef<string[]>([]);
+  const learningRef = useRef(false);
+
+  useEffect(() => {
+    try {
+      setAutoLearn(localStorage.getItem("doom_auto_learn") !== "off");
+    } catch {
+      // storage unavailable
+    }
+  }, []);
+
+  // One person's unsent messages must never be learned into another account.
+  useEffect(() => {
+    learnBufferRef.current = [];
+  }, [user?.id]);
+
+  const toggleAutoLearn = (on: boolean) => {
+    setAutoLearn(on);
+    if (!on) learnBufferRef.current = [];
+    try {
+      localStorage.setItem("doom_auto_learn", on ? "on" : "off");
     } catch {
       // storage unavailable
     }
@@ -1277,6 +1310,63 @@ export default function DoomApp() {
   );
 
   // Voice turn commit & sub-second fast voice turn (also executes OS commands!)
+  const learnFromMessage = useCallback(
+    async (text: string) => {
+      if (!autoLearn || incognito || !supabase || !user || !text.trim()) return;
+      learnBufferRef.current = [...learnBufferRef.current, text.slice(0, 600)].slice(-12);
+      const asked = /\b(remember|yaad (rakh|rakhna))\b/i.test(text);
+      if (learningRef.current || (learnBufferRef.current.length < 4 && !asked)) return;
+
+      learningRef.current = true;
+      const samples = learnBufferRef.current;
+      learnBufferRef.current = [];
+      try {
+        const res = await fetch("/api/learn", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...(await getAuthHeaders()) },
+          body: JSON.stringify({ samples, style: replicaVoice, facts: memories.map((m) => m.content) }),
+        });
+        if (!res.ok) throw new Error("learn failed");
+        const data = (await res.json()) as { style?: string; facts?: string[] };
+
+        if (data.style) {
+          setReplicaVoice(data.style);
+          await supabase.from("user_profiles").upsert({
+            user_id: user.id,
+            replica_voice: data.style,
+            updated_at: new Date().toISOString(),
+          });
+        }
+
+        const known = new Set(memories.map((m) => m.content.toLowerCase()));
+        const fresh: MemoryItem[] = (data.facts || [])
+          .filter((f) => !known.has(f.toLowerCase()))
+          .map((content) => ({
+            id: crypto.randomUUID(),
+            content,
+            category: "auto",
+            created_at: new Date().toISOString(),
+          }));
+        if (fresh.length === 0) return;
+        const { error } = await supabase
+          .from("memories")
+          .insert(fresh.map((m) => ({ id: m.id, user_id: user.id, content: m.content, category: m.category })));
+        if (error) return;
+
+        // Keep only the 30 newest learned facts so they never crowd out the ones typed by hand.
+        const old = [...fresh, ...memories.filter((m) => m.category === "auto")].slice(30).map((m) => m.id);
+        if (old.length > 0) await supabase.from("memories").delete().in("id", old);
+        setMemories((prev) => [...fresh, ...prev.filter((m) => !old.includes(m.id))]);
+      } catch {
+        // keep the messages and try again after the next one
+        learnBufferRef.current = [...samples, ...learnBufferRef.current].slice(-12);
+      } finally {
+        learningRef.current = false;
+      }
+    },
+    [autoLearn, incognito, supabase, user, getAuthHeaders, replicaVoice, memories]
+  );
+
   const commitVoiceTurn = useCallback(
     async (userText: string, assistantText: string, engineLabel: string) => {
       let threadId = incognito ? "incognito" : activeThreadId;
@@ -1322,8 +1412,9 @@ export default function DoomApp() {
       setMessages((prev) => [...prev, uMsg, aMsg]);
       persistMessage(uMsg);
       persistMessage(aMsg);
+      if (engineLabel !== "DOOM Pilot") void learnFromMessage(userText);
     },
-    [activeProjectId, activeThreadId, incognito, persistMessage, supabase, user]
+    [activeProjectId, activeThreadId, incognito, learnFromMessage, persistMessage, supabase, user]
   );
 
   const runFastVoiceTurn = useCallback(
@@ -1370,7 +1461,8 @@ export default function DoomApp() {
           voiceLanguageRule,
           systemPrompt: activeProject?.system_prompt || "",
           files: activeProjFiles.map((f) => ({ name: f.name, content: f.content })),
-          memories: incognito ? [] : memories.map((m) => m.content),
+          memories: incognito ? [] : memoriesForChat(memories),
+          replicaVoice: incognito ? "" : replicaVoice,
           customInstructions,
         }),
       });
@@ -1407,6 +1499,7 @@ export default function DoomApp() {
     [
       activeProjectId,
       commitVoiceTurn,
+      replicaVoice,
       customInstructions,
       incognito,
       executePilotCommand,
@@ -1502,6 +1595,7 @@ export default function DoomApp() {
     setSending(true);
     setStatusLabel("Thinking...");
     persistMessage(userMsg);
+    if (overridePrompt === undefined) void learnFromMessage(rawPrompt);
 
     const authHeaders = await getAuthHeaders();
 
@@ -1658,10 +1752,10 @@ export default function DoomApp() {
           searchMode,
           forgeMode: isForge,
           systemPrompt: activeProject?.system_prompt || "",
-          replicaVoice,
+          replicaVoice: incognito ? "" : replicaVoice,
           customInstructions,
           files: activeProjFiles.map((f) => ({ name: f.name, content: f.content })),
-          memories: incognito ? [] : memories.map((m) => m.content),
+          memories: incognito ? [] : memoriesForChat(memories),
           existingForge: currentForge
             ? {
                 title: currentForge.title,
@@ -2591,7 +2685,6 @@ export default function DoomApp() {
                       <option value="concise" className="bg-[#081020]">Concise</option>
                       <option value="explanatory" className="bg-[#081020]">Explanatory</option>
                       <option value="formal" className="bg-[#081020]">Formal</option>
-                      <option value="replica" className="bg-[#081020]">My Replica</option>
                     </select>
                   </div>
 
@@ -3023,7 +3116,7 @@ export default function DoomApp() {
                 [
                   ["core", "Core & Voice"],
                   ["projects", "Projects"],
-                  ["memory", "Memory & Replica"],
+                  ["memory", "Memory & Learning"],
                   ["status", "System Status"],
                 ] as const
               ).map(([id, label]) => (
@@ -3196,16 +3289,22 @@ export default function DoomApp() {
                   </div>
 
                   <div className="space-y-2">
-                    <div className="text-xs font-semibold">Personal Replica Voice</div>
+                    <label className="flex items-center gap-2 text-xs font-semibold">
+                      <input type="checkbox" checked={autoLearn} onChange={(e) => toggleAutoLearn(e.target.checked)} />
+                      Auto-learn from my chats
+                    </label>
+                    <div className="text-[11px] text-[var(--text-muted)]">
+                      DOOM picks up how you talk and lasting facts about you. Incognito chats are never learned. Edit or delete anything below.
+                    </div>
                     <textarea
-                      rows={3}
+                      rows={5}
                       value={replicaVoice}
                       onChange={(e) => setReplicaVoice(e.target.value)}
-                      placeholder="Describe how you write or paste 2-3 short samples..."
+                      placeholder="Fills itself as you chat..."
                       className="w-full p-3 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)] text-xs focus:outline-none"
                     />
                     <button type="button" onClick={handleSaveReplicaVoice} className="px-4 py-1.5 rounded-xl bg-[var(--accent)] text-slate-950 font-semibold text-xs">
-                      {replicaSavedNotice ? "Saved!" : "Save Voice Profile"}
+                      {replicaSavedNotice ? "Saved!" : "Save"}
                     </button>
                   </div>
 

@@ -1,7 +1,7 @@
 export type ThemeMode = "dark" | "light";
 export type WorkspaceMode = "home" | "canvas" | "verify" | "studio" | "pilot";
 export type ModelRoute = "auto" | "fast" | "pro" | "vision";
-export type WritingStyle = "default" | "concise" | "explanatory" | "formal" | "replica";
+export type WritingStyle = "default" | "concise" | "explanatory" | "formal";
 export type SearchMode = "auto" | "always" | "research" | "off";
 export type ArtifactType = "html" | "react" | "svg" | "mermaid" | "csv" | "markdown" | "code";
 
