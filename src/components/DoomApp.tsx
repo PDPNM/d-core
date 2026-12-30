@@ -3102,7 +3102,7 @@ export default function DoomApp() {
                 <div>
                   <h3 className="text-base font-serif font-semibold">{BRAND.name} Settings</h3>
                   <p className="text-[11px] text-[var(--text-muted)]">
-                    Built &amp; owned by {BRAND.creator} · Est. {BRAND.foundedDate}
+                    {BRAND.identityLine} · Est. {BRAND.foundedDate}
                   </p>
                 </div>
               </div>

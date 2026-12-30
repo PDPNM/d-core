@@ -1,6 +1,6 @@
 # DOOM v7 — Electric Cobalt Sovereign Spatial AI OS
 
-Built & owned by **Parth Mehta** (Est. December 2026).
+Created and owned by Deepsi Mehta, ACCA student and founder. (Est. December 2026)
 
 ## Included in This Release
 - **Pure Electric Cobalt Blue Spatial OS (Zero Green):** Unified normal buttons with hover tooltips, click spring animations, and signature mode-open animations across **Home**, **Canvas**, **Verify**, **Studio**, **Pilot**, **Visual History Filmstrip**, and **DOOM Voice**.
