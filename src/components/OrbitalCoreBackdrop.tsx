@@ -168,7 +168,7 @@ export default function OrbitalCoreBackdrop({
 
       const isLight = curTheme === "light";
       const sprite = isLight ? lightSprite : darkSprite;
-      const masterAlpha = isSubtle ? (isLight ? 0.28 : 0.34) : 1;
+      const masterAlpha = isSubtle ? (isLight ? 0.16 : 0.2) : 1;
       const cx = width * 0.5 + mouse.x;
       const cy = height * 0.44 + mouse.y;
       const baseDim = Math.min(width, height * 1.15);

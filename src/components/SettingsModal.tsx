@@ -102,19 +102,19 @@ export default function SettingsModal({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xl max-h-[85vh] flex flex-col rounded-3xl border border-[var(--border-glass)] bg-[var(--bg-glass-strong)] shadow-2xl overflow-hidden"
+            className="w-full max-w-xl max-h-[85vh] flex flex-col rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-panel)] shadow-2xl overflow-hidden"
           >
             <div className="px-6 py-4 border-b border-[var(--border-glass)] flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <DoomLogo size={28} theme={theme} />
                 <div>
                   <h3 className="text-base font-serif font-semibold">{BRAND.name} Settings</h3>
-                  <p className="text-[11px] text-[var(--text-muted)]">
+                  <p className="text-xs text-[var(--text-muted)]">
                     {BRAND.identityLine} · Est. {BRAND.foundedDate}
                   </p>
                 </div>
               </div>
-              <button type="button" onClick={() => setSettingsOpen(false)} className="p-1.5 rounded-lg hover:bg-white/5">
+              <button type="button" onClick={() => setSettingsOpen(false)} className="p-1.5 rounded-lg hover:bg-[var(--accent-soft)]">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -122,10 +122,10 @@ export default function SettingsModal({
             <div className="px-6 pt-3 flex gap-3 border-b border-[var(--border-glass)] text-xs overflow-x-auto no-scrollbar">
               {(
                 [
-                  ["core", "Core & Voice"],
+                  ["core", "General"],
                   ["projects", "Projects"],
-                  ["memory", "Memory & Learning"],
-                  ["status", "System Status"],
+                  ["memory", "Memory"],
+                  ["status", "Status"],
                 ] as const
               ).map(([id, label]) => (
                 <button
@@ -150,8 +150,8 @@ export default function SettingsModal({
                     <div className="flex items-center gap-3">
                       <DoomLogo size={42} thinking={previewThinking} theme={theme} />
                       <div>
-                        <div className="text-xs font-semibold">DOOM Cipher Animation</div>
-                        <div className="text-[11px] text-[var(--text-muted)]">Cobalt Dual-D rotation while thinking</div>
+                        <div className="text-xs font-semibold">Logo animation</div>
+                        <div className="text-xs text-[var(--text-muted)]">Plays while DOOM is thinking</div>
                       </div>
                     </div>
                     <button type="button" onClick={() => setPreviewThinking((v) => !v)} className="px-3 py-1 rounded-lg border border-[var(--border-glass)] text-xs">
@@ -164,7 +164,7 @@ export default function SettingsModal({
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <div className="flex items-center gap-2 text-xs font-semibold">
                         <Volume2 className="w-4 h-4 text-[var(--accent)]" />
-                        <span>DOOM Voice &amp; Language</span>
+                        <span>Voice and language</span>
                       </div>
                       <select
                         value={voiceLangCode}
@@ -172,7 +172,7 @@ export default function SettingsModal({
                         className="px-2.5 py-1 rounded-lg bg-[var(--bg-glass)] border border-[var(--border-glass)] text-xs focus:outline-none"
                       >
                         {VOICE_LANGUAGES.map((l) => (
-                          <option key={l.code} value={l.code} className="bg-[#081020]">
+                          <option key={l.code} value={l.code} className="bg-[var(--bg-panel)]">
                             {l.label} ({l.nativeLabel})
                           </option>
                         ))}
@@ -196,7 +196,7 @@ export default function SettingsModal({
                             <div className="text-xs font-semibold text-[var(--text-main)]">
                               {g === "female" ? "Female" : "Male"} · {vp.displayName}
                             </div>
-                            <div className="text-[11px] text-[var(--text-muted)]">{vp.tagline}</div>
+                            <div className="text-xs text-[var(--text-muted)]">{vp.tagline}</div>
                           </button>
                         );
                       })}
@@ -207,15 +207,15 @@ export default function SettingsModal({
                     <div className="flex items-center gap-2.5">
                       <Radio className={`w-4 h-4 text-[var(--accent)] ${wakeWordOn ? "animate-pulse" : ""}`} />
                       <div>
-                        <div className="text-xs font-semibold">Hands-Free &ldquo;Hey DOOM&rdquo;</div>
-                        <div className="text-[11px] text-[var(--text-muted)]">Wakes DOOM Voice automatically</div>
+                        <div className="text-xs font-semibold">Hands-free &ldquo;Hey DOOM&rdquo;</div>
+                        <div className="text-xs text-[var(--text-muted)]">Say it to open Voice</div>
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={() => setWakeWordOn((w) => !w)}
                       className={`px-3 py-1 rounded-lg text-xs font-semibold ${
-                        wakeWordOn ? "bg-[var(--accent)] text-slate-950" : "bg-white/10"
+                        wakeWordOn ? "bg-[var(--accent)] text-[var(--on-accent)]" : "bg-[var(--accent-soft)]"
                       }`}
                     >
                       {wakeWordOn ? "ON" : "OFF"}
@@ -228,7 +228,7 @@ export default function SettingsModal({
                 <div className="space-y-4">
                   <form onSubmit={handleCreateProject} className="space-y-2.5 p-3.5 rounded-2xl bg-[var(--bg-canvas)] border border-[var(--border-glass)]">
                     <div className="text-xs font-semibold flex items-center gap-1.5 text-[var(--accent)]">
-                      <FolderPlus className="w-4 h-4" /> Create Project Vault
+                      <FolderPlus className="w-4 h-4" /> New project
                     </div>
                     <input
                       required
@@ -250,14 +250,14 @@ export default function SettingsModal({
                       placeholder="Custom instructions for this project..."
                       className="w-full px-3 py-2 rounded-xl bg-[var(--bg-glass)] border border-[var(--border-glass)] text-xs focus:outline-none"
                     />
-                    <button type="submit" className="w-full py-2 rounded-xl bg-[var(--accent)] text-slate-950 font-semibold text-xs">
+                    <button type="submit" className="w-full py-2 rounded-xl bg-[var(--accent)] text-[var(--on-accent)] font-semibold text-xs">
                       Create Project
                     </button>
                   </form>
 
                   <div className="space-y-1.5">
                     {activeProjectId && (
-                      <button type="button" onClick={() => { startNewChat(null); setSettingsOpen(false); }} className="w-full text-left px-3 py-2 rounded-xl text-xs text-[var(--text-muted)] hover:bg-white/5">
+                      <button type="button" onClick={() => { startNewChat(null); setSettingsOpen(false); }} className="w-full text-left px-3 py-2 rounded-xl text-xs text-[var(--text-muted)] hover:bg-[var(--accent-soft)]">
                         ← Switch back to All Conversations
                       </button>
                     )}
@@ -276,7 +276,7 @@ export default function SettingsModal({
                         }`}
                       >
                         <span>{p.name}</span>
-                        <span className="text-[11px] opacity-75">{(projectFiles[p.id] || []).length} files</span>
+                        <span className="text-xs opacity-75">{(projectFiles[p.id] || []).length} files</span>
                       </button>
                     ))}
                   </div>
@@ -301,7 +301,7 @@ export default function SettingsModal({
                       <input type="checkbox" checked={autoLearn} onChange={(e) => toggleAutoLearn(e.target.checked)} />
                       Auto-learn from my chats
                     </label>
-                    <div className="text-[11px] text-[var(--text-muted)]">
+                    <div className="text-xs text-[var(--text-muted)]">
                       DOOM picks up how you talk and lasting facts about you. Incognito chats are never learned. Edit or delete anything below.
                     </div>
                     <textarea
@@ -311,13 +311,13 @@ export default function SettingsModal({
                       placeholder="Fills itself as you chat..."
                       className="w-full p-3 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)] text-xs focus:outline-none"
                     />
-                    <button type="button" onClick={handleSaveReplicaVoice} className="px-4 py-1.5 rounded-xl bg-[var(--accent)] text-slate-950 font-semibold text-xs">
+                    <button type="button" onClick={handleSaveReplicaVoice} className="px-4 py-1.5 rounded-xl bg-[var(--accent)] text-[var(--on-accent)] font-semibold text-xs">
                       {replicaSavedNotice ? "Saved!" : "Save"}
                     </button>
                   </div>
 
                   <div className="space-y-2.5 pt-3 border-t border-[var(--border-glass)]">
-                    <div className="text-xs font-semibold">Persistent Memory ({memories.length})</div>
+                    <div className="text-xs font-semibold">Saved memory ({memories.length})</div>
                     <div className="flex gap-2">
                       <input
                         value={newMemoryText}
@@ -328,7 +328,7 @@ export default function SettingsModal({
                         placeholder="Add a fact DOOM should always remember..."
                         className="flex-1 px-3 py-2 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)] text-xs focus:outline-none"
                       />
-                      <button type="button" onClick={handleAddMemory} className="px-4 py-2 rounded-xl bg-[var(--accent)] text-slate-950 font-semibold text-xs">
+                      <button type="button" onClick={handleAddMemory} className="px-4 py-2 rounded-xl bg-[var(--accent)] text-[var(--on-accent)] font-semibold text-xs">
                         Add
                       </button>
                     </div>
@@ -344,27 +344,30 @@ export default function SettingsModal({
                     </div>
                   </div>
                   {supabase && user && <DeleteAccount supabase={supabase} onDeleted={handleSignOut} />}
-                  <a href="/privacy" className="block text-[11px] text-[var(--text-muted)] underline">Privacy policy</a>
+                  <a href="/privacy" className="block text-xs text-[var(--text-muted)] underline">Privacy policy</a>
                 </div>
               )}
 
+              {settingsTab === "status" && !health && (
+                <p className="text-xs text-[var(--text-muted)]">Status could not be loaded. Please try again later.</p>
+              )}
               {settingsTab === "status" && health && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                   {[
-                    ["DOOM Flash Engine", health.providers.groq || health.providers.deepseek],
-                    ["DOOM Pro & Studio Engine", health.providers.gemini || health.providers.deepseek],
-                    ["DOOM Vision Core", health.providers.gemini || health.providers.openrouter],
-                    ["DOOM Real-Time Voice", health.voice.geminiLive || health.voice.groqVoice],
-                    ["DOOM Live Web Index", health.search.serper || health.search.tavily || health.search.firecrawl],
-                    ["DOOM Visual Studio", health.media.cloudflareFlux || health.media.fal || health.media.pollinations],
-                    ["DOOM Media Vault", health.media.r2Storage],
-                    ["DOOM Security Shield", health.security.supabaseAuth],
+                    ["Fast answers", health.providers.groq || health.providers.deepseek],
+                    ["Pro answers and Studio", health.providers.gemini || health.providers.deepseek],
+                    ["Reading images", health.providers.gemini || health.providers.openrouter],
+                    ["Live voice", health.voice.geminiLive || health.voice.groqVoice],
+                    ["Web search", health.search.serper || health.search.tavily || health.search.firecrawl],
+                    ["Creating images", health.media.cloudflareFlux || health.media.fal || health.media.pollinations],
+                    ["Saving images", health.media.r2Storage],
+                    ["Sign-in protection", health.security.supabaseAuth],
                   ].map(([label, ok]) => (
                     <div key={String(label)} className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)]">
                       <span>{String(label)}</span>
-                      <span className={`inline-flex items-center gap-1.5 text-[10px] font-mono ${ok ? "text-sky-400" : "text-[var(--text-muted)]"}`}>
-                        <span className={`w-2 h-2 rounded-full ${ok ? "bg-sky-400" : "bg-white/20"}`} />
-                        {ok ? "ONLINE" : "STANDBY"}
+                      <span className={`inline-flex items-center gap-1.5 text-xs font-mono ${ok ? "text-[var(--accent)]" : "text-[var(--text-muted)]"}`}>
+                        <span className={`w-2 h-2 rounded-full ${ok ? "bg-sky-400" : "bg-[var(--border-strong)]"}`} />
+                        {ok ? "Ready" : "Not available"}
                       </span>
                     </div>
                   ))}
@@ -382,7 +385,7 @@ export default function SettingsModal({
                     <LogOut className="w-3.5 h-3.5" /> Sign out
                   </button>
                 )}
-                <button type="button" onClick={() => setSettingsOpen(false)} className="px-4 py-2 rounded-xl bg-[var(--accent)] text-slate-950 font-semibold text-xs">
+                <button type="button" onClick={() => setSettingsOpen(false)} className="px-4 py-2 rounded-xl bg-[var(--accent)] text-[var(--on-accent)] font-semibold text-xs">
                   Done
                 </button>
               </div>

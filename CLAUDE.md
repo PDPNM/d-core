@@ -53,10 +53,10 @@ If `supabase/schema.sql` changes, the database tests in `.github/workflows/check
 - Not tested: live site end to end, Google sign-in, new APK/EXE on real devices.
 - Before public release: add the APK signing key; check Google's Limited Use rules before sending Gmail/Drive text to free AI tiers.
 
-## Open UI fixes
-1. Too many voice buttons on Home: keep the mic and one Voice button.
-2. Hide developer text from users (env variable names in Tools, GitHub Actions in Pilot).
-3. Raise 9-11px text to at least 12px.
-4. Make the Tools panel solid.
-5. Pilot: command box first, permissions folded below.
-6. Use plainer wording than "Sovereign OS", "Verify Council", "visual filmstrip".
+## UI writing and layout rules
+- Text is never smaller than 12px (`text-xs`).
+- Plain words only: no developer terms, env names or build steps in the interface.
+- Home has one mic and one Voice button (top bar).
+- Dialogs use the solid `--bg-panel`. Text on accent buttons uses `--on-accent`.
+- Pilot: command box first, permissions folded below.
+- Check every screen at 360px, 390px and 1280px, in dark and light.

@@ -74,7 +74,7 @@ function SyntaxCodeBlockInner({ code, language = "text" }: SyntaxCodeBlockProps)
     <div className="my-3 rounded-xl overflow-hidden border border-[var(--border-glass)] bg-[#070d1c] text-[#e4eeff]">
       <div className="flex items-center justify-between px-3.5 py-2 border-b border-white/10 bg-[#0b1429] text-xs">
         <span className="font-mono uppercase tracking-wider text-sky-400">
-          {language || "code"} · {lines.length} lines
+          {language || "code"} · {lines.length} {lines.length === 1 ? "line" : "lines"}
         </span>
         <div className="flex items-center gap-2">
           {isLong && (

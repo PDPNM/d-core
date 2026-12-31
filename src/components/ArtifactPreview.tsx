@@ -239,10 +239,10 @@ export default function ArtifactPreview({
         setRuntimeError(null);
         setReloadNonce((n) => n + 1);
       } else {
-        setRuntimeError(data.error || "Auto-Heal could not resolve this error.");
+        setRuntimeError(data.error || "Could not fix this error.");
       }
     } catch {
-      setRuntimeError("Network error while running Auto-Heal.");
+      setRuntimeError("Network error. Please try again.");
     } finally {
       setHealing(false);
     }
@@ -252,7 +252,7 @@ export default function ArtifactPreview({
     <div className="flex flex-col h-full bg-[var(--bg-glass-strong)] border-l border-[var(--border-glass)]">
       <div className="flex items-center justify-between gap-2 flex-wrap px-3 sm:px-4 py-2.5 sm:py-3 border-b border-[var(--border-glass)]">
         <div className="min-w-0 flex items-center gap-2">
-          <span className="px-2 py-0.5 rounded-md text-[10px] font-mono uppercase tracking-wider bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--border-strong)]">
+          <span className="px-2 py-0.5 rounded-md text-xs font-mono uppercase tracking-wider bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--border-strong)]">
             {artifact.type}
           </span>
           <h3 className="text-sm font-semibold truncate text-[var(--text-main)]">
@@ -265,7 +265,7 @@ export default function ArtifactPreview({
               className="text-xs rounded-md bg-[var(--bg-elevated)] border border-[var(--border-glass)] px-1.5 py-0.5 text-[var(--text-muted)]"
             >
               {artifacts.map((a, idx) => (
-                <option key={a.id} value={a.id} className="bg-[#081020]">
+                <option key={a.id} value={a.id} className="bg-[var(--bg-panel)]">
                   v{idx + 1} · {a.title.slice(0, 18)}
                 </option>
               ))}
@@ -333,10 +333,10 @@ export default function ArtifactPreview({
             type="button"
             onClick={handleAutoHeal}
             disabled={healing}
-            className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[var(--accent)] text-slate-950 font-semibold text-xs hover:brightness-110 disabled:opacity-50 transition"
+            className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[var(--accent)] text-[var(--on-accent)] font-semibold text-xs hover:brightness-110 disabled:opacity-50 transition"
           >
             <Sparkles className="w-3.5 h-3.5" />
-            {healing ? "Healing..." : "Auto-Heal"}
+            {healing ? "Fixing..." : "Fix it"}
           </button>
         </div>
       )}

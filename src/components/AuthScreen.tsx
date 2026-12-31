@@ -87,7 +87,7 @@ export default function AuthScreen({
             <button
               type="submit"
               disabled={authSubmitting}
-              className="doom-btn w-full py-2.5 rounded-xl bg-[var(--accent)] hover:brightness-110 text-slate-950 font-semibold text-sm disabled:opacity-50"
+              className="doom-btn w-full py-2.5 rounded-xl bg-[var(--accent)] hover:brightness-110 text-[var(--on-accent)] font-semibold text-sm disabled:opacity-50"
             >
               {authSubmitting
                 ? "Signing in..."
@@ -97,7 +97,7 @@ export default function AuthScreen({
             </button>
           </form>
 
-          <a href="/privacy" className="block text-center text-[11px] text-[var(--text-muted)] underline">Privacy policy</a>
+          <a href="/privacy" className="block text-center text-xs text-[var(--text-muted)] underline">Privacy policy</a>
           <p className="text-center text-xs text-[var(--text-muted)]">
             {authMode === "signin" ? "New to DOOM?" : "Already have an account?"}{" "}
             <button

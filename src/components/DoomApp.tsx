@@ -98,6 +98,7 @@ import DoomLogo from "./DoomLogo";
 import RichMessageBody from "./RichMessageBody";
 import ArtifactPreview from "./ArtifactPreview";
 import JarvisVoiceOverlay from "./JarvisVoiceOverlay";
+import NavTabs from "./NavTabs";
 import SpatialCanvas from "./SpatialCanvas";
 import PilotWorkspace from "./PilotWorkspace";
 import OrbitalCoreBackdrop from "./OrbitalCoreBackdrop";
@@ -112,37 +113,24 @@ const EVERYDAY_PROMPTS = [
   "Summarize today's top tech news",
 ];
 
-const NAV_TABS: Array<{ id: WorkspaceMode; label: string; tipTitle: string; tipDesc: string }> = [
-  {
-    id: "home",
-    label: "Home",
-    tipTitle: "Home · Main Workspace",
-    tipDesc: "Chat, attach PDFs or screenshots, create images, and get instant answers.",
-  },
-  {
-    id: "canvas",
-    label: "Canvas",
-    tipTitle: "Canvas · Per-Chat Visual Board",
-    tipDesc: "Each chat keeps its own separate draggable board of idea cards and branches.",
-  },
-  {
-    id: "verify",
-    label: "Verify",
-    tipTitle: "Verify · 3-Mind Fact Check",
-    tipDesc: "Drafts, cross-checks claims on the live web, and scores final accuracy.",
-  },
-  {
-    id: "studio",
-    label: "Studio",
-    tipTitle: "Studio · Auto-Healing 3D & Code",
-    tipDesc: "Builds and previews live 3D websites, React apps, and diagrams with 1-click Auto-Heal.",
-  },
-  {
-    id: "pilot",
-    label: "Pilot",
-    tipTitle: "Pilot · Windows & Android Control",
-    tipDesc: "Auto-starts on boot, runs in background, opens apps, and follows voice commands safely.",
-  },
+const SEARCH_LABEL = { auto: "Web", always: "Web always", research: "Research", off: "Web off" } as const;
+
+const VERIFY_EXAMPLES = [
+  "Humans use only 10% of their brain",
+  "The Great Wall of China is visible from space",
+  "Honey never goes bad",
+];
+
+const VERIFY_STEPS = [
+  ["First answer", "DOOM drafts what it believes is true."],
+  ["What is doubtful", "It checks that draft against live web sources and flags weak points."],
+  ["Verdict", "You get a clear answer, a confidence score and the links."],
+];
+
+const STUDIO_IDEAS = [
+  { label: "3D crystal", prompt: "Build a 3D Cobalt Blue orbital crystal core in Three.js with OrbitControls and speed slider" },
+  { label: "Budget calculator", prompt: "Build an interactive monthly budget & savings calculator in React" },
+  { label: "Animated diagram", prompt: "Create an animated SVG system architecture diagram for an AI OS" },
 ];
 
 function toSovereignEngineLabel(raw?: string): string {
@@ -303,6 +291,7 @@ export default function DoomApp() {
   const [newMemoryText, setNewMemoryText] = useState("");
   const [replicaSavedNotice, setReplicaSavedNotice] = useState(false);
   const [health, setHealth] = useState<CloudHealth | null>(null);
+  const [moreActionsId, setMoreActionsId] = useState<string | null>(null);
   const [reportTargetId, setReportTargetId] = useState<string | null>(null);
   const [reportReason, setReportReason] = useState("Inaccurate or hallucinated answer");
   const [reportSent, setReportSent] = useState(false);
@@ -424,6 +413,10 @@ export default function DoomApp() {
           setPilotStepNote("Pilot stopped immediately by Escape.");
         } else if (historyOpen) {
           setHistoryOpen(false);
+        } else {
+          setToolsOpen(false);
+          setSettingsOpen(false);
+          setReportTargetId(null);
         }
       }
     };
@@ -1800,7 +1793,7 @@ export default function DoomApp() {
             if (parsed.type === "sources" && Array.isArray(parsed.sources)) {
               metaSources = parsed.sources;
               metaVerified = metaSources.length > 0;
-              setStatusLabel("Verified live sources · Writing...");
+              setStatusLabel("Found web sources · Writing...");
               scheduleFlush();
             } else if (parsed.type === "meta") {
               metaEngine = toSovereignEngineLabel(parsed.engine);
@@ -2057,7 +2050,8 @@ export default function DoomApp() {
                 <button
                   type="button"
                   onClick={() => setHistoryOpen((o) => !o)}
-                  className={`doom-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium border ${
+                  aria-label="Chat history"
+                  className={`doom-btn inline-flex items-center gap-1.5 p-2 sm:px-2.5 sm:py-1.5 rounded-xl text-xs font-medium border ${
                     historyOpen
                       ? "bg-[var(--accent-soft)] border-[var(--border-strong)] text-[var(--accent)]"
                       : "bg-[var(--bg-canvas)]/70 border-[var(--border-glass)] text-[var(--text-muted)] hover:text-[var(--text-main)]"
@@ -2065,23 +2059,23 @@ export default function DoomApp() {
                 >
                   <History className="w-3.5 h-3.5" />
                   <span className="hidden sm:inline">History</span>
-                  <span className="text-[10px] font-mono opacity-75">{threads.length}</span>
+                  <span className="hidden sm:inline font-mono opacity-75">{threads.length}</span>
                 </button>
                 <div className="doom-tip-box hidden md:block">
-                  <div className="text-[11px] font-semibold text-[var(--accent)]">Visual History Gallery</div>
-                  <p className="text-[11px] text-[var(--text-muted)] mt-0.5 leading-snug">
-                    Browse saved chats as clean cards — each chat opens with its own Canvas board.
+                  <div className="text-xs font-semibold text-[var(--accent)]">Chat history</div>
+                  <p className="text-xs text-[var(--text-muted)] mt-0.5 leading-snug">
+                    Open, search, pin or rename your saved chats.
                   </p>
                 </div>
               </div>
             </div>
 
             {/* Right: Theme + Settings + Voice */}
-            <div className="flex items-center gap-1.5 shrink-0 md:order-3">
+            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0 md:order-3">
               <button
                 type="button"
                 onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
-                title="Toggle Cobalt Dark / Alabaster Ice Light"
+                title="Switch between dark and light"
                 className="doom-btn p-2 rounded-xl bg-[var(--bg-canvas)]/70 border border-[var(--border-glass)] text-[var(--text-muted)] hover:text-[var(--text-main)]"
               >
                 {theme === "dark" ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
@@ -2112,56 +2106,26 @@ export default function DoomApp() {
                 <button
                   type="button"
                   onClick={() => setJarvisOpen(true)}
-                  className="doom-btn inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-[var(--accent)] text-slate-950 font-semibold text-xs"
+                  className="doom-btn inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-[var(--accent)] text-[var(--on-accent)] font-semibold text-xs"
                 >
                   <AudioLines className="w-3.5 h-3.5" />
                   <span>Voice</span>
                 </button>
                 <div className="doom-tip-box hidden md:block" style={{ left: "auto", right: 0, transform: "none" }}>
-                  <div className="text-[11px] font-semibold text-[var(--accent)]">DOOM Voice</div>
-                  <p className="text-[11px] text-[var(--text-muted)] mt-0.5 leading-snug">
-                    Sub-second real-time voice conversation &amp; hands-free spoken commands.
+                  <div className="text-xs font-semibold text-[var(--accent)]">DOOM Voice</div>
+                  <p className="text-xs text-[var(--text-muted)] mt-0.5 leading-snug">
+                    Talk to DOOM out loud, or give it a command.
                   </p>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Center / Mobile Row 2: Full-Width 5-Column Grid on Mobile, Centered Pill on Laptop */}
-          <nav className="grid grid-cols-5 md:flex items-center gap-1 p-1 rounded-xl bg-[var(--bg-canvas)]/75 border border-[var(--border-glass)] overflow-visible w-full md:w-auto md:order-2">
-            {NAV_TABS.map((t) => {
-              const active = mode === t.id;
-              return (
-                <div key={t.id} className="doom-tip-wrap min-w-0 md:shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setMode(t.id)}
-                    className={`doom-btn w-full md:w-auto px-1.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium whitespace-nowrap text-center ${
-                      active
-                        ? "bg-[var(--accent)] text-slate-950 font-semibold shadow-sm shadow-sky-400/30"
-                        : "text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-white/5"
-                    }`}
-                  >
-                    {t.label}
-                    {t.id === "canvas" && activeCanvasNodes.length > 0 && (
-                      <span className={`ml-0.5 sm:ml-1 text-[9px] sm:text-[10px] font-mono ${active ? "text-slate-950/75" : "text-[var(--accent)]"}`}>
-                        {activeCanvasNodes.length}
-                      </span>
-                    )}
-                    {t.id === "studio" && artifacts.length > 0 && (
-                      <span className={`ml-0.5 sm:ml-1 text-[9px] sm:text-[10px] font-mono ${active ? "text-slate-950/75" : "text-[var(--accent)]"}`}>
-                        {artifacts.length}
-                      </span>
-                    )}
-                  </button>
-                  <div className="doom-tip-box hidden md:block">
-                    <div className="text-[11px] font-semibold text-[var(--accent)]">{t.tipTitle}</div>
-                    <p className="text-[11px] text-[var(--text-muted)] mt-0.5 leading-snug">{t.tipDesc}</p>
-                  </div>
-                </div>
-              );
-            })}
-          </nav>
+          <NavTabs
+            mode={mode}
+            onChange={setMode}
+            counts={{ canvas: activeCanvasNodes.length, studio: artifacts.length }}
+          />
         </div>
       </header>
 
@@ -2214,15 +2178,12 @@ export default function DoomApp() {
                     </span>
                   </div>
 
-                  <div className="space-y-1.5 px-2">
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-mono uppercase tracking-[0.18em] bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--border-strong)]">
-                      {BRAND.name} · {BRAND.subtitle} READY
-                    </span>
+                  <div className="hero-copy space-y-2 px-2">
                     <h1 className="text-2xl sm:text-4xl font-serif font-semibold tracking-tight pt-0.5 leading-tight">
                       What can <span className="text-[var(--accent)]">{BRAND.name}</span> help with today?
                     </h1>
                     <p className="text-xs sm:text-sm text-[var(--text-muted)] max-w-md mx-auto leading-relaxed">
-                      Ask anything, pin insights to this chat&apos;s Canvas, verify facts live, build 3D apps in Studio, or steer your OS with Pilot.
+                      Ask anything, save ideas to Canvas, check facts, build apps in Studio, or control your device with Pilot.
                     </p>
                   </div>
                 </div>
@@ -2272,21 +2233,21 @@ export default function DoomApp() {
                                 className="w-full p-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-strong)] text-sm focus:outline-none"
                               />
                               <div className="flex justify-end gap-2">
-                                <button type="button" onClick={() => setEditingMsgId(null)} className="px-2.5 py-1 text-xs rounded-lg bg-white/5">Cancel</button>
-                                <button type="button" onClick={() => handleCommitEdit(msg.id)} className="px-3 py-1 text-xs rounded-lg bg-[var(--accent)] text-slate-950 font-semibold">Resend</button>
+                                <button type="button" onClick={() => setEditingMsgId(null)} className="px-2.5 py-1 text-xs rounded-lg bg-[var(--accent-soft)]">Cancel</button>
+                                <button type="button" onClick={() => handleCommitEdit(msg.id)} className="px-3 py-1 text-xs rounded-lg bg-[var(--accent)] text-[var(--on-accent)] font-semibold">Resend</button>
                               </div>
                             </div>
                           ) : isUser ? (
-                            <div className="group">
+                            <div className="group relative">
                               <p className="text-[15px] leading-relaxed whitespace-pre-wrap">{msg.content}</p>
-                              <div className="mt-1 flex justify-end opacity-0 group-hover:opacity-100 transition">
+                              <div className="mt-1 md:mt-0 md:absolute md:right-0 md:top-full md:pt-3 flex justify-end md:opacity-0 md:group-hover:opacity-100 focus-within:opacity-100 transition">
                                 <button
                                   type="button"
                                   onClick={() => {
                                     setEditingMsgId(msg.id);
                                     setEditingText(msg.content);
                                   }}
-                                  className="inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)] hover:text-[var(--accent)]"
+                                  className="inline-flex items-center gap-1 text-xs text-[var(--text-muted)] hover:text-[var(--accent)]"
                                 >
                                   <Edit3 className="w-3 h-3" /> Edit
                                 </button>
@@ -2321,7 +2282,7 @@ export default function DoomApp() {
                                       href={s.url}
                                       target="_blank"
                                       rel="noopener noreferrer"
-                                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] bg-[var(--accent-soft)] hover:brightness-110 text-[var(--accent)] border border-[var(--border-strong)] max-w-[230px]"
+                                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs bg-[var(--accent-soft)] hover:brightness-110 text-[var(--accent)] border border-[var(--border-strong)] max-w-[230px]"
                                     >
                                       <Globe className="w-3 h-3 shrink-0" />
                                       <span className="truncate">{s.title}</span>
@@ -2372,7 +2333,7 @@ export default function DoomApp() {
                                   <Layers className="w-5 h-5 text-[var(--accent)] shrink-0" />
                                   <div>
                                     <div className="text-sm font-semibold">{msg.forge_artifact.title}</div>
-                                    <div className="text-[11px] text-[var(--accent)]">
+                                    <div className="text-xs text-[var(--accent)]">
                                       Open live {msg.forge_artifact.type.toUpperCase()} preview in Studio
                                     </div>
                                   </div>
@@ -2380,7 +2341,7 @@ export default function DoomApp() {
                               )}
 
                               {!(isLastAssistant && sending) && msg.content && (
-                                <div className="flex flex-wrap items-center gap-2.5 pt-1 text-[11px] text-[var(--text-muted)]">
+                                <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5 pt-1 text-xs text-[var(--text-muted)]">
                                   <span className="font-mono px-2 py-0.5 rounded-md bg-[var(--bg-glass)] border border-[var(--border-glass)]">
                                     {toSovereignEngineLabel(msg.engine)}
                                   </span>
@@ -2403,7 +2364,7 @@ export default function DoomApp() {
                                       className="inline-flex items-center gap-1 hover:text-[var(--accent)]"
                                     >
                                       <GitBranch className="w-3.5 h-3.5" />
-                                      {pinnedNoticeId === msg.id ? "Pinned to Canvas!" : "+ Pin to Canvas"}
+                                      {pinnedNoticeId === msg.id ? "Pinned to Canvas!" : "Pin to Canvas"}
                                     </button>
                                   )}
                                   <button
@@ -2414,53 +2375,6 @@ export default function DoomApp() {
                                     <Volume2 className={`w-3.5 h-3.5 ${speakingMsgId === msg.id ? "text-[var(--accent)]" : ""}`} />
                                     {speakingMsgId === msg.id ? "Stop" : "Listen"}
                                   </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => downloadDocx(msg.content)}
-                                    className="inline-flex items-center gap-1 hover:text-[var(--text-main)]"
-                                  >
-                                    <Download className="w-3.5 h-3.5" /> Word
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      if (!printAsPdf(msg.content)) setErrorBanner("Allow pop-ups to save this reply as PDF.");
-                                    }}
-                                    className="inline-flex items-center gap-1 hover:text-[var(--text-main)]"
-                                  >
-                                    <FileText className="w-3.5 h-3.5" /> PDF
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => downloadPptx(msg.content)}
-                                    className="inline-flex items-center gap-1 hover:text-[var(--text-main)]"
-                                  >
-                                    <Download className="w-3.5 h-3.5" /> Slides
-                                  </button>
-                                  {/^\s*\|.*\|\s*$/m.test(msg.content) && (
-                                    <button
-                                      type="button"
-                                      onClick={() => downloadXlsx(msg.content)}
-                                      className="inline-flex items-center gap-1 hover:text-[var(--text-main)]"
-                                    >
-                                      <Download className="w-3.5 h-3.5" /> Excel
-                                    </button>
-                                  )}
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      const idx = messages.findIndex((m) => m.id === msg.id);
-                                      const question = messages.slice(0, idx).reverse().find((m) => m.role === "user")?.content || "";
-                                      const claim = `Fact-check this answer. Question: ${question.slice(0, 300)}\nAnswer: ${msg.content.slice(0, 850)}`;
-                                      setVerifyInput(claim);
-                                      setVerifyReport(null);
-                                      setMode("verify");
-                                      runVerifyCouncil(claim);
-                                    }}
-                                    className="inline-flex items-center gap-1 hover:text-[var(--accent)]"
-                                  >
-                                    <ShieldCheck className="w-3.5 h-3.5" /> Double-check
-                                  </button>
                                   {isLastAssistant && (
                                     <button type="button" onClick={handleRegenerate} className="inline-flex items-center gap-1 hover:text-[var(--text-main)]">
                                       <RefreshCw className="w-3.5 h-3.5" /> Regenerate
@@ -2468,11 +2382,71 @@ export default function DoomApp() {
                                   )}
                                   <button
                                     type="button"
-                                    onClick={() => setReportTargetId(msg.id)}
-                                    className="inline-flex items-center gap-1 hover:text-amber-400 ml-auto"
+                                    aria-expanded={moreActionsId === msg.id}
+                                    onClick={() => setMoreActionsId((id) => (id === msg.id ? null : msg.id))}
+                                    className="inline-flex items-center gap-1 hover:text-[var(--text-main)]"
                                   >
-                                    <Flag className="w-3 h-3" /> Report
+                                    <ChevronDown className={`w-3.5 h-3.5 transition-transform ${moreActionsId === msg.id ? "rotate-180" : ""}`} />
+                                    {moreActionsId === msg.id ? "Less" : "More"}
                                   </button>
+                                  {moreActionsId === msg.id && (
+                                    <div className="basis-full flex flex-wrap items-center gap-x-3 gap-y-2.5 px-3 py-2 rounded-xl border border-[var(--border-glass)] bg-[var(--bg-glass)]">
+                                      <button
+                                        type="button"
+                                        onClick={() => downloadDocx(msg.content)}
+                                        className="inline-flex items-center gap-1 hover:text-[var(--text-main)]"
+                                      >
+                                        <Download className="w-3.5 h-3.5" /> Word
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          if (!printAsPdf(msg.content)) setErrorBanner("Allow pop-ups to save this reply as PDF.");
+                                        }}
+                                        className="inline-flex items-center gap-1 hover:text-[var(--text-main)]"
+                                      >
+                                        <FileText className="w-3.5 h-3.5" /> PDF
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => downloadPptx(msg.content)}
+                                        className="inline-flex items-center gap-1 hover:text-[var(--text-main)]"
+                                      >
+                                        <Download className="w-3.5 h-3.5" /> Slides
+                                      </button>
+                                      {/^\s*\|.*\|\s*$/m.test(msg.content) && (
+                                        <button
+                                          type="button"
+                                          onClick={() => downloadXlsx(msg.content)}
+                                          className="inline-flex items-center gap-1 hover:text-[var(--text-main)]"
+                                        >
+                                          <Download className="w-3.5 h-3.5" /> Excel
+                                        </button>
+                                      )}
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const idx = messages.findIndex((m) => m.id === msg.id);
+                                          const question = messages.slice(0, idx).reverse().find((m) => m.role === "user")?.content || "";
+                                          const claim = `Fact-check this answer. Question: ${question.slice(0, 300)}\nAnswer: ${msg.content.slice(0, 850)}`;
+                                          setVerifyInput(claim);
+                                          setVerifyReport(null);
+                                          setMode("verify");
+                                          runVerifyCouncil(claim);
+                                        }}
+                                        className="inline-flex items-center gap-1 hover:text-[var(--accent)]"
+                                      >
+                                        <ShieldCheck className="w-3.5 h-3.5" /> Double-check
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setReportTargetId(msg.id)}
+                                        className="inline-flex items-center gap-1 hover:text-amber-400"
+                                      >
+                                        <Flag className="w-3 h-3" /> Report
+                                      </button>
+                                    </div>
+                                  )}
                                 </div>
                               )}
                             </div>
@@ -2509,7 +2483,7 @@ export default function DoomApp() {
                       key={p}
                       type="button"
                       onClick={() => sendMessage(p)}
-                      className="doom-btn shrink-0 whitespace-nowrap px-3 py-1.5 rounded-full text-[11.5px] sm:text-xs bg-[var(--bg-glass)] border border-[var(--border-glass)] hover:border-[var(--border-strong)] text-[var(--text-muted)] hover:text-[var(--text-main)]"
+                      className="doom-btn shrink-0 whitespace-nowrap px-3 py-1.5 rounded-full text-xs bg-[var(--bg-glass)] border border-[var(--border-glass)] hover:border-[var(--border-strong)] text-[var(--text-muted)] hover:text-[var(--text-main)]"
                     >
                       {p}
                     </button>
@@ -2554,7 +2528,7 @@ export default function DoomApp() {
                 />
 
                 <div className="px-3 pb-2.5 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 flex-wrap">
+                  <div className="flex items-center gap-1 sm:gap-1.5 flex-wrap">
                     <input
                       ref={fileInputRef}
                       type="file"
@@ -2570,7 +2544,7 @@ export default function DoomApp() {
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
                       title="Attach PDF, Word, Excel, PowerPoint, image or code file"
-                      className="doom-btn p-2 rounded-xl hover:bg-white/5 text-[var(--text-muted)] hover:text-[var(--text-main)]"
+                      className="doom-btn p-2 rounded-xl hover:bg-[var(--accent-soft)] text-[var(--text-muted)] hover:text-[var(--text-main)]"
                     >
                       <Paperclip className="w-4 h-4" />
                     </button>
@@ -2578,12 +2552,13 @@ export default function DoomApp() {
                     <select
                       value={modelRoute}
                       onChange={(e) => setModelRoute(e.target.value as ModelRoute)}
-                      className="text-[11px] font-medium rounded-xl px-2 py-1 bg-transparent border border-[var(--border-glass)] text-[var(--text-muted)] focus:outline-none"
+                      aria-label="Model"
+                      className="w-[68px] sm:w-auto text-xs font-medium rounded-xl px-2 py-1 bg-transparent border border-[var(--border-glass)] text-[var(--text-muted)] focus:outline-none"
                     >
-                      <option value="auto" className="bg-[#081020]">DOOM Apex</option>
-                      <option value="fast" className="bg-[#081020]">DOOM Flash</option>
-                      <option value="pro" className="bg-[#081020]">DOOM Pro</option>
-                      <option value="vision" className="bg-[#081020]">DOOM Vision</option>
+                      <option value="auto" className="bg-[var(--bg-panel)]">Auto</option>
+                      <option value="fast" className="bg-[var(--bg-panel)]">Fast</option>
+                      <option value="pro" className="bg-[var(--bg-panel)]">Pro</option>
+                      <option value="vision" className="bg-[var(--bg-panel)]">Vision</option>
                     </select>
 
                     <button
@@ -2591,13 +2566,15 @@ export default function DoomApp() {
                       onClick={() =>
                         setSearchMode((m) => (m === "auto" ? "always" : m === "always" ? "research" : m === "research" ? "off" : "auto"))
                       }
-                      className={`doom-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] border ${
+                      title="Web search: auto, always, research or off"
+                      className={`doom-btn inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-xl text-xs whitespace-nowrap border ${
                         searchMode === "off"
-                          ? "border-transparent text-[var(--text-muted)] hover:bg-white/5"
+                          ? "border-transparent text-[var(--text-muted)] hover:bg-[var(--accent-soft)]"
                           : "border-[var(--border-strong)] bg-[var(--accent-soft)] text-[var(--accent)]"
                       }`}
                     >
-                      <Globe className="w-3.5 h-3.5" />
+                      <Globe className="hidden sm:block w-3.5 h-3.5" />
+                      <span className="sm:hidden">{SEARCH_LABEL[searchMode]}</span>
                       <span className="hidden sm:inline">Web: {searchMode}</span>
                     </button>
 
@@ -2606,25 +2583,26 @@ export default function DoomApp() {
                       onClick={toggleIncognito}
                       title="Incognito: chat is not saved and memory is not used. Starts a new chat."
                       aria-pressed={incognito}
-                      className={`doom-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] border ${
+                      className={`doom-btn inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-xl text-xs border ${
                         incognito
                           ? "border-[var(--border-strong)] bg-[var(--accent-soft)] text-[var(--accent)]"
-                          : "border-transparent text-[var(--text-muted)] hover:bg-white/5"
+                          : "border-transparent text-[var(--text-muted)] hover:bg-[var(--accent-soft)]"
                       }`}
                     >
-                      <Ghost className="w-3.5 h-3.5" />
-                      <span className={incognito ? "" : "hidden sm:inline"}>{incognito ? "Incognito ON" : "Incognito"}</span>
+                      <Ghost className="hidden sm:block w-3.5 h-3.5" />
+                      <span>Incognito</span>
                     </button>
 
                     <select
                       value={writingStyle}
                       onChange={(e) => setWritingStyle(e.target.value as WritingStyle)}
-                      className="hidden sm:block text-[11px] rounded-xl px-2 py-1 bg-transparent border border-[var(--border-glass)] text-[var(--text-muted)] focus:outline-none"
+                      aria-label="Writing style"
+                      className="hidden sm:block text-xs rounded-xl px-2 py-1 bg-transparent border border-[var(--border-glass)] text-[var(--text-muted)] focus:outline-none"
                     >
-                      <option value="default" className="bg-[#081020]">Default</option>
-                      <option value="concise" className="bg-[#081020]">Concise</option>
-                      <option value="explanatory" className="bg-[#081020]">Explanatory</option>
-                      <option value="formal" className="bg-[#081020]">Formal</option>
+                      <option value="default" className="bg-[var(--bg-panel)]">Default</option>
+                      <option value="concise" className="bg-[var(--bg-panel)]">Concise</option>
+                      <option value="explanatory" className="bg-[var(--bg-panel)]">Explanatory</option>
+                      <option value="formal" className="bg-[var(--bg-panel)]">Formal</option>
                     </select>
                   </div>
 
@@ -2636,7 +2614,7 @@ export default function DoomApp() {
                       className={`doom-btn p-2 rounded-xl ${
                         listening
                           ? "bg-red-500/20 text-red-400 animate-pulse"
-                          : "hover:bg-white/5 text-[var(--text-muted)] hover:text-[var(--text-main)]"
+                          : "hover:bg-[var(--accent-soft)] text-[var(--text-muted)] hover:text-[var(--text-main)]"
                       }`}
                     >
                       {listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
@@ -2656,7 +2634,7 @@ export default function DoomApp() {
                         type="button"
                         onClick={() => sendMessage()}
                         disabled={!input.trim() && attachments.length === 0}
-                        className="doom-btn p-2 rounded-xl bg-[var(--accent)] hover:brightness-110 text-slate-950 disabled:opacity-40"
+                        className="doom-btn p-2 rounded-xl bg-[var(--accent)] hover:brightness-110 text-[var(--on-accent)] disabled:opacity-40"
                         title="Send"
                       >
                         <ArrowUp className="w-4 h-4 stroke-[2.5]" />
@@ -2691,15 +2669,15 @@ export default function DoomApp() {
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div>
                     <h2 className="text-lg font-serif font-semibold flex items-center gap-2">
-                      <ShieldCheck className="w-5 h-5 text-[var(--accent)]" /> DOOM Verify Council
+                      <ShieldCheck className="w-5 h-5 text-[var(--accent)]" /> Verify a claim
                     </h2>
                     <p className="text-xs text-[var(--text-muted)]">
-                      Cross-checks any claim, news item, or research question across 3 reasoning passes and live web sources.
+                      DOOM looks it up on the live web, questions its own answer, then gives you a verdict.
                     </p>
                   </div>
                   {verifyReport && (
                     <div className="px-3.5 py-1.5 rounded-xl bg-[var(--accent-soft)] border border-[var(--border-strong)] text-xs font-mono font-bold text-[var(--accent)]">
-                      CONFIDENCE: {verifyReport.confidence}%
+                      Confidence: {verifyReport.confidence}%
                     </div>
                   )}
                 </div>
@@ -2714,39 +2692,73 @@ export default function DoomApp() {
                   <input
                     value={verifyInput}
                     onChange={(e) => setVerifyInput(e.target.value)}
-                    placeholder="Enter a claim, stat, or live news question to verify..."
+                    placeholder="Type or paste a claim..."
                     className="flex-1 min-w-0 px-4 py-2.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)] focus:border-[var(--border-strong)] text-sm focus:outline-none"
                   />
                   <button
                     type="submit"
                     disabled={verifying || !verifyInput.trim()}
-                    className="doom-btn px-5 py-2.5 rounded-xl bg-[var(--accent)] text-slate-950 font-semibold text-xs disabled:opacity-45 shrink-0"
+                    className="doom-btn px-5 py-2.5 rounded-xl bg-[var(--accent)] text-[var(--on-accent)] font-semibold text-xs disabled:opacity-45 shrink-0"
                   >
-                    {verifying ? "Auditing..." : "Verify Now"}
+                    {verifying ? "Checking..." : "Check it"}
                   </button>
                 </form>
 
                 {verifyError && <p className="text-xs text-red-400">{verifyError}</p>}
               </div>
 
+              {!verifyReport && (
+                <div className="space-y-5">
+                  <div className="space-y-2">
+                    <h3 className="text-xs font-semibold text-[var(--text-muted)]">Try one of these</h3>
+                    <div className="flex flex-wrap gap-2">
+                      {VERIFY_EXAMPLES.map((claim) => (
+                        <button
+                          key={claim}
+                          type="button"
+                          disabled={verifying}
+                          onClick={() => setVerifyInput(claim)}
+                          className="doom-btn px-3 py-2 rounded-xl text-xs text-left bg-[var(--bg-glass)] border border-[var(--border-glass)] hover:border-[var(--border-strong)] disabled:opacity-40"
+                        >
+                          {claim}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <ol className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    {VERIFY_STEPS.map(([title, body], i) => (
+                      <li key={title} className="rounded-2xl border border-[var(--border-glass)] bg-[var(--bg-glass)] p-4 flex gap-3">
+                        <span className="w-6 h-6 shrink-0 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-xs font-semibold flex items-center justify-center">
+                          {i + 1}
+                        </span>
+                        <div className="space-y-0.5">
+                          <div className="text-sm font-semibold">{title}</div>
+                          <p className="text-xs text-[var(--text-muted)]">{body}</p>
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              )}
+
               {verifyReport && (
                 <div className="space-y-4">
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
                     <div className="rounded-2xl border border-[var(--border-glass)] bg-[var(--bg-glass)] p-4 space-y-2">
-                      <div className="text-[11px] font-mono uppercase tracking-wider text-sky-400">
-                        1 · Architect Draft
+                      <div className="text-xs font-mono uppercase tracking-wider text-sky-400">
+                        1 · First answer
                       </div>
                       <p className="text-xs leading-relaxed text-[var(--text-main)]">{verifyReport.architect}</p>
                     </div>
                     <div className="rounded-2xl border border-[var(--border-glass)] bg-[var(--bg-glass)] p-4 space-y-2">
-                      <div className="text-[11px] font-mono uppercase tracking-wider text-indigo-400">
-                        2 · Skeptic Audit
+                      <div className="text-xs font-mono uppercase tracking-wider text-indigo-400">
+                        2 · What is doubtful
                       </div>
                       <p className="text-xs leading-relaxed text-[var(--text-main)]">{verifyReport.skeptic}</p>
                     </div>
                     <div className="rounded-2xl border border-[var(--border-strong)] bg-[var(--accent-soft)] p-4 space-y-2">
-                      <div className="text-[11px] font-mono uppercase tracking-wider text-[var(--accent)]">
-                        3 · Verified Verdict ({verifyReport.confidence}%)
+                      <div className="text-xs font-mono uppercase tracking-wider text-[var(--accent)]">
+                        3 · Verdict
                       </div>
                       <p className="text-xs leading-relaxed text-[var(--text-main)] font-medium">
                         {verifyReport.verdict}
@@ -2756,8 +2768,8 @@ export default function DoomApp() {
 
                   {verifyReport.sources.length > 0 && (
                     <div className="rounded-2xl border border-[var(--border-glass)] bg-[var(--bg-glass)] p-4 space-y-2">
-                      <div className="text-[11px] font-mono uppercase tracking-wider text-[var(--accent)]">
-                        Corroborating Live Web Sources ({verifyReport.sources.length})
+                      <div className="text-xs font-mono uppercase tracking-wider text-[var(--accent)]">
+                        Web sources ({verifyReport.sources.length})
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         {verifyReport.sources.map((s, idx) => (
@@ -2769,7 +2781,7 @@ export default function DoomApp() {
                             className="p-2.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)] hover:border-[var(--border-strong)] transition"
                           >
                             <div className="text-xs font-semibold text-[var(--accent)] truncate">{s.title}</div>
-                            <p className="text-[11px] text-[var(--text-muted)] line-clamp-2 mt-0.5">{s.snippet}</p>
+                            <p className="text-xs text-[var(--text-muted)] line-clamp-2 mt-0.5">{s.snippet}</p>
                           </a>
                         ))}
                       </div>
@@ -2798,25 +2810,22 @@ export default function DoomApp() {
                   <Layers className="w-7 h-7" />
                 </div>
                 <div className="space-y-1">
-                  <h2 className="text-xl font-serif font-semibold">DOOM Auto-Healing Studio</h2>
+                  <h2 className="text-xl font-serif font-semibold">What do you want to build?</h2>
                   <p className="text-xs text-[var(--text-muted)] max-w-md">
-                    Build live 3D Three.js worlds, interactive React apps, calculators, or SVG diagrams. Any runtime error is caught and fixed in 1 click.
+                    Describe a website, app, 3D scene or diagram in Home and it opens here, live. If it breaks, one click fixes it. Or start with one of these:
                   </p>
                 </div>
                 <div className="flex flex-wrap justify-center gap-2">
-                  {[
-                    "Build a 3D Cobalt Blue orbital crystal core in Three.js with OrbitControls and speed slider",
-                    "Build an interactive monthly budget & savings calculator in React",
-                    "Create an animated SVG system architecture diagram for an AI OS",
-                  ].map((prompt) => (
+                  {STUDIO_IDEAS.map(({ label, prompt }) => (
                     <button
-                      key={prompt}
+                      key={label}
                       type="button"
+                      title={prompt}
                       onClick={() => sendMessage(prompt, undefined, true)}
                       className="doom-btn px-3.5 py-2 rounded-xl text-xs bg-[var(--bg-glass)] border border-[var(--border-glass)] hover:border-[var(--border-strong)] text-[var(--text-main)]"
                     >
                       <Sparkles className="w-3.5 h-3.5 inline mr-1.5 text-[var(--accent)]" />
-                      {prompt.slice(0, 48)}...
+                      {label}
                     </button>
                   ))}
                 </div>
@@ -2875,35 +2884,32 @@ export default function DoomApp() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="enter-drawer w-full max-w-5xl rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-glass-strong)] p-5 shadow-2xl space-y-4"
+            className="enter-drawer w-full max-w-5xl rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-panel)] p-5 shadow-2xl space-y-4"
           >
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <div className="flex items-center gap-2">
                 <History className="w-4 h-4 text-[var(--accent)]" />
-                <h3 className="text-sm font-semibold">Visual Chat History</h3>
-                <span className="text-xs text-[var(--text-muted)]">
-                  · Every chat saves its own messages &amp; Canvas board
-                </span>
+                <h3 className="text-sm font-semibold">Chat history</h3>
               </div>
 
-              <div className="flex items-center gap-2">
-                <div className="relative">
+              <div className="flex items-center gap-2 w-full sm:w-auto">
+                <div className="relative flex-1 min-w-0">
                   <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-[var(--text-muted)]" />
                   <input
                     value={historySearch}
                     onChange={(e) => setHistorySearch(e.target.value)}
                     placeholder="Search chats and messages..."
-                    className="pl-8 pr-3 py-1.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)] text-xs focus:outline-none focus:border-[var(--border-strong)]"
+                    className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)] text-xs focus:outline-none focus:border-[var(--border-strong)]"
                   />
                 </div>
                 <button
                   type="button"
                   onClick={() => startNewChat(activeProjectId)}
-                  className="doom-btn inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[var(--accent)] text-slate-950 font-semibold text-xs"
+                  className="doom-btn shrink-0 whitespace-nowrap inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[var(--accent)] text-[var(--on-accent)] font-semibold text-xs"
                 >
                   <Plus className="w-3.5 h-3.5" /> New Chat
                 </button>
-                <button type="button" onClick={() => setHistoryOpen(false)} className="p-1.5 rounded-xl hover:bg-white/10">
+                <button type="button" onClick={() => setHistoryOpen(false)} title="Close" className="shrink-0 p-1.5 rounded-xl hover:bg-[var(--accent-soft)]">
                   <X className="w-4 h-4" />
                 </button>
               </div>
@@ -2911,7 +2917,7 @@ export default function DoomApp() {
 
             {filteredThreads.length === 0 ? (
               <p className="text-xs text-center text-[var(--text-muted)] py-8">
-                No saved conversations yet. Start chatting to build your visual filmstrip.
+                {historySearch ? "No chats match your search." : "No saved chats yet. They will show up here once you start one."}
               </p>
             ) : (
               <div className="flex gap-3 overflow-x-auto no-scrollbar pb-2">
@@ -2936,11 +2942,11 @@ export default function DoomApp() {
                     >
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between gap-1">
-                          <span className="text-[10px] font-mono text-[var(--accent)]">
+                          <span className="text-xs font-mono text-[var(--accent)]">
                             {cardCount} canvas {cardCount === 1 ? "card" : "cards"}
                           </span>
                           <div className="flex items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
-                            <button type="button" onClick={() => toggleStarThread(t)} className="p-1 rounded hover:bg-white/10" title="Pin">
+                            <button type="button" onClick={() => toggleStarThread(t)} className="p-1 rounded hover:bg-[var(--accent-soft)]" title="Pin">
                               <Pin className={`w-3 h-3 ${t.starred ? "text-[var(--accent)]" : "text-[var(--text-muted)]"}`} />
                             </button>
                             <button
@@ -2949,7 +2955,7 @@ export default function DoomApp() {
                                 setRenamingThreadId(t.id);
                                 setRenamingTitle(t.title);
                               }}
-                              className="p-1 rounded hover:bg-white/10 text-[var(--text-muted)]"
+                              className="p-1 rounded hover:bg-[var(--accent-soft)] text-[var(--text-muted)]"
                               title="Rename"
                             >
                               <Edit3 className="w-3 h-3" />
@@ -2978,7 +2984,7 @@ export default function DoomApp() {
                         )}
                       </div>
 
-                      <div className="text-[10px] text-[var(--text-muted)] flex items-center justify-between">
+                      <div className="text-xs text-[var(--text-muted)] flex items-center justify-between">
                         <span>{new Date(t.updated_at || t.created_at).toLocaleDateString()}</span>
                         {isActive && <span className="text-[var(--accent)] font-semibold">Active</span>}
                       </div>
@@ -3077,7 +3083,7 @@ export default function DoomApp() {
               pilotAbortRef.current = true;
               setPilotRunning(false);
             }}
-            className="px-2.5 py-1 rounded-lg bg-slate-950 text-sky-300 text-[11px] font-bold hover:bg-slate-900"
+            className="px-2.5 py-1 rounded-lg bg-slate-950 text-sky-300 text-xs font-bold hover:bg-slate-900"
           >
             STOP (ESC)
           </button>
@@ -3087,14 +3093,14 @@ export default function DoomApp() {
       {/* RISKY ACTION CONFIRMATION MODAL FOR PILOT */}
       {pendingPilotConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75">
-          <div className="w-full max-w-sm rounded-2xl border border-sky-400/50 bg-[var(--bg-glass-strong)] p-5 space-y-4 shadow-2xl">
+          <div className="w-full max-w-sm rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-panel)] p-5 space-y-4 shadow-2xl">
             <h3 className="text-base font-semibold text-[var(--accent)]">Confirm Pilot Action</h3>
             <p className="text-xs text-[var(--text-main)] leading-relaxed">{pendingPilotConfirm.prompt}</p>
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => pendingPilotConfirm.resolve(false)} className="px-3.5 py-1.5 rounded-xl text-xs bg-white/10">
+              <button type="button" onClick={() => pendingPilotConfirm.resolve(false)} className="px-3.5 py-1.5 rounded-xl text-xs bg-[var(--accent-soft)]">
                 Cancel &amp; Stop
               </button>
-              <button type="button" onClick={() => pendingPilotConfirm.resolve(true)} className="px-4 py-1.5 rounded-xl text-xs bg-[var(--accent)] text-slate-950 font-semibold">
+              <button type="button" onClick={() => pendingPilotConfirm.resolve(true)} className="px-4 py-1.5 rounded-xl text-xs bg-[var(--accent)] text-[var(--on-accent)] font-semibold">
                 Approve Step
               </button>
             </div>
@@ -3105,7 +3111,7 @@ export default function DoomApp() {
       {/* REPORT AI CONTENT MODAL */}
       {reportTargetId && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65" onClick={() => setReportTargetId(null)}>
-          <div onClick={(e) => e.stopPropagation()} className="w-full max-w-sm rounded-2xl border border-[var(--border-glass)] bg-[var(--bg-glass-strong)] p-5 space-y-4 shadow-2xl">
+          <div onClick={(e) => e.stopPropagation()} className="w-full max-w-sm rounded-2xl border border-[var(--border-glass)] bg-[var(--bg-panel)] p-5 space-y-4 shadow-2xl">
             <h3 className="text-base font-semibold">Report Output</h3>
             <select value={reportReason} onChange={(e) => setReportReason(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)] text-xs">
               <option>Inaccurate or hallucinated answer</option>
@@ -3114,8 +3120,8 @@ export default function DoomApp() {
               <option>Privacy concern</option>
             </select>
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setReportTargetId(null)} className="px-3 py-1.5 rounded-lg text-xs bg-white/5">Cancel</button>
-              <button type="button" onClick={submitReport} className="px-3.5 py-1.5 rounded-lg text-xs bg-[var(--accent)] text-slate-950 font-semibold">
+              <button type="button" onClick={() => setReportTargetId(null)} className="px-3 py-1.5 rounded-lg text-xs bg-[var(--accent-soft)]">Cancel</button>
+              <button type="button" onClick={submitReport} className="px-3.5 py-1.5 rounded-lg text-xs bg-[var(--accent)] text-[var(--on-accent)] font-semibold">
                 {reportSent ? "Reported!" : "Submit Report"}
               </button>
             </div>

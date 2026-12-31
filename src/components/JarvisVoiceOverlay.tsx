@@ -445,7 +445,7 @@ export default function JarvisVoiceOverlay({
                   setStatusText(`${voice.displayName} (${lang.label}) · Speak naturally`);
                 }
               } catch {
-                setStatusText("Allow microphone permission and tap the Core.");
+                setStatusText("Allow microphone permission and tap the logo.");
                 setPhase("idle");
               }
               return;
@@ -644,7 +644,7 @@ export default function JarvisVoiceOverlay({
       const { activeLang: lang } = propsRef.current;
       if (!prompt || sid !== sessionIdRef.current) {
         setPhase("idle");
-        setStatusText("Tap the Core to speak");
+        setStatusText("Tap the logo to speak");
         return;
       }
 
@@ -667,7 +667,7 @@ export default function JarvisVoiceOverlay({
       } catch {
         if (sid === sessionIdRef.current) {
           setPhase("idle");
-          setStatusText("Could not reply — tap Core to speak");
+          setStatusText("Could not reply — tap the logo to speak");
         }
       }
     },
@@ -737,7 +737,7 @@ export default function JarvisVoiceOverlay({
     rec.onerror = () => {
       if (sid !== sessionIdRef.current || dispatched) return;
       setPhase("idle");
-      setStatusText("Tap the Core to speak");
+      setStatusText("Tap the logo to speak");
     };
 
     rec.onend = () => {
@@ -745,7 +745,7 @@ export default function JarvisVoiceOverlay({
       if (latestHeardRef.current.trim().length >= 2) triggerSend();
       else {
         setPhase("idle");
-        setStatusText("Tap the Core to speak");
+        setStatusText("Tap the logo to speak");
       }
     };
 
@@ -753,7 +753,7 @@ export default function JarvisVoiceOverlay({
       rec.start();
     } catch {
       setPhase("idle");
-      setStatusText("Tap the Core to start listening");
+      setStatusText("Tap the logo to start listening");
     }
   }, [cleanupAll, dispatchInstantPrompt, pulseOrbDom]);
   startInstantRef.current = startInstantVoice;
@@ -787,7 +787,7 @@ export default function JarvisVoiceOverlay({
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="inline-flex rounded-xl p-0.5 bg-white/5 border border-white/10 text-[11px]">
+          <div className="inline-flex rounded-xl p-0.5 bg-white/5 border border-white/10 text-xs">
             <button
               type="button"
               onClick={() => setVoiceMode("duplex")}
@@ -797,7 +797,7 @@ export default function JarvisVoiceOverlay({
                   : "text-white/70 hover:text-white"
               }`}
             >
-              Live Duplex
+              Live
             </button>
             <button
               type="button"
@@ -808,7 +808,7 @@ export default function JarvisVoiceOverlay({
                   : "text-white/70 hover:text-white"
               }`}
             >
-              Instant (&lt;1s)
+              Quick
             </button>
           </div>
 
@@ -955,7 +955,7 @@ export default function JarvisVoiceOverlay({
             }`}
           >
             <Shield className="w-4 h-4" />
-            Echo Guard: {echoGuard ? "ON" : "OFF"}
+            Echo filter: {echoGuard ? "ON" : "OFF"}
           </button>
         </div>
       </div>

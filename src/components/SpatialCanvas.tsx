@@ -125,13 +125,13 @@ export default function SpatialCanvas({
       {/* Canvas Sub-Toolbar */}
       <div className="px-4 sm:px-6 py-2.5 border-b border-[var(--border-glass)] bg-[var(--bg-glass)] flex items-center justify-between gap-2 flex-wrap shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="px-2 py-0.5 rounded-md text-[10px] font-mono uppercase tracking-wider bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--border-strong)]">
-            Chat Board
+          <span className="px-2 py-0.5 rounded-md text-xs font-mono uppercase tracking-wider bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--border-strong)]">
+            Board
           </span>
           <span className="text-xs sm:text-sm font-semibold truncate text-[var(--text-main)]">
             {threadTitle || "Current Conversation"}
           </span>
-          <span className="text-[11px] text-[var(--text-muted)]">
+          <span className="text-xs text-[var(--text-muted)]">
             · {nodes.length} {nodes.length === 1 ? "card" : "cards"}
           </span>
         </div>
@@ -151,12 +151,12 @@ export default function SpatialCanvas({
             onClick={autoArrange}
             className="doom-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)] hover:border-[var(--border-strong)] text-xs text-[var(--text-main)]"
           >
-            <LayoutGrid className="w-3.5 h-3.5 text-[var(--accent)]" /> Auto-Arrange
+            <LayoutGrid className="w-3.5 h-3.5 text-[var(--accent)]" /> Tidy up
           </button>
           <button
             type="button"
             onClick={addBlankCard}
-            className="doom-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--accent)] text-slate-950 font-semibold text-xs"
+            className="doom-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--accent)] text-[var(--on-accent)] font-semibold text-xs"
           >
             <Plus className="w-3.5 h-3.5" /> Add Card
           </button>
@@ -181,16 +181,16 @@ export default function SpatialCanvas({
             <div className="w-12 h-12 rounded-2xl bg-[var(--accent-soft)] border border-[var(--border-strong)] flex items-center justify-center text-[var(--accent)]">
               <GitBranch className="w-6 h-6" />
             </div>
-            <h3 className="text-lg font-serif font-semibold">Fresh Spatial Canvas for This Chat</h3>
+            <h3 className="text-lg font-serif font-semibold">Your board for this chat</h3>
             <p className="text-xs text-[var(--text-muted)] max-w-md">
-              Every conversation keeps its own separate visual board. Pin any DOOM reply from Home, or click <strong>Add Card</strong> to map ideas freely.
+              Pin any reply from Home, or add your own cards. Drag them around and branch new ideas from them.
             </p>
             <button
               type="button"
               onClick={addBlankCard}
-              className="doom-btn mt-1 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--accent)] text-slate-950 font-semibold text-xs"
+              className="doom-btn mt-1 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--accent)] text-[var(--on-accent)] font-semibold text-xs"
             >
-              <Plus className="w-4 h-4" /> Create First Card
+              <Plus className="w-4 h-4" /> Add a card
             </button>
           </div>
         ) : (
@@ -241,7 +241,7 @@ export default function SpatialCanvas({
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <span className="px-2 py-0.5 rounded-md text-[10px] font-mono uppercase bg-[var(--accent-soft)] text-[var(--accent)]">
+                    <span className="px-2 py-0.5 rounded-md text-xs font-mono uppercase bg-[var(--accent-soft)] text-[var(--accent)]">
                       {node.tag}
                     </span>
                     <div className="flex items-center gap-1">
@@ -288,7 +288,7 @@ export default function SpatialCanvas({
                       <button
                         type="button"
                         onClick={() => setEditingId(null)}
-                        className="px-2.5 py-1 rounded-lg bg-[var(--accent)] text-slate-950 font-semibold text-[11px]"
+                        className="px-2.5 py-1 rounded-lg bg-[var(--accent)] text-[var(--on-accent)] font-semibold text-xs"
                       >
                         Done
                       </button>
@@ -301,7 +301,7 @@ export default function SpatialCanvas({
                       <p className="text-xs text-[var(--text-muted)] leading-relaxed line-clamp-4 whitespace-pre-wrap">
                         {node.body}
                       </p>
-                      <div className="mt-3 pt-2 border-t border-[var(--border-glass)] flex items-center justify-between text-[11px]">
+                      <div className="mt-3 pt-2 border-t border-[var(--border-glass)] flex items-center justify-between text-xs">
                         <button
                           type="button"
                           onClick={() => setEditingId(node.id)}

@@ -102,22 +102,28 @@ export default function ToolsPanel({ onClose, onAttach, onDownloadChat, input, o
 
         <section className="space-y-2">
           <h3 className="text-xs font-semibold">Gmail &amp; Calendar</h3>
-          {!GOOGLE_CLIENT_ID && <p className="text-xs text-[var(--text-muted)]">Google tools are not available yet.</p>}
-          <div className="flex flex-wrap gap-2">
-            {connected ? (
+          {!GOOGLE_CLIENT_ID ? (
+            <p className="text-xs text-[var(--text-muted)]">Google tools are not available yet.</p>
+          ) : !connected ? (
+            <>
+              <p className="text-xs text-[var(--text-muted)]">Connect to attach your mail, calendar or Drive files to a chat.</p>
+              <button type="button" className={btn} onClick={() => run("Connecting", async () => { await connectGoogle(); setConnected(true); })}>Connect Google</button>
+            </>
+          ) : (
+            <>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className={btn} onClick={brief}><Sunrise className="w-3.5 h-3.5" /> Brief me</button>
+                <button type="button" className={btn} onClick={() => run("Reading mail", async () => { onAttach("Google: unread mail", await unreadMail()); onClose(); })}><Mail className="w-3.5 h-3.5" /> Unread mail</button>
+                <button type="button" className={btn} onClick={() => run("Reading calendar", async () => { onAttach("Google: calendar", await upcomingEvents()); onClose(); })}><Calendar className="w-3.5 h-3.5" /> This week</button>
+              </div>
+              <div className="flex gap-2">
+                <input className={field} placeholder="Drive file name" value={fileName} maxLength={100} onChange={(e) => setFileName(e.target.value)} />
+                <button type="button" className={btn} disabled={!fileName.trim()} onClick={() => run("Searching Drive", async () => { const f = await driveFile(fileName.trim()); onAttach(`Google: ${f.name}`, f.text); onClose(); })}><HardDrive className="w-3.5 h-3.5 shrink-0" /> Attach</button>
+              </div>
               <button type="button" className={btn} onClick={() => { disconnectGoogle(); setConnected(false); }}>Disconnect</button>
-            ) : (
-              <button type="button" className={btn} disabled={!GOOGLE_CLIENT_ID} onClick={() => run("Connecting", async () => { await connectGoogle(); setConnected(true); })}>Connect Google</button>
-            )}
-            <button type="button" className={btn} disabled={!connected} onClick={brief}><Sunrise className="w-3.5 h-3.5" /> Brief me</button>
-            <button type="button" className={btn} disabled={!connected} onClick={() => run("Reading mail", async () => { onAttach("Google: unread mail", await unreadMail()); onClose(); })}><Mail className="w-3.5 h-3.5" /> Unread mail</button>
-            <button type="button" className={btn} disabled={!connected} onClick={() => run("Reading calendar", async () => { onAttach("Google: calendar", await upcomingEvents()); onClose(); })}><Calendar className="w-3.5 h-3.5" /> This week</button>
-          </div>
-          <div className="flex gap-2">
-            <input className={field} placeholder="Drive file name" value={fileName} maxLength={100} onChange={(e) => setFileName(e.target.value)} />
-            <button type="button" className={btn} disabled={!connected || !fileName.trim()} onClick={() => run("Searching Drive", async () => { const f = await driveFile(fileName.trim()); onAttach(`Google: ${f.name}`, f.text); onClose(); })}><HardDrive className="w-3.5 h-3.5" /> Attach</button>
-          </div>
-          <p className="text-[11px] text-[var(--text-muted)]">Mail and files you attach is sent to the AI provider to answer you. Free AI tiers may use it for training, so don&apos;t attach anything private.</p>
+            </>
+          )}
+          {GOOGLE_CLIENT_ID && <p className="text-xs text-[var(--text-muted)]">Mail and files you attach are sent to the AI provider to answer you. Free AI tiers may use them for training, so don&apos;t attach anything private.</p>}
         </section>
 
         <section className="space-y-2">

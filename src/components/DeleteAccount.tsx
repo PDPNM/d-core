@@ -31,7 +31,7 @@ export default function DeleteAccount({ supabase, onDeleted }: { supabase: Supab
   return (
     <div className="space-y-2 pt-3 border-t border-[var(--border-glass)]">
       <div className="text-xs font-semibold text-red-400">Delete account</div>
-      <div className="text-[11px] text-[var(--text-muted)]">
+      <div className="text-xs text-[var(--text-muted)]">
         Permanently removes your login, chats, projects, files and memory. This cannot be undone. Type DELETE to confirm.
       </div>
       <div className="flex gap-2">
@@ -51,7 +51,7 @@ export default function DeleteAccount({ supabase, onDeleted }: { supabase: Supab
           {busy ? "Deleting..." : "Delete"}
         </button>
       </div>
-      {error && <div className="text-[11px] text-red-400">{error}</div>}
+      {error && <div className="text-xs text-red-400">{error}</div>}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 {
-  "name": "DOOM — Sovereign AI OS",
+  "name": "DOOM — Personal AI",
   "short_name": "DOOM",
-  "description": "Electric Cobalt Spatial AI OS with per-chat Canvas, 3-Mind Verify, Auto-Healing 3D Studio, Sub-Second Voice & OS Pilot.",
+  "description": "Chat, check facts, build apps and control your devices by voice.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#050811",

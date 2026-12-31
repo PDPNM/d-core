@@ -1,10 +1,10 @@
 export const BRAND = {
   name: "DOOM",
-  subtitle: "SOVEREIGN OS",
+  subtitle: "Personal AI",
   creator: "Deepsi Mehta",
   identityLine: "Created and owned by Deepsi Mehta, ACCA student and founder.",
   foundedDate: "December 2026",
-  tagline: "Independent intelligence built for speed, visual thinking, verification, and hands-free control.",
+  tagline: "Chat, check facts, build apps and control your devices by voice.",
   version: "7.1",
   wakePhrase: "Hey DOOM",
   assistantIdentity: `You are DOOM, a sharp, independent AI assistant.
