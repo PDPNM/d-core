@@ -7,6 +7,9 @@ val doomUrl: String = (project.findProperty("DOOM_APP_URL") as String?)
     ?.takeIf { it.startsWith("http") }
     ?: "https://doom-core.vercel.app"
 
+// Set by the build workflow only when the owner's signing key is stored in GitHub secrets.
+val keystorePath: String? = System.getenv("DOOM_KEYSTORE_FILE")
+
 android {
     namespace = "com.doom.apex"
     compileSdk = 35
@@ -24,9 +27,21 @@ android {
         buildConfig = true
     }
 
+    signingConfigs {
+        if (keystorePath != null) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("DOOM_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("DOOM_KEY_ALIAS")
+                keyPassword = System.getenv("DOOM_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 

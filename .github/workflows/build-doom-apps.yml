@@ -67,10 +67,22 @@ jobs:
         working-directory: android-app
         env:
           DOOM_URL: ${{ inputs.doom_url }}
-        run: gradle assembleDebug -PDOOM_APP_URL="$DOOM_URL"
+          KEYSTORE_BASE64: ${{ secrets.DOOM_KEYSTORE_BASE64 }}
+          DOOM_KEYSTORE_PASSWORD: ${{ secrets.DOOM_KEYSTORE_PASSWORD }}
+          DOOM_KEY_ALIAS: ${{ secrets.DOOM_KEY_ALIAS }}
+          DOOM_KEY_PASSWORD: ${{ secrets.DOOM_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            export DOOM_KEYSTORE_FILE="$RUNNER_TEMP/doom.keystore"
+            echo "$KEYSTORE_BASE64" | base64 -d > "$DOOM_KEYSTORE_FILE"
+            gradle assembleRelease -PDOOM_APP_URL="$DOOM_URL"
+          else
+            echo "No signing key set: building a debug APK."
+            gradle assembleDebug -PDOOM_APP_URL="$DOOM_URL"
+          fi
 
       - name: Upload DOOM-Android.apk
         uses: actions/upload-artifact@v4
         with:
           name: DOOM-Android-APK
-          path: android-app/app/build/outputs/apk/debug/*.apk
+          path: android-app/app/build/outputs/apk/*/*.apk
