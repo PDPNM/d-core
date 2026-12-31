@@ -1,5 +1,0 @@
-/home/claude/d-core/src-tauri/target/debug/build/muda/f8bed28a6936d117/out/build_script_build.d: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/muda-0.22.3/build.rs
-
-/home/claude/d-core/src-tauri/target/debug/build/muda/f8bed28a6936d117/out/build_script_build: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/muda-0.22.3/build.rs
-
-/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/muda-0.22.3/build.rs:
