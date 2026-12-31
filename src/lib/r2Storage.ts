@@ -1,4 +1,4 @@
-import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, ListObjectsV2Command, DeleteObjectsCommand } from "@aws-sdk/client-s3";
 import crypto from "crypto";
 
 let r2Client: S3Client | null = null;
@@ -29,6 +29,29 @@ export function isR2Configured(): boolean {
   );
 }
 
+const userFolder = (userId: string) => userId.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 40) || "anon";
+
+export async function deleteUserMedia(userId: string): Promise<void> {
+  const client = getR2Client();
+  const bucket = (process.env.R2_BUCKET_NAME || "").trim();
+  if (!client || !bucket) return;
+
+  for (const folder of ["images", "videos"]) {
+    let more = true;
+    while (more) {
+      // Always list from the start: the previous batch has just been deleted.
+      const page = await client.send(
+        new ListObjectsV2Command({ Bucket: bucket, Prefix: `${folder}/${userFolder(userId)}/` })
+      );
+      const keys = (page.Contents || []).flatMap((o) => (o.Key ? [{ Key: o.Key }] : []));
+      if (keys.length === 0) break;
+      const res = await client.send(new DeleteObjectsCommand({ Bucket: bucket, Delete: { Objects: keys } }));
+      if (res.Errors?.length) throw new Error("Some media files could not be deleted.");
+      more = Boolean(page.IsTruncated);
+    }
+  }
+}
+
 export async function uploadMediaToR2(params: {
   buffer: Buffer;
   contentType: string;
@@ -41,7 +64,7 @@ export async function uploadMediaToR2(params: {
 
   if (!client || !bucket || !publicBase) return null;
 
-  const safeUser = params.userId.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 40) || "anon";
+  const safeUser = userFolder(params.userId);
   const ext = params.contentType.includes("png")
     ? "png"
     : params.contentType.includes("webp")

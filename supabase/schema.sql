@@ -142,3 +142,22 @@ create policy "content_reports_insert_own" on public.content_reports
 drop policy if exists "content_reports_read_own" on public.content_reports;
 create policy "content_reports_read_own" on public.content_reports
   for select using (auth.uid() = user_id);
+
+-- Account deletion: a signed-in user can delete only their own login.
+-- Every table above references auth.users with "on delete cascade", so their rows go with it.
+create or replace function public.delete_my_account()
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'Not signed in';
+  end if;
+  delete from auth.users where id = auth.uid();
+end;
+$$;
+
+revoke all on function public.delete_my_account() from public, anon;
+grant execute on function public.delete_my_account() to authenticated;

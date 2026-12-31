@@ -42,6 +42,7 @@ import {
   X,
   Wrench,
 } from "lucide-react";
+import DeleteAccount from "@/components/DeleteAccount";
 import { BRAND } from "@/lib/brand";
 import {
   VOICE_LANGUAGES,
@@ -2036,6 +2037,7 @@ export default function DoomApp() {
             </button>
           </form>
 
+          <a href="/privacy" className="block text-center text-[11px] text-[var(--text-muted)] underline">Privacy policy</a>
           <p className="text-center text-xs text-[var(--text-muted)]">
             {authMode === "signin" ? "New to DOOM?" : "Already have an account?"}{" "}
             <button
@@ -3335,6 +3337,8 @@ export default function DoomApp() {
                       ))}
                     </div>
                   </div>
+                  {supabase && user && <DeleteAccount supabase={supabase} onDeleted={handleSignOut} />}
+                  <a href="/privacy" className="block text-[11px] text-[var(--text-muted)] underline">Privacy policy</a>
                 </div>
               )}
 
