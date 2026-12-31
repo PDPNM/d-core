@@ -41,7 +41,7 @@ export default function AuthScreen({
       <main className="relative z-10 min-h-full max-w-6xl mx-auto px-5 sm:px-10 py-8 flex flex-col justify-center gap-8 md:grid md:grid-cols-[minmax(0,1fr)_380px] md:items-center md:gap-12">
         <div className="flex items-center gap-5 md:block">
           <div data-orbit-core className="hero-core w-20 h-20 md:w-56 md:h-56 lg:w-72 lg:h-72 md:ml-10 shrink-0">
-            <DoomLogo size="100%" bare theme={theme} />
+            <DoomLogo size="100%" bare interactive theme={theme} />
           </div>
           <div className="md:mt-12">
             <h1 className="font-display font-bold text-4xl md:text-6xl">{BRAND.name}</h1>

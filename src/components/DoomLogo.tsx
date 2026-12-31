@@ -2,24 +2,38 @@
 
 import React, { useId } from "react";
 import type { ThemeMode } from "@/lib/types";
+import { LIGHT, TRAIL, useLogoLight } from "./useLogoLight";
 
 export function DoomLogo({
   size = 28,
   bare = false,
   thinking = false,
+  interactive = false,
   theme = "dark",
   className = "",
 }: {
   size?: number | string;
   /** Draws the emblem alone, without its rounded tile. */
   bare?: boolean;
+  /** The light circles the L until the answer arrives. */
   thinking?: boolean;
+  /** The light can be dragged, thrown and tapped. */
+  interactive?: boolean;
   theme?: ThemeMode;
   className?: string;
 }) {
   const rawId = useId();
   const uid = rawId.replace(/:/g, "");
   const isLight = theme === "light";
+  const svgRef = useLogoLight(thinking, interactive);
+
+  const lights = (layer: "front" | "back") => (
+    <g data-light={layer} fill={`url(#doomLight-${uid})`} className={thinking ? "logo-breathe" : ""}>
+      {TRAIL.map((_, i) => (
+        <circle key={i} cx={LIGHT.x} cy={LIGHT.y} r={LIGHT.r} display={layer === "front" && i === 0 ? undefined : "none"} className={interactive && layer === "front" && i === 0 ? "logo-grip" : ""} />
+      ))}
+    </g>
+  );
 
   const bg = isLight ? "#EAF1FF" : "#070C18";
   const border = isLight ? "#BDD4FF" : "#1E3054";
@@ -37,6 +51,8 @@ export function DoomLogo({
       } ${className}`}
     >
       <svg
+        ref={svgRef}
+        overflow={bare ? "visible" : undefined}
         xmlns="http://www.w3.org/2000/svg"
         viewBox={bare ? "76 76 360 368" : "0 0 512 512"}
         width={size}
@@ -70,13 +86,9 @@ export function DoomLogo({
         />}
 
         {/* An L that holds a light: Leander crossed the sea at night by following a lamp. */}
+        {lights("back")}
         <path d="M 124 100 H 196 V 272 C 196 318, 222 344, 268 344 H 400 L 372 416 H 262 C 176 416, 124 364, 124 278 Z" fill={`url(#doomMetalV-${uid})`} />
-        <g
-          className={thinking ? "doom-core-pulse" : ""}
-          style={{ transformOrigin: "314px 206px", transformBox: "view-box" }}
-        >
-          <circle cx="314" cy="206" r="70" fill={`url(#doomLight-${uid})`} />
-        </g>
+        {lights("front")}
       </svg>
     </div>
   );

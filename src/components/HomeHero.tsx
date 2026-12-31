@@ -27,7 +27,7 @@ export default function HomeHero({ theme, incognito, starters }: { theme: ThemeM
     <div className="max-w-5xl mx-auto min-h-full flex flex-col justify-center lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center gap-2 lg:gap-6 py-2">
       <div className="self-end lg:self-center lg:order-2 mr-2 sm:mr-10 xl:mr-12">
         <div data-orbit-core className="hero-core relative w-[132px] h-[132px] [@media(max-height:700px)]:w-24 [@media(max-height:700px)]:h-24 sm:w-[190px] sm:h-[190px] lg:w-[210px] lg:h-[210px] xl:w-[270px] xl:h-[270px] min-[1400px]:w-[310px] min-[1400px]:h-[310px]">
-          <DoomLogo size="100%" bare theme={theme} />
+          <DoomLogo size="100%" bare interactive theme={theme} />
         </div>
       </div>
 

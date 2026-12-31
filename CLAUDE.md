@@ -1,6 +1,6 @@
-# DOOM: instructions for Claude Code
+# Leander (formerly DOOM): instructions for Claude Code
 
-DOOM is a zero-cost AI OS (web, Windows, Android). Created and owned by Deepsi Mehta, ACCA student and founder.
+Leander is a zero-cost AI OS (web, Windows, Android). Created and owned by Deepsi Mehta, ACCA student and founder.
 
 - Repo: `PDPNM/d-core` (public)
 - Live site: https://doom-core.vercel.app (NOT d-core.vercel.app). A push to `main` deploys through Vercel.
@@ -42,7 +42,9 @@ If `supabase/schema.sql` changes, the database tests in `.github/workflows/check
 - Backdrop stays at 1x DPR, pre-baked sprites, 36fps on Home, 20fps behind chats, paused in Canvas, Studio and Voice.
 - Keep `RichMessageBody` and `SyntaxCodeBlock` in `React.memo`.
 - Tailwind v3: no `/96` opacity (use `/95` or solid), no `xs:` breakpoints.
-- DOOM mentions Deepsi Mehta only when asked who it is or who built it.
+- Leander mentions Deepsi Mehta only when asked who it is or who built it.
+- The name people see is Leander. Storage keys, `doom-*` classes, file names and the native apps still say `doom`; renaming storage keys would wipe saved settings.
+- The logo is an L holding a light (`DoomLogo.tsx`, `public/icon.svg`). `useLogoLight.ts` moves the light and must stop its loop at rest.
 - Gemini Live waits for `setupComplete` before sending audio.
 - No `languageCode` inside `speechConfig` for `/api/tts` Gemini calls.
 - Workspace tabs stay unified: sliding cobalt indicator, click ripple, hover tooltip, per-mode opening animation.
