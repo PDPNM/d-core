@@ -39,7 +39,7 @@ export default function PrivacyPage() {
     <main className="h-screen overflow-y-auto">
       <div className="max-w-2xl mx-auto px-5 py-10 space-y-6 text-sm">
         <a href="/" className="underline">← Back to {BRAND.name}</a>
-        <h1 className="text-2xl font-serif font-semibold">{BRAND.name} Privacy Policy</h1>
+        <h1 className="text-2xl font-display font-semibold">{BRAND.name} Privacy Policy</h1>
         <p>Last updated 31 December 2026. {BRAND.name} is run by {BRAND.creator}.</p>
         {sections.map(([title, items]) => (
           <section key={title} className="space-y-2">

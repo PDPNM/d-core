@@ -5,11 +5,14 @@ import type { ThemeMode } from "@/lib/types";
 
 export function DoomLogo({
   size = 28,
+  bare = false,
   thinking = false,
   theme = "dark",
   className = "",
 }: {
-  size?: number;
+  size?: number | string;
+  /** Draws the emblem alone, without its rounded tile. */
+  bare?: boolean;
   thinking?: boolean;
   theme?: ThemeMode;
   className?: string;
@@ -30,15 +33,16 @@ export function DoomLogo({
     <div
       style={{ width: size, height: size }}
       className={`relative inline-flex shrink-0 items-center justify-center rounded-xl ${
-        thinking ? "doom-thinking-ring" : ""
+        thinking && !bare ? "doom-thinking-ring" : ""
       } ${className}`}
     >
       <svg
         xmlns="http://www.w3.org/2000/svg"
-        viewBox="0 0 512 512"
+        viewBox={bare ? "76 76 360 368" : "0 0 512 512"}
         width={size}
         height={size}
-        aria-label="DOOM Cipher Logo"
+        role="img"
+        aria-label="DOOM logo"
       >
         <defs>
           <linearGradient id={`doomMetalV-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
@@ -52,8 +56,8 @@ export function DoomLogo({
           </linearGradient>
         </defs>
 
-        <rect width="512" height="512" rx="112" fill={bg} />
-        <rect
+        {!bare && <rect width="512" height="512" rx="112" fill={bg} />}
+        {!bare && <rect
           x="16"
           y="16"
           width="480"
@@ -63,7 +67,7 @@ export function DoomLogo({
           stroke={thinking ? gemLeft : border}
           strokeWidth="6"
           className={thinking ? "doom-border-glow" : ""}
-        />
+        />}
 
         <g
           className={thinking ? "doom-d-outer" : ""}

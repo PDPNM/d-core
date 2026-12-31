@@ -125,7 +125,7 @@ export default function SpatialCanvas({
       {/* Canvas Sub-Toolbar */}
       <div className="px-4 sm:px-6 py-2.5 border-b border-[var(--border-glass)] bg-[var(--bg-glass)] flex items-center justify-between gap-2 flex-wrap shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="px-2 py-0.5 rounded-md text-xs font-mono uppercase tracking-wider bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--border-strong)]">
+          <span className="px-2 py-0.5 rounded-md text-xs font-medium bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--border-strong)]">
             Board
           </span>
           <span className="text-xs sm:text-sm font-semibold truncate text-[var(--text-main)]">
@@ -156,7 +156,7 @@ export default function SpatialCanvas({
           <button
             type="button"
             onClick={addBlankCard}
-            className="doom-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--accent)] text-[var(--on-accent)] font-semibold text-xs"
+            className="doom-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--accent-fill)] text-[var(--on-accent)] font-semibold text-xs"
           >
             <Plus className="w-3.5 h-3.5" /> Add Card
           </button>
@@ -181,14 +181,14 @@ export default function SpatialCanvas({
             <div className="w-12 h-12 rounded-2xl bg-[var(--accent-soft)] border border-[var(--border-strong)] flex items-center justify-center text-[var(--accent)]">
               <GitBranch className="w-6 h-6" />
             </div>
-            <h3 className="text-lg font-serif font-semibold">Your board for this chat</h3>
+            <h3 className="text-lg font-display font-semibold">Your board for this chat</h3>
             <p className="text-xs text-[var(--text-muted)] max-w-md">
-              Pin any reply from Home, or add your own cards. Drag them around and branch new ideas from them.
+              Pin any reply from the chat, or add your own cards. Drag them around and branch new ideas from them.
             </p>
             <button
               type="button"
               onClick={addBlankCard}
-              className="doom-btn mt-1 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--accent)] text-[var(--on-accent)] font-semibold text-xs"
+              className="doom-btn mt-1 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--accent-fill)] text-[var(--on-accent)] font-semibold text-xs"
             >
               <Plus className="w-4 h-4" /> Add a card
             </button>
@@ -236,7 +236,7 @@ export default function SpatialCanvas({
                   style={{ left: node.x, top: node.y }}
                   className={`absolute w-[280px] rounded-2xl border p-3.5 bg-[var(--bg-glass-strong)] shadow-2xl select-none cursor-grab active:cursor-grabbing transition-shadow ${
                     draggingId === node.id
-                      ? "border-[var(--accent)] shadow-sky-500/25 z-20"
+                      ? "border-[var(--accent)] shadow-[#4d82ff]/25 z-20"
                       : "border-[var(--border-glass)] hover:border-[var(--border-strong)] z-10"
                   }`}
                 >
@@ -288,7 +288,7 @@ export default function SpatialCanvas({
                       <button
                         type="button"
                         onClick={() => setEditingId(null)}
-                        className="px-2.5 py-1 rounded-lg bg-[var(--accent)] text-[var(--on-accent)] font-semibold text-xs"
+                        className="px-2.5 py-1 rounded-lg bg-[var(--accent-fill)] text-[var(--on-accent)] font-semibold text-xs"
                       >
                         Done
                       </button>

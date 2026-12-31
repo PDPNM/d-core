@@ -3,6 +3,7 @@
 import { BRAND } from "@/lib/brand";
 import { type ThemeMode } from "@/lib/types";
 import DoomLogo from "./DoomLogo";
+import OrbitalCoreBackdrop from "./OrbitalCoreBackdrop";
 
 interface Props {
   theme: ThemeMode;
@@ -33,85 +34,75 @@ export default function AuthScreen({
   setAuthMode,
   setAuthError,
 }: Props) {
+  const signingIn = authMode === "signin";
   return (
-    <div className="h-dvh-safe relative flex items-center justify-center p-4 bg-[var(--bg-canvas)] overflow-hidden">
-        <div className="pointer-events-none fixed inset-0">
-          <div className="liquid-aura-orb-1 absolute -left-24 -top-24 h-[480px] w-[480px] rounded-full" />
-          <div className="liquid-aura-orb-2 absolute -bottom-28 right-[-8%] h-[500px] w-[500px] rounded-full" />
+    <div className="h-dvh-safe relative overflow-y-auto bg-[var(--bg-canvas)] text-[var(--text-main)]">
+      <OrbitalCoreBackdrop theme={theme} />
+      <main className="relative z-10 min-h-full max-w-6xl mx-auto px-5 sm:px-10 py-8 flex flex-col justify-center gap-8 md:grid md:grid-cols-[minmax(0,1fr)_380px] md:items-center md:gap-12">
+        <div className="flex items-center gap-5 md:block">
+          <div data-orbit-core className="hero-core w-20 h-20 md:w-56 md:h-56 lg:w-72 lg:h-72 md:ml-10 shrink-0">
+            <DoomLogo size="100%" bare theme={theme} />
+          </div>
+          <div className="md:mt-12">
+            <h1 className="font-display font-bold text-4xl md:text-6xl">{BRAND.name}</h1>
+            <p className="mt-1 md:mt-3 text-base text-[var(--text-muted)] max-w-md">{BRAND.tagline}</p>
+          </div>
         </div>
 
-        <div className="relative z-10 w-full max-w-md rounded-3xl border border-[var(--border-glass)] bg-[var(--bg-glass-strong)] p-8 shadow-2xl space-y-6">
-          <div className="flex flex-col items-center text-center gap-3">
-            <DoomLogo size={60} thinking theme={theme} />
-            <div>
-              <h1 className="text-2xl font-serif font-semibold tracking-wider text-[var(--text-main)]">
-                {BRAND.name}
-              </h1>
-              <p className="text-xs text-[var(--text-muted)] mt-1">{BRAND.tagline}</p>
-            </div>
-          </div>
+        <div className="w-full max-w-md md:max-w-none rounded-[20px] bg-[var(--bg-panel)] border border-[var(--border-glass)] p-6 sm:p-8 space-y-5">
+          <h2 className="font-display text-2xl font-semibold">{signingIn ? "Welcome back" : "Create your account"}</h2>
 
-          <button
-            type="button"
-            onClick={handleGoogleSignIn}
-            className="doom-btn w-full py-2.5 px-4 rounded-xl border border-[var(--border-glass)] bg-[var(--bg-elevated)] hover:border-[var(--border-strong)] text-sm font-medium text-[var(--text-main)]"
-          >
+          <button type="button" onClick={handleGoogleSignIn} className="doom-btn w-full h-11 rounded-[10px] border border-[var(--border-strong)] hover:bg-[var(--accent-soft)] text-sm font-medium">
             Continue with Google
           </button>
 
-          <div className="flex items-center gap-3 text-xs text-[var(--text-muted)]">
-            <div className="h-px flex-1 bg-[var(--border-glass)]" />
-            <span>or email</span>
-            <div className="h-px flex-1 bg-[var(--border-glass)]" />
-          </div>
-
-          <form onSubmit={handleAuthSubmit} className="space-y-3">
-            <input
-              type="email"
-              required
-              value={authEmail}
-              onChange={(e) => setAuthEmail(e.target.value)}
-              placeholder="Email address"
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)] focus:border-[var(--border-strong)] focus:outline-none text-sm"
-            />
-            <input
-              type="password"
-              required
-              minLength={6}
-              value={authPassword}
-              onChange={(e) => setAuthPassword(e.target.value)}
-              placeholder="Password (min 6 chars)"
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)] focus:border-[var(--border-strong)] focus:outline-none text-sm"
-            />
-            {authError && <p className="text-xs text-amber-400">{authError}</p>}
-            <button
-              type="submit"
-              disabled={authSubmitting}
-              className="doom-btn w-full py-2.5 rounded-xl bg-[var(--accent)] hover:brightness-110 text-[var(--on-accent)] font-semibold text-sm disabled:opacity-50"
-            >
-              {authSubmitting
-                ? "Signing in..."
-                : authMode === "signin"
-                ? `Sign in to ${BRAND.name}`
-                : "Create account"}
+          <form onSubmit={handleAuthSubmit} className="space-y-4 pt-5 border-t border-[var(--border-glass)]">
+            <label className="block text-sm font-medium">
+              Email
+              <input
+                type="email"
+                required
+                autoComplete="email"
+                value={authEmail}
+                onChange={(e) => setAuthEmail(e.target.value)}
+                className="field mt-1.5 w-full h-11 px-3.5 rounded-[10px] text-base font-normal"
+              />
+            </label>
+            <label className="block text-sm font-medium">
+              Password
+              <input
+                type="password"
+                required
+                minLength={6}
+                autoComplete={signingIn ? "current-password" : "new-password"}
+                value={authPassword}
+                onChange={(e) => setAuthPassword(e.target.value)}
+                className="field mt-1.5 w-full h-11 px-3.5 rounded-[10px] text-base font-normal"
+              />
+              {!signingIn && <span className="block mt-1.5 text-xs font-normal text-[var(--text-muted)]">At least 6 characters</span>}
+            </label>
+            {authError && <p role="alert" className={`text-sm ${theme === "dark" ? "text-amber-300" : "text-amber-800"}`}>{authError}</p>}
+            <button type="submit" disabled={authSubmitting} className="doom-btn w-full h-11 rounded-[10px] bg-[var(--accent-fill)] text-[var(--on-accent)] font-semibold text-sm disabled:opacity-50">
+              {authSubmitting ? "One moment..." : signingIn ? "Sign in" : "Create account"}
             </button>
           </form>
 
-          <a href="/privacy" className="block text-center text-xs text-[var(--text-muted)] underline">Privacy policy</a>
-          <p className="text-center text-xs text-[var(--text-muted)]">
-            {authMode === "signin" ? "New to DOOM?" : "Already have an account?"}{" "}
+          <p className="text-sm text-[var(--text-muted)]">
+            {signingIn ? "New to DOOM?" : "Already have an account?"}{" "}
             <button
               type="button"
               onClick={() => {
-                setAuthMode(authMode === "signin" ? "signup" : "signin");
+                setAuthMode(signingIn ? "signup" : "signin");
                 setAuthError("");
               }}
               className="text-[var(--accent)] hover:underline font-medium"
             >
-              {authMode === "signin" ? "Create an account" : "Sign in"}
+              {signingIn ? "Create an account" : "Sign in"}
             </button>
           </p>
+          <a href="/privacy" className="inline-block text-sm text-[var(--text-muted)] underline">Privacy policy</a>
         </div>
-      </div>
+      </main>
+    </div>
   );
 }

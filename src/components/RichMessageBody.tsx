@@ -149,9 +149,9 @@ function renderMarkdownBlocks(segment: string, keyPrefix: string): React.ReactNo
       const lvl = hMatch[1].length;
       const cls =
         lvl === 1
-          ? "text-xl font-serif font-semibold mt-5 mb-2"
+          ? "text-xl font-display font-semibold mt-5 mb-2"
           : lvl === 2
-          ? "text-lg font-serif font-semibold mt-4 mb-2"
+          ? "text-lg font-display font-semibold mt-4 mb-2"
           : "text-base font-semibold mt-3 mb-1.5";
       blocks.push(
         <div key={`${keyPrefix}-h-${bIdx++}`} className={`${cls} text-[var(--text-main)]`}>

@@ -108,7 +108,7 @@ export default function SettingsModal({
               <div className="flex items-center gap-2.5">
                 <DoomLogo size={28} theme={theme} />
                 <div>
-                  <h3 className="text-base font-serif font-semibold">{BRAND.name} Settings</h3>
+                  <h3 className="text-base font-display font-semibold">{BRAND.name} Settings</h3>
                   <p className="text-xs text-[var(--text-muted)]">
                     {BRAND.identityLine} · Est. {BRAND.foundedDate}
                   </p>
@@ -215,7 +215,7 @@ export default function SettingsModal({
                       type="button"
                       onClick={() => setWakeWordOn((w) => !w)}
                       className={`px-3 py-1 rounded-lg text-xs font-semibold ${
-                        wakeWordOn ? "bg-[var(--accent)] text-[var(--on-accent)]" : "bg-[var(--accent-soft)]"
+                        wakeWordOn ? "bg-[var(--accent-fill)] text-[var(--on-accent)]" : "bg-[var(--accent-soft)]"
                       }`}
                     >
                       {wakeWordOn ? "ON" : "OFF"}
@@ -250,7 +250,7 @@ export default function SettingsModal({
                       placeholder="Custom instructions for this project..."
                       className="w-full px-3 py-2 rounded-xl bg-[var(--bg-glass)] border border-[var(--border-glass)] text-xs focus:outline-none"
                     />
-                    <button type="submit" className="w-full py-2 rounded-xl bg-[var(--accent)] text-[var(--on-accent)] font-semibold text-xs">
+                    <button type="submit" className="w-full py-2 rounded-xl bg-[var(--accent-fill)] text-[var(--on-accent)] font-semibold text-xs">
                       Create Project
                     </button>
                   </form>
@@ -311,7 +311,7 @@ export default function SettingsModal({
                       placeholder="Fills itself as you chat..."
                       className="w-full p-3 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)] text-xs focus:outline-none"
                     />
-                    <button type="button" onClick={handleSaveReplicaVoice} className="px-4 py-1.5 rounded-xl bg-[var(--accent)] text-[var(--on-accent)] font-semibold text-xs">
+                    <button type="button" onClick={handleSaveReplicaVoice} className="px-4 py-1.5 rounded-xl bg-[var(--accent-fill)] text-[var(--on-accent)] font-semibold text-xs">
                       {replicaSavedNotice ? "Saved!" : "Save"}
                     </button>
                   </div>
@@ -328,7 +328,7 @@ export default function SettingsModal({
                         placeholder="Add a fact DOOM should always remember..."
                         className="flex-1 px-3 py-2 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)] text-xs focus:outline-none"
                       />
-                      <button type="button" onClick={handleAddMemory} className="px-4 py-2 rounded-xl bg-[var(--accent)] text-[var(--on-accent)] font-semibold text-xs">
+                      <button type="button" onClick={handleAddMemory} className="px-4 py-2 rounded-xl bg-[var(--accent-fill)] text-[var(--on-accent)] font-semibold text-xs">
                         Add
                       </button>
                     </div>
@@ -366,7 +366,7 @@ export default function SettingsModal({
                     <div key={String(label)} className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)]">
                       <span>{String(label)}</span>
                       <span className={`inline-flex items-center gap-1.5 text-xs font-mono ${ok ? "text-[var(--accent)]" : "text-[var(--text-muted)]"}`}>
-                        <span className={`w-2 h-2 rounded-full ${ok ? "bg-sky-400" : "bg-[var(--border-strong)]"}`} />
+                        <span className={`w-2 h-2 rounded-full ${ok ? "bg-[#8fb2ff]" : "bg-[var(--border-strong)]"}`} />
                         {ok ? "Ready" : "Not available"}
                       </span>
                     </div>
@@ -385,7 +385,7 @@ export default function SettingsModal({
                     <LogOut className="w-3.5 h-3.5" /> Sign out
                   </button>
                 )}
-                <button type="button" onClick={() => setSettingsOpen(false)} className="px-4 py-2 rounded-xl bg-[var(--accent)] text-[var(--on-accent)] font-semibold text-xs">
+                <button type="button" onClick={() => setSettingsOpen(false)} className="px-4 py-2 rounded-xl bg-[var(--accent-fill)] text-[var(--on-accent)] font-semibold text-xs">
                   Done
                 </button>
               </div>

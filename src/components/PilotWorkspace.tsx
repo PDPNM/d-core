@@ -8,7 +8,6 @@ import {
   EyeOff,
   Laptop,
   Mic,
-  MousePointerClick,
   Power,
   Radio,
   RefreshCw,
@@ -75,15 +74,13 @@ export default function PilotWorkspace({
 
   return (
     <div className="enter-pilot flex-1 overflow-y-auto px-4 sm:px-6 py-5">
-      <div className="max-w-4xl mx-auto space-y-5 pb-8">
+      <div className="max-w-3xl mx-auto space-y-6 pb-8 py-2 md:py-10">
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="space-y-1">
-            <h2 className="text-lg font-serif font-semibold flex items-center gap-2">
-              <MousePointerClick className="w-5 h-5 text-[var(--accent)]" /> Pilot
-            </h2>
-            <p className="text-xs text-[var(--text-muted)]">
-              Tell DOOM what to do on your Windows PC or Android phone, and it does the steps for you.
+          <div>
+            <h1 className="page-title">What should I do for you?</h1>
+            <p className="page-lead">
+              Pilot opens apps and does the steps on your Windows PC or Android phone.
             </p>
           </div>
           {!isWebPreview && (
@@ -101,7 +98,7 @@ export default function PilotWorkspace({
         {backgroundHidden && (
           <div className="rounded-2xl border border-[var(--border-strong)] bg-[var(--accent-soft)] px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
             <div className="flex items-center gap-2.5 text-xs">
-              <span className="w-2.5 h-2.5 rounded-full bg-[var(--accent)] animate-pulse" />
+              <span className="w-2.5 h-2.5 rounded-full bg-[var(--accent-fill)] animate-pulse" />
               <span>
                 <strong>DOOM · Running in Background</strong> — Listening for{" "}
                 <strong>&ldquo;Hey DOOM&rdquo;</strong> (Windows: <strong>Alt + Space</strong> · Stop: <strong>Ctrl + Shift + X</strong>)
@@ -120,7 +117,7 @@ export default function PilotWorkspace({
         {/* Pilot Command Console + Voice Trigger */}
         <div className="rounded-2xl border border-[var(--border-glass)] bg-[var(--bg-glass-strong)] p-5 space-y-4">
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <h3 className="text-sm font-semibold">What should I do?</h3>
+            <h2 className="text-sm font-semibold">Your command</h2>
             <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
               <ShieldCheck className="w-4 h-4 text-[var(--accent)]" />
               <span>{isNativeAndroid ? "Tap STOP at any time" : "To stop: move the mouse, or press Esc or Ctrl+Shift+X"}</span>
@@ -165,7 +162,7 @@ export default function PilotWorkspace({
                 <button
                   type="submit"
                   disabled={!pilotInput.trim()}
-                  className="doom-btn flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-[var(--accent)] text-[var(--on-accent)] font-semibold text-xs disabled:opacity-40"
+                  className="doom-btn flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-[var(--accent-fill)] text-[var(--on-accent)] font-semibold text-xs disabled:opacity-40"
                 >
                   Run
                 </button>
@@ -231,7 +228,7 @@ export default function PilotWorkspace({
                 onClick={() => setOsView("windows")}
                 className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg font-medium transition ${
                   osView === "windows"
-                    ? "bg-[var(--accent)] text-[var(--on-accent)]"
+                    ? "bg-[var(--accent-fill)] text-[var(--on-accent)]"
                     : "text-[var(--text-muted)] hover:text-[var(--text-main)]"
                 }`}
               >
@@ -242,7 +239,7 @@ export default function PilotWorkspace({
                 onClick={() => setOsView("android")}
                 className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg font-medium transition ${
                   osView === "android"
-                    ? "bg-[var(--accent)] text-[var(--on-accent)]"
+                    ? "bg-[var(--accent-fill)] text-[var(--on-accent)]"
                     : "text-[var(--text-muted)] hover:text-[var(--text-main)]"
                 }`}
               >
@@ -280,7 +277,7 @@ export default function PilotWorkspace({
                     type="button"
                     onClick={onToggleAutostart}
                     disabled={!isNativeWindows}
-                    className="flex-1 py-1.5 rounded-lg bg-[var(--accent)] text-[var(--on-accent)] font-semibold text-xs disabled:opacity-40"
+                    className="flex-1 py-1.5 rounded-lg bg-[var(--accent-fill)] text-[var(--on-accent)] font-semibold text-xs disabled:opacity-40"
                   >
                     {nativeStatus.permissions.autostart ? "Enabled" : "Enable"}
                   </button>
@@ -335,7 +332,7 @@ export default function PilotWorkspace({
                     onClick={onToggleWakeWord}
                     className={`flex-1 py-1.5 rounded-lg text-xs font-semibold ${
                       wakeWordOn
-                        ? "bg-[var(--accent)] text-[var(--on-accent)]"
+                        ? "bg-[var(--accent-fill)] text-[var(--on-accent)]"
                         : "bg-[var(--accent-soft)] text-[var(--text-main)]"
                     }`}
                   >
@@ -369,7 +366,7 @@ export default function PilotWorkspace({
                 <button
                   type="button"
                   onClick={() => onOpenSettings("overlay")}
-                  className="w-full py-1.5 rounded-lg bg-[var(--accent)] text-[var(--on-accent)] font-semibold text-xs inline-flex items-center justify-center gap-1.5"
+                  className="w-full py-1.5 rounded-lg bg-[var(--accent-fill)] text-[var(--on-accent)] font-semibold text-xs inline-flex items-center justify-center gap-1.5"
                 >
                   Open settings <ExternalLink className="w-3 h-3" />
                 </button>

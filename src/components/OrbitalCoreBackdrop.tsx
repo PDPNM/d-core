@@ -20,54 +20,32 @@ interface StarParticle {
   phase: number;
 }
 
-interface OrbitSpec {
-  rxScale: number;
-  ryScale: number;
-  tilt: number;
-  speed: number;
-  balls: Array<{ offset: number; radius: number; bright: boolean }>;
+/** The emblem's own light, baked once like the other sprites. */
+function createHalo(rgb: string, strength: number): HTMLCanvasElement {
+  const c = document.createElement("canvas");
+  c.width = c.height = 512;
+  const g = c.getContext("2d");
+  if (g) {
+    const grad = g.createRadialGradient(256, 256, 0, 256, 256, 256);
+    grad.addColorStop(0, `rgba(${rgb}, ${strength})`);
+    grad.addColorStop(0.45, `rgba(${rgb}, ${strength * 0.42})`);
+    grad.addColorStop(1, `rgba(${rgb}, 0)`);
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 512, 512);
+  }
+  return c;
 }
 
-const ORBITS: OrbitSpec[] = [
-  {
-    rxScale: 0.22,
-    ryScale: 0.085,
-    tilt: -0.34,
-    speed: 0.56,
-    balls: [
-      { offset: 0, radius: 5.2, bright: true },
-      { offset: Math.PI, radius: 3.6, bright: false },
-    ],
-  },
-  {
-    rxScale: 0.31,
-    ryScale: 0.125,
-    tilt: 0.42,
-    speed: -0.4,
-    balls: [
-      { offset: 0.8, radius: 5.8, bright: true },
-      { offset: 2.9, radius: 3.8, bright: false },
-      { offset: 5.0, radius: 3.2, bright: false },
-    ],
-  },
-  {
-    rxScale: 0.41,
-    ryScale: 0.165,
-    tilt: -0.18,
-    speed: 0.26,
-    balls: [
-      { offset: 1.5, radius: 4.8, bright: true },
-      { offset: 4.2, radius: 3.4, bright: false },
-    ],
-  },
-  {
-    rxScale: 0.145,
-    ryScale: 0.058,
-    tilt: 0.85,
-    speed: -0.74,
-    balls: [{ offset: 2.2, radius: 4.2, bright: true }],
-  },
+/** Rings share one tilt, like planets around one sun. Sizes are relative to the emblem. */
+const TILT = -0.36;
+const RINGS = [
+  { size: 0.8, speed: 0.42, start: 0.6, body: 4.2 },
+  { size: 1.12, speed: -0.27, start: 2.4, body: 5.4 },
+  { size: 1.52, speed: 0.18, start: 4.1, body: 4.4 },
+  { size: 2.05, speed: -0.12, start: 5.6, body: 6 },
 ];
+const FLATTEN = 0.36;
+const TAIL_STEPS = 18;
 
 function createGlowSprite(isLight: boolean): HTMLCanvasElement {
   const c = document.createElement("canvas");
@@ -80,13 +58,13 @@ function createGlowSprite(isLight: boolean): HTMLCanvasElement {
   if (isLight) {
     grad.addColorStop(0, "rgba(29, 78, 216, 0.95)");
     grad.addColorStop(0.26, "rgba(37, 99, 235, 0.55)");
-    grad.addColorStop(0.6, "rgba(56, 189, 248, 0.16)");
-    grad.addColorStop(1, "rgba(56, 189, 248, 0)");
+    grad.addColorStop(0.6, "rgba(77, 130, 255, 0.16)");
+    grad.addColorStop(1, "rgba(77, 130, 255, 0)");
   } else {
-    grad.addColorStop(0, "rgba(224, 242, 254, 0.98)");
-    grad.addColorStop(0.25, "rgba(56, 189, 248, 0.62)");
-    grad.addColorStop(0.6, "rgba(37, 99, 235, 0.18)");
-    grad.addColorStop(1, "rgba(37, 99, 235, 0)");
+    grad.addColorStop(0, "rgba(232, 240, 255, 1)");
+    grad.addColorStop(0.25, "rgba(96, 147, 255, 0.7)");
+    grad.addColorStop(0.6, "rgba(43, 102, 255, 0.2)");
+    grad.addColorStop(1, "rgba(43, 102, 255, 0)");
   }
   gctx.fillStyle = grad;
   gctx.fillRect(0, 0, 64, 64);
@@ -117,6 +95,11 @@ export default function OrbitalCoreBackdrop({
     let rafId = 0;
     let t = 0;
     let lastDraw = 0;
+    let frameNo = 0;
+    const haloDark = createHalo("43, 102, 255", 0.46);
+    const haloLight = createHalo("36, 89, 234", 0.24);
+    let core: { x: number; y: number; size: number } | null = null;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const mouse = { x: 0, y: 0, tx: 0, ty: 0 };
 
     const stars: StarParticle[] = Array.from({ length: 38 }, () => ({
@@ -134,14 +117,15 @@ export default function OrbitalCoreBackdrop({
       height = canvas.clientHeight || window.innerHeight;
       canvas.width = Math.max(1, Math.floor(width));
       canvas.height = Math.max(1, Math.floor(height));
+      frameNo = 0;
     };
 
     resize();
     window.addEventListener("resize", resize, { passive: true });
 
     const onMove = (e: PointerEvent) => {
-      mouse.tx = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 24;
-      mouse.ty = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 16;
+      mouse.tx = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 10;
+      mouse.ty = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 7;
     };
     window.addEventListener("pointermove", onMove, { passive: true });
 
@@ -160,7 +144,7 @@ export default function OrbitalCoreBackdrop({
       const dt = Math.min(0.06, (now - (lastDraw || now)) / 1000);
       lastDraw = now;
 
-      t += dt * (isActive ? 1.75 : 1.0);
+      t += still ? 0 : dt * (isActive ? 1.75 : 1.0);
       mouse.x += (mouse.tx - mouse.x) * 0.08;
       mouse.y += (mouse.ty - mouse.y) * 0.08;
 
@@ -168,12 +152,8 @@ export default function OrbitalCoreBackdrop({
 
       const isLight = curTheme === "light";
       const sprite = isLight ? lightSprite : darkSprite;
-      const masterAlpha = isSubtle ? (isLight ? 0.16 : 0.2) : 1;
-      const cx = width * 0.5 + mouse.x;
-      const cy = height * 0.44 + mouse.y;
-      const baseDim = Math.min(width, height * 1.15);
-
-      ctx.fillStyle = isLight ? "rgb(37, 99, 235)" : "rgb(56, 189, 248)";
+      const masterAlpha = isSubtle ? (isLight ? 0.35 : 0.45) : 1;
+      ctx.fillStyle = isLight ? "rgb(36, 89, 234)" : "rgb(143, 178, 255)";
       for (let i = 0; i < stars.length; i++) {
         const s = stars[i];
         s.x += s.vx * (isActive ? 1.6 : 1);
@@ -192,50 +172,48 @@ export default function OrbitalCoreBackdrop({
         ctx.fill();
       }
 
-      for (let oi = 0; oi < ORBITS.length; oi++) {
-        const orb = ORBITS[oi];
-        const rx = Math.max(95, baseDim * orb.rxScale);
-        const ry = Math.max(36, baseDim * orb.ryScale);
-        const tilt = orb.tilt + Math.sin(t * 0.25 + oi) * 0.025;
+      // The emblem marks the centre of the rings. It only exists on the empty chat screen.
+      if (frameNo++ % 6 === 0) {
+        const el = document.querySelector("[data-orbit-core]");
+        const r = el?.getBoundingClientRect();
+        core = r && r.width ? { x: r.left + r.width / 2, y: r.top + r.height * 0.56, size: r.width } : null;
+      }
 
+      if (core && !isSubtle) {
+        const halo = core.size * 2.3;
+        ctx.globalAlpha = 1;
+        ctx.drawImage(isLight ? haloLight : haloDark, core.x - halo / 2, core.y - halo / 2, halo, halo);
         ctx.save();
-        ctx.translate(cx, cy);
-        ctx.rotate(tilt);
-
-        ctx.globalAlpha = (isLight ? 0.2 : 0.26) * masterAlpha;
-        ctx.strokeStyle = isLight ? "#2563EB" : "#38BDF8";
-        ctx.lineWidth = oi === 0 ? 1.35 : 1.05;
-        if (oi === 2) ctx.setLineDash([5, 7]);
-        ctx.beginPath();
-        ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
-        ctx.stroke();
-        if (oi === 2) ctx.setLineDash([]);
-
-        const dir = orb.speed >= 0 ? -1 : 1;
-        for (let bi = 0; bi < orb.balls.length; bi++) {
-          const ball = orb.balls[bi];
-          const ang = t * orb.speed + ball.offset;
-          const bx = Math.cos(ang) * rx;
-          const by = Math.sin(ang) * ry;
-          const depth = 0.7 + 0.45 * ((Math.sin(ang) + 1) * 0.5);
-          const radius = ball.radius * depth;
-
-          ctx.globalAlpha = 0.45 * depth * masterAlpha;
-          ctx.lineWidth = Math.max(1.2, radius * 0.5);
-          ctx.lineCap = "round";
+        ctx.translate(core.x + mouse.x, core.y + mouse.y);
+        ctx.rotate(TILT);
+        ctx.strokeStyle = isLight ? "rgb(36, 89, 234)" : "rgb(110, 155, 255)";
+        ctx.lineCap = "round";
+        for (const ring of RINGS) {
+          const rx = core.size * ring.size;
+          const ry = rx * FLATTEN;
+          ctx.globalAlpha = isLight ? 0.24 : 0.3;
+          ctx.lineWidth = 1;
           ctx.beginPath();
-          ctx.moveTo(bx, by);
-          for (let step = 1; step <= 4; step++) {
-            const ta = ang + dir * step * 0.085;
-            ctx.lineTo(Math.cos(ta) * rx, Math.sin(ta) * ry);
-          }
+          ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
           ctx.stroke();
 
-          const glowSize = radius * 7.2;
-          ctx.globalAlpha = (ball.bright ? 0.95 : 0.78) * masterAlpha;
-          ctx.drawImage(sprite, bx - glowSize * 0.5, by - glowSize * 0.5, glowSize, glowSize);
+          const ang = t * ring.speed + ring.start;
+          const back = ring.speed >= 0 ? -1 : 1;
+          const near = 0.65 + 0.35 * Math.sin(ang);
+          ctx.lineWidth = 2;
+          for (let i = 0; i < TAIL_STEPS; i++) {
+            const a0 = ang + back * i * 0.05;
+            const a1 = a0 + back * 0.05;
+            ctx.globalAlpha = 0.85 * near * (1 - i / TAIL_STEPS);
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a0) * rx, Math.sin(a0) * ry);
+            ctx.lineTo(Math.cos(a1) * rx, Math.sin(a1) * ry);
+            ctx.stroke();
+          }
+          const glow = ring.body * (0.8 + 0.4 * near) * Math.min(1.4, Math.max(0.8, core.size / 230)) * 7;
+          ctx.globalAlpha = 0.6 + 0.4 * near;
+          ctx.drawImage(sprite, Math.cos(ang) * rx - glow / 2, Math.sin(ang) * ry - glow / 2, glow, glow);
         }
-
         ctx.restore();
       }
 

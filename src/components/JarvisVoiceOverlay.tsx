@@ -781,9 +781,9 @@ export default function JarvisVoiceOverlay({
     >
       {/* Top Bar */}
       <div className="w-full max-w-2xl flex items-center justify-between gap-2 flex-wrap shrink-0">
-        <div className="flex items-center gap-2 text-xs uppercase tracking-[0.22em] text-sky-400 font-mono">
+        <div className="flex items-center gap-2 text-xs font-display font-semibold">
           <Volume2 className="w-4 h-4" />
-          {BRAND.name} VOICE
+          {BRAND.name} Voice
         </div>
 
         <div className="flex items-center gap-2">
@@ -793,7 +793,7 @@ export default function JarvisVoiceOverlay({
               onClick={() => setVoiceMode("duplex")}
               className={`px-2.5 py-1 rounded-lg transition ${
                 voiceMode === "duplex"
-                  ? "bg-sky-400 text-slate-950 font-semibold"
+                  ? "bg-[#2b66ff] text-white font-semibold"
                   : "text-white/70 hover:text-white"
               }`}
             >
@@ -804,7 +804,7 @@ export default function JarvisVoiceOverlay({
               onClick={() => setVoiceMode("instant")}
               className={`px-2.5 py-1 rounded-lg transition ${
                 voiceMode === "instant"
-                  ? "bg-sky-400 text-slate-950 font-semibold"
+                  ? "bg-[#2b66ff] text-white font-semibold"
                   : "text-white/70 hover:text-white"
               }`}
             >
@@ -851,16 +851,16 @@ export default function JarvisVoiceOverlay({
                 "radial-gradient(circle, rgba(56,189,248,0.42) 0%, rgba(37,99,235,0.16) 52%, transparent 74%)",
             }}
           />
-          <div className="relative w-32 h-32 sm:w-36 sm:h-36 rounded-full border border-sky-400/40 bg-[#081022] flex items-center justify-center shadow-2xl">
-            <DoomLogo size={70} thinking={phase === "thinking" || phase === "connecting"} theme={theme} />
+          <div className="relative w-32 h-32 sm:w-36 sm:h-36 rounded-full border border-[#4d82ff]/40 bg-[#081022] flex items-center justify-center shadow-2xl">
+            <DoomLogo size={84} bare thinking={phase === "thinking" || phase === "connecting"} theme="dark" />
           </div>
         </button>
 
         <div className="space-y-2 min-h-[84px]">
-          <p className="text-xs font-mono uppercase tracking-[0.2em] text-sky-400">
+          <p className="text-xs font-medium text-[#8fb2ff]">
             {muted ? "Microphone Muted" : statusText}
           </p>
-          {heardText && <p className="text-base sm:text-lg font-serif text-white/95">&ldquo;{heardText}&rdquo;</p>}
+          {heardText && <p className="text-base sm:text-lg font-display text-white/95">&ldquo;{heardText}&rdquo;</p>}
           {replyPreview && <p className="text-sm text-sky-100/75 line-clamp-3">{replyPreview}</p>}
         </div>
       </div>
@@ -870,7 +870,7 @@ export default function JarvisVoiceOverlay({
         <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5">
           {/* Language Selector */}
           <div className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-white/5 border border-white/15 w-full sm:w-auto">
-            <Globe className="w-4 h-4 text-sky-400 shrink-0" />
+            <Globe className="w-4 h-4 text-[#8fb2ff] shrink-0" />
             <select
               value={voiceLangCode}
               onChange={(e) => onChangeVoiceLang(e.target.value)}
@@ -892,7 +892,7 @@ export default function JarvisVoiceOverlay({
               onClick={() => onChangeVoiceGender("female")}
               className={`px-3.5 py-1.5 rounded-lg text-xs transition text-center ${
                 voiceGender === "female"
-                  ? "bg-sky-400 text-slate-950 font-semibold shadow-sm"
+                  ? "bg-[#2b66ff] text-white font-semibold shadow-sm"
                   : "text-white/75 hover:text-white hover:bg-white/5"
               }`}
             >
@@ -903,7 +903,7 @@ export default function JarvisVoiceOverlay({
               onClick={() => onChangeVoiceGender("male")}
               className={`px-3.5 py-1.5 rounded-lg text-xs transition text-center ${
                 voiceGender === "male"
-                  ? "bg-sky-400 text-slate-950 font-semibold shadow-sm"
+                  ? "bg-[#2b66ff] text-white font-semibold shadow-sm"
                   : "text-white/75 hover:text-white hover:bg-white/5"
               }`}
             >
@@ -918,7 +918,7 @@ export default function JarvisVoiceOverlay({
             <button
               type="button"
               onClick={() => dispatchInstantPrompt(latestHeardRef.current || heardText, sessionIdRef.current)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-sky-400 text-slate-950"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-[#2b66ff] text-white"
             >
               <Send className="w-3.5 h-3.5" /> Send Now
             </button>
@@ -927,7 +927,7 @@ export default function JarvisVoiceOverlay({
           <button
             type="button"
             onClick={handleTestVoice}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border bg-white/5 border-white/15 text-sky-300 hover:bg-white/10 transition"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border bg-white/5 border-white/15 text-[#8fb2ff] hover:bg-white/10 transition"
           >
             <Play className="w-3.5 h-3.5" /> Test Voice
           </button>
@@ -950,7 +950,7 @@ export default function JarvisVoiceOverlay({
             onClick={() => setEchoGuard((e) => !e)}
             className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border transition ${
               echoGuard
-                ? "bg-sky-500/15 border-sky-400/40 text-sky-300"
+                ? "bg-[#4d82ff]/15 border-[#4d82ff]/40 text-[#8fb2ff]"
                 : "bg-white/5 border-white/10 text-white/70"
             }`}
           >

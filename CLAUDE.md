@@ -45,7 +45,11 @@ If `supabase/schema.sql` changes, the database tests in `.github/workflows/check
 - DOOM mentions Deepsi Mehta only when asked who it is or who built it.
 - Gemini Live waits for `setupComplete` before sending audio.
 - No `languageCode` inside `speechConfig` for `/api/tts` Gemini calls.
-- Top bar buttons stay unified: sliding cobalt indicator, click ripple, hover tooltip, per-mode opening animation.
+- Workspace tabs stay unified: sliding cobalt indicator, click ripple, hover tooltip, per-mode opening animation.
+- Layout: sidebar on desktop (`Sidebar.tsx`), bottom tabs and a slide-in chat list on phones.
+- Colour tokens: `--accent` for text and icons, `--accent-fill` for filled buttons.
+- One typeface, Anek (Latin and Devanagari). Headings use `font-display`, its wide cut.
+- The rings are drawn around the element marked `data-orbit-core`.
 
 ## Status (31 Dec 2026)
 - Live: security hardening, account deletion, `/privacy`, research mode, Google tools, exports, Python runner.
@@ -56,7 +60,7 @@ If `supabase/schema.sql` changes, the database tests in `.github/workflows/check
 ## UI writing and layout rules
 - Text is never smaller than 12px (`text-xs`).
 - Plain words only: no developer terms, env names or build steps in the interface.
-- Home has one mic and one Voice button (top bar).
+- Home has one mic and one Voice button (sidebar, or top bar on phones).
 - Dialogs use the solid `--bg-panel`. Text on accent buttons uses `--on-accent`.
 - Pilot: command box first, permissions folded below.
 - Check every screen at 360px, 390px and 1280px, in dark and light.
