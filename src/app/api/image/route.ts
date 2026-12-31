@@ -83,7 +83,7 @@ export async function POST(req: NextRequest) {
 
     let imageBuffer: Buffer | null = null;
     let contentType = "image/jpeg";
-    const engineLabel = "Drevia Studio";
+    const engineLabel = "Leander Studio";
 
     if (cfAccount && cfToken) {
       const ctrl = new AbortController();
@@ -186,7 +186,7 @@ export async function POST(req: NextRequest) {
 
     if (!imageBuffer) {
       return NextResponse.json(
-        { error: "Drevia Studio could not render this visual right now. Please try again." },
+        { error: "Leander Studio could not render this visual right now. Please try again." },
         { status: 502 }
       );
     }

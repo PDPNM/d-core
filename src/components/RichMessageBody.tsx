@@ -9,7 +9,7 @@ let katexLoader: Promise<any> | null = null;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function loadKatex(): Promise<any> {
   if (!katexLoader && typeof window !== "undefined") {
-    // Bundled with the app: no third-party script runs on Drevia's own page.
+    // Bundled with the app: no third-party script runs on Leander's own page.
     katexLoader = import("katex").catch(() => null);
   }
   return katexLoader || Promise.resolve(null);
@@ -275,7 +275,7 @@ function renderMarkdownBlocks(segment: string, keyPrefix: string): React.ReactNo
 function RichMessageBodyInner({ content }: { content: string }) {
   const sanitized = content.replace(
     /<(?:forge_artifact|forge|doom_artifact)[^>]*>[\s\S]*?(?:<\/(?:forge_artifact|forge|doom_artifact)>|$)/gi,
-    "\n> *Building live deliverable in Drevia Studio...*\n"
+    "\n> *Building live deliverable in Leander Studio...*\n"
   );
   const parts = sanitized.split(/(```[a-zA-Z0-9_-]*\n[\s\S]*?```)/g);
 

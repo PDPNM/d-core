@@ -79,11 +79,11 @@ export async function POST(req: NextRequest) {
     ].filter((p): p is { url: string; key: string; model: string } => p !== null);
 
     if (providers.length === 0) {
-      return NextResponse.json({ error: "Drevia Verify engine is not configured." }, { status: 400 });
+      return NextResponse.json({ error: "Leander Verify engine is not configured." }, { status: 400 });
     }
 
     const sysPrompt = `${BRAND.assistantIdentity}
-You are running Drevia VERIFY — a 3-stage fact-check council.
+You are running Leander VERIFY — a 3-stage fact-check council.
 Return ONLY a valid JSON object (no markdown fences) with these exact keys:
 {
   "architect": "Concise 2-3 sentence structured draft answering the user's question.",

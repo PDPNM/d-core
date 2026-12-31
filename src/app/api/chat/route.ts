@@ -54,7 +54,7 @@ Allowed types: "html", "react", "svg", "mermaid", "csv", "markdown", "code".
 - For "react": export a default React component using React hooks and Tailwind utility classes.
 - NEVER truncate code with "// ... rest of code".
 - Outside the <forge_artifact> tag, give a concise 2-sentence summary.
-- Drevia generates images natively — NEVER tell the user to copy prompts into Midjourney or DALL-E unless explicitly asked.
+- Leander generates images natively — NEVER tell the user to copy prompts into Midjourney or DALL-E unless explicitly asked.
 `;
 
 function isHeavyTask(prompt: string): boolean {
@@ -144,45 +144,45 @@ function buildProviderChain(
 
   if (fastVoice) {
     list.push(
-      makeGroq("Drevia Voice"),
-      makeGemini(geminiFast, "Drevia Voice"),
-      makeGemini(geminiPro, "Drevia Voice"),
-      makeDeepSeek(false, "Drevia Voice"),
-      makeOpenRouter("Drevia Voice")
+      makeGroq("Leander Voice"),
+      makeGemini(geminiFast, "Leander Voice"),
+      makeGemini(geminiPro, "Leander Voice"),
+      makeDeepSeek(false, "Leander Voice"),
+      makeOpenRouter("Leander Voice")
     );
   } else if (hasImages || route === "vision") {
     list.push(
-      makeGemini(geminiPro, "Drevia Vision"),
-      makeGemini(geminiFast, "Drevia Vision"),
-      makeOpenRouter("Drevia Vision"),
-      makeGroq("Drevia Vision")
+      makeGemini(geminiPro, "Leander Vision"),
+      makeGemini(geminiFast, "Leander Vision"),
+      makeOpenRouter("Leander Vision"),
+      makeGroq("Leander Vision")
     );
   } else if (route === "pro" || (route === "auto" && heavy)) {
     list.push(
-      makeGemini(geminiPro, "Drevia Pro"),
-      makeGemini(geminiSecond, "Drevia Pro"),
-      makeDeepSeek(true, "Drevia Pro"),
-      makeDeepSeek(false, "Drevia Pro"),
-      makeGemini(geminiFast, "Drevia Pro"),
-      makeGroq("Drevia Pro"),
-      makeOpenRouter("Drevia Pro")
+      makeGemini(geminiPro, "Leander Pro"),
+      makeGemini(geminiSecond, "Leander Pro"),
+      makeDeepSeek(true, "Leander Pro"),
+      makeDeepSeek(false, "Leander Pro"),
+      makeGemini(geminiFast, "Leander Pro"),
+      makeGroq("Leander Pro"),
+      makeOpenRouter("Leander Pro")
     );
   } else if (route === "fast") {
     list.push(
-      makeGroq("Drevia Flash"),
-      makeGemini(geminiFast, "Drevia Flash"),
-      makeDeepSeek(false, "Drevia Flash"),
-      makeOpenRouter("Drevia Flash")
+      makeGroq("Leander Flash"),
+      makeGemini(geminiFast, "Leander Flash"),
+      makeDeepSeek(false, "Leander Flash"),
+      makeOpenRouter("Leander Flash")
     );
   } else {
     // Strongest free model first; lighter ones take over when its free quota runs out.
     list.push(
-      makeGemini(geminiPro, "Drevia Apex"),
-      makeGemini(geminiSecond, "Drevia Apex"),
-      makeGroq("Drevia Apex"),
-      makeGemini(geminiFast, "Drevia Apex"),
-      makeDeepSeek(false, "Drevia Apex"),
-      makeOpenRouter("Drevia Apex")
+      makeGemini(geminiPro, "Leander Apex"),
+      makeGemini(geminiSecond, "Leander Apex"),
+      makeGroq("Leander Apex"),
+      makeGemini(geminiFast, "Leander Apex"),
+      makeDeepSeek(false, "Leander Apex"),
+      makeOpenRouter("Leander Apex")
     );
   }
 
@@ -274,7 +274,7 @@ export async function POST(req: NextRequest) {
 
     if (candidates.length === 0) {
       return NextResponse.json(
-        { error: "Drevia Core engine keys are not configured yet on the server." },
+        { error: "Leander Core engine keys are not configured yet on the server." },
         { status: 400 }
       );
     }
@@ -287,7 +287,7 @@ export async function POST(req: NextRequest) {
       const pack = await runResearch(lastPromptText, (system, user) => quickAsk(candidates, system, user));
       webSources = pack.sources;
       researchNotes = pack.notes;
-      searchProvider = "Drevia Research";
+      searchProvider = "Leander Research";
     } else if (!forgeMode && effectiveSearchMode !== "research" && shouldAutoSearch(lastPromptText, effectiveSearchMode)) {
       const searchOut = await runLiveWebSearch(lastPromptText);
       webSources = searchOut.results;
@@ -437,7 +437,7 @@ export async function POST(req: NextRequest) {
 
           let activeResponse: Response | null = null;
           let activeCandidate: ProviderCandidate | null = null;
-          let lastError = "Drevia Core is momentarily busy. Please try again.";
+          let lastError = "Leander Core is momentarily busy. Please try again.";
 
           for (const candidate of candidates) {
             const upCtrl = new AbortController();

@@ -35,7 +35,7 @@ export function extractArtifactFromContent(text: string): {
     const typeMatch = attrs.match(/type="([^"]+)"/i);
     const langMatch = attrs.match(/language="([^"]+)"/i);
 
-    const title = titleMatch ? titleMatch[1].trim() : "Drevia Studio Build";
+    const title = titleMatch ? titleMatch[1].trim() : "Leander Studio Build";
     const type = normalizeType(typeMatch ? typeMatch[1] : "html");
     const language = langMatch ? langMatch[1].trim() : undefined;
 
@@ -43,7 +43,7 @@ export function extractArtifactFromContent(text: string): {
     return {
       cleanText:
         cleanText ||
-        `Built **${title}** in Drevia Studio. Click **Open in Studio** to preview, edit, or Auto-Heal.`,
+        `Built **${title}** in Leander Studio. Click **Open in Studio** to preview, edit, or Auto-Heal.`,
       artifact: { title, type, language, content: body },
     };
   }

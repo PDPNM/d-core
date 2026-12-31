@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: `Privacy Policy — ${BRAND.name}` };
 const contact = (process.env.NEXT_PUBLIC_CONTACT_EMAIL || "").trim();
 
 const sections: Array<[string, string[]]> = [
-  ["What Drevia stores", [
+  ["What Leander stores", [
     "Your email and sign-in details (handled by Supabase).",
     "Your chats, projects, uploaded file text, canvas boards, memories and any reports you send.",
     "What Auto-learn picks up about how you talk and facts you state. You can edit it, delete it or turn it off in Settings. Incognito chats are not saved or learned from.",
@@ -14,7 +14,7 @@ const sections: Array<[string, string[]]> = [
     "Your user ID and IP address for short periods, to limit abuse.",
   ]],
   ["Who receives your data", [
-    "Drevia uses outside services to work. Only the ones the owner has set up are used.",
+    "Leander uses outside services to work. Only the ones the owner has set up are used.",
     "Hosting and database: Vercel and Supabase. Rate limits: Upstash. Media storage: Cloudflare.",
     "AI answers, titles and learning: Groq, Google Gemini, DeepSeek and OpenRouter. This includes your messages, relevant memories and attached files.",
     "Web search: Serper, Tavily, Firecrawl, SerpApi and DuckDuckGo receive your search queries.",
@@ -24,8 +24,8 @@ const sections: Array<[string, string[]]> = [
     "Free AI tiers may use what they receive to train their models. Do not share anything sensitive.",
   ]],
   ["Google account (optional)", [
-    "If you connect Google, your browser reads Gmail, Calendar and Drive directly. The access token is kept in memory only and is not sent to Drevia's server.",
-    "Mail, events or file text that you ask Drevia about is sent to the AI services above to write the answer. You can revoke access in your Google account at any time.",
+    "If you connect Google, your browser reads Gmail, Calendar and Drive directly. The access token is kept in memory only and is not sent to Leander's server.",
+    "Mail, events or file text that you ask Leander about is sent to the AI services above to write the answer. You can revoke access in your Google account at any time.",
   ]],
   ["Your choices", [
     "Export your data with Export Backup in Settings.",

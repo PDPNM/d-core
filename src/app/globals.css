@@ -98,23 +98,7 @@ body {
   100% { opacity: 1; transform: none; }
 }
 
-/* Drevia Cipher Dual-D Counter-Rotation & Magnetic Rejoin */
-@keyframes doomOuterDRotate {
-  0%, 10% { transform: rotate(0deg) scale(1); }
-  20% { transform: rotate(-14deg) scale(0.9); }
-  74% { transform: rotate(366deg) scale(0.9); }
-  86%, 100% { transform: rotate(360deg) scale(1); }
-}
-@keyframes doomInnerDRotate {
-  0%, 10% { transform: rotate(0deg) scale(1); }
-  20% { transform: rotate(14deg) scale(0.9); }
-  74% { transform: rotate(-366deg) scale(0.9); }
-  86%, 100% { transform: rotate(-360deg) scale(1); }
-}
-@keyframes doomHoodFloat {
-  0%, 10%, 86%, 100% { transform: translateY(0px) scale(1); opacity: 1; }
-  24%, 70% { transform: translateY(-14px) scale(0.95); opacity: 0.92; }
-}
+/* Logo light while thinking */
 @keyframes doomCorePulse {
   0%, 10% { transform: scale(1); opacity: 0.9; }
   22% { transform: scale(1.14); opacity: 1; }
@@ -127,9 +111,6 @@ body {
   50% { stroke-opacity: 0.95; }
 }
 
-.doom-d-outer { animation: doomOuterDRotate 2.8s cubic-bezier(0.45, 0.05, 0.25, 1) infinite; }
-.doom-d-inner { animation: doomInnerDRotate 2.8s cubic-bezier(0.45, 0.05, 0.25, 1) infinite; }
-.doom-hood-float { animation: doomHoodFloat 2.8s cubic-bezier(0.45, 0.05, 0.25, 1) infinite; }
 .doom-core-pulse { animation: doomCorePulse 2.8s ease-in-out infinite; }
 .doom-border-glow { animation: doomBorderGlow 2.8s ease-in-out infinite; }
 .doom-thinking-ring {
@@ -282,9 +263,6 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .doom-d-outer,
-  .doom-d-inner,
-  .doom-hood-float,
   .hero-core > *,
   .enter-sheet,
   .enter-home,

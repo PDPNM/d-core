@@ -72,7 +72,7 @@ export async function verifyRequestAuth(req: NextRequest): Promise<
     const email = (data.user.email || "").toLowerCase();
     const allow = allowedEmails();
     if (allow.length > 0 && (!data.user.email_confirmed_at || !allow.includes(email))) {
-      return { ok: false, status: 403, error: "This account is not allowed to use this Drevia." };
+      return { ok: false, status: 403, error: "This account is not allowed to use this Leander." };
     }
 
     return { ok: true, userId: data.user.id, email };

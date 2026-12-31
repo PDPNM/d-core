@@ -167,7 +167,7 @@ export function downloadCsv(csv: string) {
 export function printAsPdf(markdown: string): boolean {
   const w = window.open("", "_blank");
   if (!w) return false;
-  w.document.write(buildPrintHtml(markdown, "Drevia reply"));
+  w.document.write(buildPrintHtml(markdown, "Leander reply"));
   w.document.close();
   w.focus();
   setTimeout(() => w.print(), 250);
@@ -218,10 +218,10 @@ export function buildXlsx(markdown: string): JSZip | null {
 /** One slide per heading; long sections continue on the next slide. */
 export function buildPptx(markdown: string): JSZip {
   const slides: Array<{ title: string; lines: string[] }> = [];
-  let current = { title: "Drevia", lines: [] as string[] };
+  let current = { title: "Leander", lines: [] as string[] };
   const push = () => {
     for (let i = 0; i === 0 || i < current.lines.length; i += 8)
-      if (current.lines.length || current.title !== "Drevia") slides.push({ title: current.title, lines: current.lines.slice(i, i + 8) });
+      if (current.lines.length || current.title !== "Leander") slides.push({ title: current.title, lines: current.lines.slice(i, i + 8) });
   };
   for (const b of parseBlocks(markdown)) {
     if (b.kind === "heading") {
@@ -231,7 +231,7 @@ export function buildPptx(markdown: string): JSZip {
     else current.lines.push(...(b.text.match(/[\s\S]{1,180}(\s|$)|[\s\S]{1,180}/g) || []));
   }
   push();
-  if (!slides.length) slides.push({ title: "Drevia", lines: [] });
+  if (!slides.length) slides.push({ title: "Leander", lines: [] });
 
   const zip = new JSZip();
   const ns = `xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="${REL}" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"`;
@@ -255,7 +255,7 @@ export function buildPptx(markdown: string): JSZip {
     .join("");
   const font = '<a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/>';
   const fill = '<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>';
-  zip.file("ppt/theme/theme1.xml", `${XML}<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Drevia"><a:themeElements><a:clrScheme name="Drevia">${colors}</a:clrScheme><a:fontScheme name="Drevia"><a:majorFont>${font}</a:majorFont><a:minorFont>${font}</a:minorFont></a:fontScheme><a:fmtScheme name="Drevia"><a:fillStyleLst>${fill.repeat(3)}</a:fillStyleLst><a:lnStyleLst>${`<a:ln>${fill}</a:ln>`.repeat(3)}</a:lnStyleLst><a:effectStyleLst>${"<a:effectStyle><a:effectLst/></a:effectStyle>".repeat(3)}</a:effectStyleLst><a:bgFillStyleLst>${fill.repeat(3)}</a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>`);
+  zip.file("ppt/theme/theme1.xml", `${XML}<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Leander"><a:themeElements><a:clrScheme name="Leander">${colors}</a:clrScheme><a:fontScheme name="Leander"><a:majorFont>${font}</a:majorFont><a:minorFont>${font}</a:minorFont></a:fontScheme><a:fmtScheme name="Leander"><a:fillStyleLst>${fill.repeat(3)}</a:fillStyleLst><a:lnStyleLst>${`<a:ln>${fill}</a:ln>`.repeat(3)}</a:lnStyleLst><a:effectStyleLst>${"<a:effectStyle><a:effectLst/></a:effectStyle>".repeat(3)}</a:effectStyleLst><a:bgFillStyleLst>${fill.repeat(3)}</a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>`);
   zip.file("_rels/.rels", rels([["officeDocument", "ppt/presentation.xml"]]));
   zip.file("[Content_Types].xml", types([["/ppt/presentation.xml", "presentationml.presentation.main"], ["/ppt/slideMasters/slideMaster1.xml", "presentationml.slideMaster"], ["/ppt/slideLayouts/slideLayout1.xml", "presentationml.slideLayout"], ["/ppt/theme/theme1.xml", "theme"], ...slides.map((_, i): [string, string] => [`/ppt/slides/slide${i + 1}.xml`, "presentationml.slide"])]));
   return zip;
@@ -275,8 +275,8 @@ export async function downloadPptx(markdown: string) {
 export function downloadChatPage(messages: Array<{ role: string; content: string }>) {
   const body = messages
     .filter((m) => m.content)
-    .map((m) => `<h3>${m.role === "user" ? "You" : "Drevia"}</h3><div>${esc(m.content)}</div>`)
+    .map((m) => `<h3>${m.role === "user" ? "You" : "Leander"}</h3><div>${esc(m.content)}</div>`)
     .join("");
-  const page = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>Drevia chat</title><style>body{font-family:system-ui,sans-serif;max-width:720px;margin:32px auto;padding:0 16px;line-height:1.5}div{white-space:pre-wrap}</style>${body}`;
+  const page = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>Leander chat</title><style>body{font-family:system-ui,sans-serif;max-width:720px;margin:32px auto;padding:0 16px;line-height:1.5}div{white-space:pre-wrap}</style>${body}`;
   save(new Blob([page], { type: "text/html" }), `doom-chat-${Date.now()}.html`);
 }

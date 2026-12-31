@@ -209,10 +209,10 @@ export default function ArtifactPreview({
 
   const handleOpenNewTab = () => {
     if (!srcDoc) return;
-    // A blob page shares Drevia's origin, so generated code must stay inside a sandboxed frame
+    // A blob page shares Leander's origin, so generated code must stay inside a sandboxed frame
     // there too. Otherwise it could read the signed-in session from storage.
     const escaped = srcDoc.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
-    const page = `<!DOCTYPE html><meta charset="utf-8"><title>Drevia Studio preview</title><style>html,body,iframe{margin:0;border:0;width:100%;height:100%;display:block}</style><iframe sandbox="allow-scripts" srcdoc="${escaped}"></iframe>`;
+    const page = `<!DOCTYPE html><meta charset="utf-8"><title>Leander Studio preview</title><style>html,body,iframe{margin:0;border:0;width:100%;height:100%;display:block}</style><iframe sandbox="allow-scripts" srcdoc="${escaped}"></iframe>`;
     const blob = new Blob([page], { type: "text/html;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     window.open(url, "_blank", "noopener,noreferrer");

@@ -88,7 +88,7 @@ export default function AuthScreen({
           </form>
 
           <p className="text-sm text-[var(--text-muted)]">
-            {signingIn ? "New to Drevia?" : "Already have an account?"}{" "}
+            {signingIn ? "New to Leander?" : "Already have an account?"}{" "}
             <button
               type="button"
               onClick={() => {

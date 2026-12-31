@@ -65,7 +65,7 @@ export async function POST(req: NextRequest) {
     const clean = String(text || "")
       .replace(
         /<(?:forge_artifact|forge|doom_artifact)[\s\S]*?<\/(?:forge_artifact|forge|doom_artifact)>/gi,
-        "Done — opened it in Drevia Studio."
+        "Done — opened it in Leander Studio."
       )
       .replace(/```[\s\S]*?```/g, " code block ")
       .replace(/[#*_`>|]/g, "")
