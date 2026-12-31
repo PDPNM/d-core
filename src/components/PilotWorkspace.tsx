@@ -100,8 +100,8 @@ export default function PilotWorkspace({
             <div className="flex items-center gap-2.5 text-xs">
               <span className="w-2.5 h-2.5 rounded-full bg-[var(--accent-fill)] animate-pulse" />
               <span>
-                <strong>DOOM · Running in Background</strong> — Listening for{" "}
-                <strong>&ldquo;Hey DOOM&rdquo;</strong> (Windows: <strong>Alt + Space</strong> · Stop: <strong>Ctrl + Shift + X</strong>)
+                <strong>Drevia · Running in Background</strong> — Listening for{" "}
+                <strong>&ldquo;Hey Drevia&rdquo;</strong> (Windows: <strong>Alt + Space</strong> · Stop: <strong>Ctrl + Shift + X</strong>)
               </span>
             </div>
             <button
@@ -128,7 +128,7 @@ export default function PilotWorkspace({
             <div className="rounded-xl border border-[var(--border-strong)] bg-[var(--accent-soft)] px-3.5 py-2.5 text-xs text-[var(--text-main)] flex items-center gap-2">
               <ShieldAlert className="w-4 h-4 text-[var(--accent)] shrink-0" />
               <span>
-                You are using DOOM in a browser tab. Pilot can only control your device from the installed DOOM app for <strong>Windows</strong> or <strong>Android</strong>.
+                You are using Drevia in a browser tab. Pilot can only control your device from the installed Drevia app for <strong>Windows</strong> or <strong>Android</strong>.
               </span>
             </div>
           )}
@@ -216,7 +216,7 @@ export default function PilotWorkspace({
           <summary className="flex items-center justify-between gap-3 p-5 rounded-2xl cursor-pointer list-none [&::-webkit-details-marker]:hidden">
             <div>
               <h3 className="text-sm font-semibold text-[var(--text-main)]">Permissions and startup</h3>
-              <p className="text-xs text-[var(--text-muted)] mt-0.5">Set these once so DOOM keeps working after a restart.</p>
+              <p className="text-xs text-[var(--text-muted)] mt-0.5">Set these once so Drevia keeps working after a restart.</p>
             </div>
             <ChevronDown className="w-4 h-4 shrink-0 text-[var(--text-muted)] transition-transform group-open:rotate-180" />
           </summary>
@@ -269,7 +269,7 @@ export default function PilotWorkspace({
                     )}
                   </div>
                   <p className="text-xs text-[var(--text-muted)]">
-                    Opens DOOM quietly in the system tray when your PC starts.
+                    Opens Drevia quietly in the system tray when your PC starts.
                   </p>
                 </div>
                 <div className="flex gap-1.5">
@@ -301,7 +301,7 @@ export default function PilotWorkspace({
                     {isNativeWindows && <CheckCircle2 className="w-4 h-4 text-[var(--accent)]" />}
                   </div>
                   <p className="text-xs text-[var(--text-muted)]">
-                    Keeps DOOM in the system tray when you close it. Alt+Space brings it back.
+                    Keeps Drevia in the system tray when you close it. Alt+Space brings it back.
                   </p>
                 </div>
                 <button
@@ -313,17 +313,17 @@ export default function PilotWorkspace({
                 </button>
               </div>
 
-              {/* 3. Always-On Microphone / Hey DOOM */}
+              {/* 3. Always-On Microphone / Hey Drevia */}
               <div className="rounded-xl border border-[var(--border-glass)] bg-[var(--bg-canvas)] p-3.5 flex flex-col justify-between gap-3">
                 <div className="space-y-1">
                   <div className="flex items-center justify-between text-xs font-semibold">
                     <span className="inline-flex items-center gap-1.5">
-                      <Radio className="w-3.5 h-3.5 text-[var(--accent)]" /> &ldquo;Hey DOOM&rdquo;
+                      <Radio className="w-3.5 h-3.5 text-[var(--accent)]" /> &ldquo;Hey Drevia&rdquo;
                     </span>
                     {wakeWordOn && <CheckCircle2 className="w-4 h-4 text-[var(--accent)]" />}
                   </div>
                   <p className="text-xs text-[var(--text-muted)]">
-                    Listens for &ldquo;Hey DOOM&rdquo; so you can talk to it hands-free.
+                    Listens for &ldquo;Hey Drevia&rdquo; so you can talk to it hands-free.
                   </p>
                 </div>
                 <div className="flex gap-1.5">
@@ -360,7 +360,7 @@ export default function PilotWorkspace({
                     )}
                   </div>
                   <p className="text-xs text-[var(--text-muted)]">
-                    Lets DOOM show a small button on top of other apps while it runs.
+                    Lets Drevia show a small button on top of other apps while it runs.
                   </p>
                 </div>
                 <button
@@ -382,7 +382,7 @@ export default function PilotWorkspace({
                     )}
                   </div>
                   <p className="text-xs text-[var(--text-muted)]">
-                    Lets DOOM read the screen, tap and scroll for you. It stops on password and banking screens.
+                    Lets Drevia read the screen, tap and scroll for you. It stops on password and banking screens.
                   </p>
                 </div>
                 <button
@@ -404,7 +404,7 @@ export default function PilotWorkspace({
                     )}
                   </div>
                   <p className="text-xs text-[var(--text-muted)]">
-                    Stops your phone from closing DOOM to save battery.
+                    Stops your phone from closing Drevia to save battery.
                   </p>
                 </div>
                 <button

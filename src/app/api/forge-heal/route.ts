@@ -91,7 +91,7 @@ export async function POST(req: NextRequest) {
         fixed = fixed.replace(/^```[a-zA-Z]*\s*\n?/, "").replace(/\n?```\s*$/, "").trim();
 
         if (fixed.length > 20) {
-          return NextResponse.json({ fixedCode: fixed, model: "DOOM Studio" });
+          return NextResponse.json({ fixedCode: fixed, model: "Drevia Studio" });
         }
       } catch {
         // try next

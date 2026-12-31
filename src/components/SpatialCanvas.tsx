@@ -89,7 +89,7 @@ export default function SpatialCanvas({
       id: `cn_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       parentId: nodes[0]?.id || null,
       title: `Idea Card ${count + 1}`,
-      body: "Double-click to edit notes, or click Expand with DOOM.",
+      body: "Double-click to edit notes, or click Expand with Drevia.",
       tag: "Note",
       x: 40 + col * 305,
       y: 36 + row * 195,
@@ -102,7 +102,7 @@ export default function SpatialCanvas({
       id: `cn_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       parentId: parent.id,
       title: `Branch · ${parent.title.slice(0, 18)}`,
-      body: "Explore this direction further or ask DOOM to expand it.",
+      body: "Explore this direction further or ask Drevia to expand it.",
       tag: "Branch",
       x: parent.x + 300,
       y: parent.y + 45,
@@ -318,7 +318,7 @@ export default function SpatialCanvas({
                           }
                           className="text-[var(--accent)] hover:underline font-medium"
                         >
-                          Expand with DOOM →
+                          Expand with Drevia →
                         </button>
                       </div>
                     </>

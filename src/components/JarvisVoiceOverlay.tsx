@@ -91,7 +91,7 @@ export default function JarvisVoiceOverlay({
   const [phase, setPhase] = useState<OrbPhase>("idle");
   const [echoGuard, setEchoGuard] = useState<boolean>(true);
   const [muted, setMuted] = useState<boolean>(false);
-  const [statusText, setStatusText] = useState<string>("Connecting DOOM Voice...");
+  const [statusText, setStatusText] = useState<string>("Connecting Drevia Voice...");
   const [heardText, setHeardText] = useState<string>("");
   const [replyPreview, setReplyPreview] = useState<string>("");
 
@@ -488,7 +488,7 @@ export default function JarvisVoiceOverlay({
               const u = userTurnBuf.trim();
               const a = modelTurnBuf.trim();
               if (u || a) {
-                propsRef.current.onCommitTurn(u || "[Voice prompt]", a || "[Voice reply]", "DOOM Voice");
+                propsRef.current.onCommitTurn(u || "[Voice prompt]", a || "[Voice reply]", "Drevia Voice");
               }
               userTurnBuf = "";
               modelTurnBuf = "";
@@ -539,7 +539,7 @@ export default function JarvisVoiceOverlay({
       stopPlayback();
       const { activeLang: lang, activeVoice: voice } = propsRef.current;
       const clean = text
-        .replace(/<(?:forge_artifact|forge|doom_artifact)[\s\S]*?<\/(?:forge_artifact|forge|doom_artifact)>/gi, "Done — opened it in DOOM Studio.")
+        .replace(/<(?:forge_artifact|forge|doom_artifact)[\s\S]*?<\/(?:forge_artifact|forge|doom_artifact)>/gi, "Done — opened it in Drevia Studio.")
         .replace(/```[\s\S]*?```/g, "")
         .replace(/[#*_`>|]/g, "")
         .trim()
@@ -658,7 +658,7 @@ export default function JarvisVoiceOverlay({
       latestHeardRef.current = "";
 
       setPhase("thinking");
-      setStatusText("DOOM is replying...");
+      setStatusText("Drevia is replying...");
       try {
         const reply = await propsRef.current.onFastVoiceTurn(prompt, lang.replyRule);
         if (sid !== sessionIdRef.current || !openRef.current) return;
@@ -816,14 +816,14 @@ export default function JarvisVoiceOverlay({
             type="button"
             onClick={onClose}
             className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition"
-            aria-label="Close DOOM Voice"
+            aria-label="Close Drevia Voice"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
       </div>
 
-      {/* Center Audio-Reactive DOOM Orb */}
+      {/* Center Audio-Reactive Drevia Orb */}
       <div className="flex flex-col items-center justify-center gap-5 max-w-xl w-full text-center my-4">
         <button
           type="button"

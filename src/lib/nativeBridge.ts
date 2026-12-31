@@ -180,7 +180,7 @@ export function matchInstantOsCommand(prompt: string): {
   if (clean.length > 90) return { matched: false };
 
   const openMatch = clean.match(
-    /^(?:hey\s+doom[,\s]+|doom[,\s]+|please\s+)?(?:open|launch|start|run)\s+([a-zA-Z0-9 .+\-_]{2,40})$/i
+    /^(?:hey\s+(?:drevia|dreviya|drivia|travia|trevia|trivia|doom)[,\s]+|(?:drevia|doom)[,\s]+|please\s+)?(?:open|launch|start|run)\s+([a-zA-Z0-9 .+\-_]{2,40})$/i
   );
   if (openMatch) {
     const target = openMatch[1].trim();
@@ -198,7 +198,7 @@ export function matchInstantOsCommand(prompt: string): {
   }
 
   const sysMatch = clean.match(
-    /^(?:hey\s+doom[,\s]+|doom[,\s]+)?(lock\s+screen|lock\s+pc|lock\s+laptop|mute|unmute|volume\s+up|volume\s+down|go\s+home|go\s+back|hide\s+doom|minimize\s+doom)$/i
+    /^(?:hey\s+(?:drevia|dreviya|drivia|travia|trevia|trivia|doom)[,\s]+|(?:drevia|doom)[,\s]+)?(lock\s+screen|lock\s+pc|lock\s+laptop|mute|unmute|volume\s+up|volume\s+down|go\s+home|go\s+back|(?:hide|minimize)\s+(?:drevia|doom))$/i
   );
   if (sysMatch) {
     return { matched: true, kind: "system", target: sysMatch[1].toLowerCase().trim() };
@@ -227,7 +227,7 @@ export async function nativeOpenApp(appName: string): Promise<{ ok: boolean; mes
 
   return {
     ok: false,
-    message: "Local app launching runs inside the installed DOOM Windows (.exe) or Android (.apk) app.",
+    message: "Local app launching runs inside the installed Drevia Windows (.exe) or Android (.apk) app.",
   };
 }
 
@@ -235,7 +235,7 @@ export async function nativeSystemAction(action: string): Promise<{ ok: boolean;
   const platform = detectNativePlatform();
   if (action.includes("hide") || action.includes("minimize")) {
     await nativeHideToBackground();
-    return { ok: true, message: "DOOM minimized to background service." };
+    return { ok: true, message: "Drevia minimized to background service." };
   }
 
   if (platform === "windows") {
@@ -257,7 +257,7 @@ export async function nativeSystemAction(action: string): Promise<{ ok: boolean;
       message: ok ? `Executed Android ${mapped}` : "Enable DOOM Screen Pilot in Android Accessibility Settings first.",
     };
   }
-  return { ok: false, message: "System actions require the native DOOM app." };
+  return { ok: false, message: "System actions require the native Drevia app." };
 }
 
 export async function nativeOpenSettings(

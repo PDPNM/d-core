@@ -51,7 +51,7 @@ export default function StudioStart({ busy, onBuild }: { busy: boolean; onBuild:
     <div className="flex-1 overflow-y-auto px-4 sm:px-8">
       <div className="max-w-3xl mx-auto py-8 md:py-16">
         <h1 className="page-title">What should we build?</h1>
-        <p className="page-lead">Describe a website, app, 3D scene or diagram. It opens here, ready to use. If something breaks, DOOM can fix it.</p>
+        <p className="page-lead">Describe a website, app, 3D scene or diagram. It opens here, ready to use. If something breaks, Drevia can fix it.</p>
         <form
           className="mt-6 flex items-center gap-2 field rounded-2xl p-2 pl-4"
           onSubmit={(e) => {

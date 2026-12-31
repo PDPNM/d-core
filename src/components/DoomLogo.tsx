@@ -42,7 +42,7 @@ export function DoomLogo({
         width={size}
         height={size}
         role="img"
-        aria-label="DOOM logo"
+        aria-label="Drevia logo"
       >
         <defs>
           <linearGradient id={`doomMetalV-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">

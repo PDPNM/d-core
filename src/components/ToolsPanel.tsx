@@ -84,9 +84,9 @@ export default function ToolsPanel({ onClose, onAttach, onDownloadChat, input, o
       if (!("Notification" in window) || (await Notification.requestPermission()) !== "granted")
         throw new Error("Allow notifications, or connect Google.");
       const text = title.trim();
-      window.setTimeout(() => new Notification("DOOM reminder", { body: text }), wait);
+      window.setTimeout(() => new Notification("Drevia reminder", { body: text }), wait);
       setTitle("");
-      throw new Error("Reminder set. It only fires while DOOM stays open.");
+      throw new Error("Reminder set. It only fires while Drevia stays open.");
     });
 
   const btn = "doom-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs border border-[var(--border-glass)] bg-[var(--bg-canvas)] hover:border-[var(--border-strong)] disabled:opacity-40";

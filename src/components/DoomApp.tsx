@@ -102,11 +102,11 @@ import AuthScreen from "@/components/AuthScreen";
 const SEARCH_LABEL = { auto: "Web", always: "Web always", research: "Research", off: "Web off" } as const;
 
 function toSovereignEngineLabel(raw?: string): string {
-  if (!raw) return "DOOM Apex";
+  if (!raw) return "Drevia Apex";
   const low = raw.toLowerCase();
-  if (low.includes("voice") || low.includes("live")) return "DOOM Voice";
-  if (low.includes("pilot")) return "DOOM Pilot";
-  if (low.includes("verify")) return "DOOM Verify";
+  if (low.includes("voice") || low.includes("live")) return "Drevia Voice";
+  if (low.includes("pilot")) return "Drevia Pilot";
+  if (low.includes("verify")) return "Drevia Verify";
   if (
     low.includes("flux") ||
     low.includes("pollinations") ||
@@ -114,13 +114,13 @@ function toSovereignEngineLabel(raw?: string): string {
     low.includes("studio") ||
     low.includes("video")
   ) {
-    return "DOOM Studio";
+    return "Drevia Studio";
   }
-  if (low.includes("pro") || low.includes("reasoner")) return "DOOM Pro";
-  if (low.includes("vision")) return "DOOM Vision";
-  if (low.includes("flash") || low.includes("lpu") || low.includes("fast")) return "DOOM Flash";
-  if (low.includes("doom")) return raw;
-  return "DOOM Apex";
+  if (low.includes("pro") || low.includes("reasoner")) return "Drevia Pro";
+  if (low.includes("vision")) return "Drevia Vision";
+  if (low.includes("flash") || low.includes("lpu") || low.includes("fast")) return "Drevia Flash";
+  if (low.includes("drevia")) return raw;
+  return "Drevia Apex";
 }
 
 function loadLocalCanvas(threadKey: string): CanvasCardNode[] {
@@ -293,7 +293,7 @@ export default function DoomApp() {
     }
   };
 
-  // Auto-learning: every few typed or spoken messages, DOOM updates how you talk and what it knows.
+  // Auto-learning: every few typed or spoken messages, Drevia updates how you talk and what it knows.
   const [autoLearn, setAutoLearn] = useState(true);
   const learnBufferRef = useRef<string[]>([]);
   const learningRef = useRef(false);
@@ -427,7 +427,7 @@ export default function DoomApp() {
     };
   }, [refreshNativeStatus]);
 
-  // Hands-free "Hey DOOM" wake word (active in foreground OR hidden background tab)
+  // Hands-free "Hey Drevia" wake word (active in foreground OR hidden background tab)
   useEffect(() => {
     if (!wakeWordOn || jarvisOpen || listening || typeof window === "undefined") return;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -444,7 +444,7 @@ export default function DoomApp() {
     rec.onresult = (ev: any) => {
       for (let i = ev.resultIndex; i < ev.results.length; i++) {
         const heard = String(ev.results[i]?.[0]?.transcript || "").toLowerCase();
-        if (/\b(hey doom|okay doom|ok doom|wake up doom)\b/.test(heard)) {
+        if (/\b(?:hey|okay|ok|wake up) (?:drevia|dreviya|drivia|travia|trevia|trivia|doom)\b/.test(heard)) {
           try {
             rec.stop();
           } catch {
@@ -1118,7 +1118,7 @@ export default function DoomApp() {
 
       if (nativeStatus.platform === "web") {
         const msg =
-          "Cursor and screen control only works in the installed DOOM app for Windows or Android, not in a browser tab.";
+          "Cursor and screen control only works in the installed Drevia app for Windows or Android, not in a browser tab.";
         appendLog(msg);
         return msg;
       }
@@ -1132,7 +1132,7 @@ export default function DoomApp() {
 
       pilotAbortRef.current = false;
       setPilotRunning(true);
-      setPilotStepNote("Starting DOOM Pilot...");
+      setPilotStepNote("Starting Drevia Pilot...");
       await nativeResetPilotSession();
       appendLog(`Goal: ${clean}`);
 
@@ -1391,7 +1391,7 @@ export default function DoomApp() {
       setMessages((prev) => [...prev, uMsg, aMsg]);
       persistMessage(uMsg);
       persistMessage(aMsg);
-      if (engineLabel !== "DOOM Pilot") void learnFromMessage(userText);
+      if (engineLabel !== "Drevia Pilot") void learnFromMessage(userText);
     },
     [activeProjectId, activeThreadId, incognito, learnFromMessage, persistMessage, supabase, user]
   );
@@ -1405,7 +1405,7 @@ export default function DoomApp() {
       const instant = matchInstantOsCommand(clean);
       if (instant.matched && instant.target && nativeStatus.platform !== "web") {
         const reply = await executePilotCommand(clean);
-        await commitVoiceTurn(clean, reply, "DOOM Pilot");
+        await commitVoiceTurn(clean, reply, "Drevia Pilot");
         return reply;
       }
 
@@ -1415,7 +1415,7 @@ export default function DoomApp() {
         /^(?:pilot|click|tap|scroll|type)\b/i.test(clean)
       ) {
         const reply = await executePilotCommand(clean);
-        await commitVoiceTurn(clean, reply, "DOOM Pilot");
+        await commitVoiceTurn(clean, reply, "Drevia Pilot");
         return reply;
       }
 
@@ -1472,7 +1472,7 @@ export default function DoomApp() {
       }
 
       const finalReply = acc.trim() || "I'm listening — could you say that again?";
-      await commitVoiceTurn(clean, finalReply, "DOOM Voice");
+      await commitVoiceTurn(clean, finalReply, "Drevia Voice");
       return finalReply;
     },
     [
@@ -1585,8 +1585,8 @@ export default function DoomApp() {
       const doneMsg: ChatMessage = {
         ...placeholder,
         content: reply,
-        engine: "DOOM Pilot",
-        model: "DOOM Pilot",
+        engine: "Drevia Pilot",
+        model: "Drevia Pilot",
       };
       setMessages((prev) => prev.map((m) => (m.id === assistantId ? doneMsg : m)));
       persistMessage(doneMsg);
@@ -1598,7 +1598,7 @@ export default function DoomApp() {
     // Natural Image / Video Generation
     const mediaIntent = extractMediaIntent(rawPrompt);
     if (mediaIntent.kind === "image" && currentAttachments.length === 0) {
-      setStatusLabel("Creating visual in DOOM Studio...");
+      setStatusLabel("Creating visual in Drevia Studio...");
       try {
         const res = await fetch("/api/image", {
           method: "POST",
@@ -1612,8 +1612,8 @@ export default function DoomApp() {
           ...placeholder,
           content: `Created visual for **${data.promptUsed || mediaIntent.prompt}**`,
           image_url: data.imageUrl,
-          engine: "DOOM Studio",
-          model: "DOOM Studio",
+          engine: "Drevia Studio",
+          model: "Drevia Studio",
         };
         setMessages((prev) => prev.map((m) => (m.id === assistantId ? doneMsg : m)));
         persistMessage(doneMsg);
@@ -1630,7 +1630,7 @@ export default function DoomApp() {
     }
 
     if (mediaIntent.kind === "video" && currentAttachments.length === 0) {
-      setStatusLabel("Rendering video in DOOM Studio...");
+      setStatusLabel("Rendering video in Drevia Studio...");
       try {
         const res = await fetch("/api/video", {
           method: "POST",
@@ -1644,8 +1644,8 @@ export default function DoomApp() {
           ...placeholder,
           content: `Rendered video for **${data.promptUsed || mediaIntent.prompt}**`,
           video_url: data.videoUrl,
-          engine: "DOOM Studio",
-          model: "DOOM Studio",
+          engine: "Drevia Studio",
+          model: "Drevia Studio",
         };
         setMessages((prev) => prev.map((m) => (m.id === assistantId ? doneMsg : m)));
         persistMessage(doneMsg);
@@ -1672,7 +1672,7 @@ export default function DoomApp() {
 
     let accText = "";
     let accReasoning = "";
-    let metaEngine = "DOOM Apex";
+    let metaEngine = "Drevia Apex";
     let metaSources: WebSource[] = [];
     let metaVerified = false;
     let rafPending = false;
@@ -1718,7 +1718,7 @@ export default function DoomApp() {
             : m.attachments,
       }));
 
-      setStatusLabel(isForge ? "Building in DOOM Studio..." : "Thinking...");
+      setStatusLabel(isForge ? "Building in Drevia Studio..." : "Thinking...");
 
       const res = await fetch("/api/chat", {
         method: "POST",
@@ -2203,7 +2203,7 @@ export default function DoomApp() {
                               {msg.image_url && (
                                 <div className="relative inline-block rounded-2xl overflow-hidden border border-[var(--border-glass)] bg-black/40">
                                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                                  <img src={msg.image_url} alt="DOOM Studio visual" className="max-w-full max-h-[460px] object-contain" />
+                                  <img src={msg.image_url} alt="Drevia Studio visual" className="max-w-full max-h-[460px] object-contain" />
                                   <a
                                     href={msg.image_url}
                                     download={`doom-studio-${Date.now()}.jpg`}
@@ -2561,7 +2561,7 @@ export default function DoomApp() {
               <div className="space-y-6">
                 <div>
                   <h1 className="page-title">Is it true?</h1>
-                  <p className="page-lead">Paste a claim, a statistic or a headline. DOOM checks it against the live web.</p>
+                  <p className="page-lead">Paste a claim, a statistic or a headline. Drevia checks it against the live web.</p>
                 </div>
 
                 <form
@@ -2606,7 +2606,7 @@ export default function DoomApp() {
                   </section>
                   <div className="grid md:grid-cols-2 gap-x-10 gap-y-6 px-1 py-2">
                     <section>
-                      <h3 className="text-sm font-semibold">What DOOM thought first</h3>
+                      <h3 className="text-sm font-semibold">What Drevia thought first</h3>
                       <p className="mt-1.5 text-sm leading-relaxed text-[var(--text-muted)]">{verifyReport.architect}</p>
                     </section>
                     <section>
@@ -2713,7 +2713,7 @@ export default function DoomApp() {
         </div>
       )}
 
-      {/* SUB-SECOND DOOM VOICE OVERLAY */}
+      {/* SUB-SECOND Drevia VOICE OVERLAY */}
       <JarvisVoiceOverlay
         open={jarvisOpen}
         theme={theme}
@@ -2791,7 +2791,7 @@ export default function DoomApp() {
         <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-[#2b66ff] text-white shadow-2xl border border-sky-200">
           <MousePointerClick className="w-4 h-4 animate-bounce shrink-0" />
           <span className="text-xs font-semibold max-w-[300px] truncate">
-            {pilotStepNote || "DOOM Pilot active..."}
+            {pilotStepNote || "Drevia Pilot active..."}
           </span>
           <button
             type="button"

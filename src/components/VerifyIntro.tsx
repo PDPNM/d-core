@@ -2,9 +2,9 @@ import React from "react";
 
 const EXAMPLES = ["Humans use only 10% of their brain", "The Great Wall of China is visible from space", "Honey never goes bad"];
 const STEPS = [
-  ["It answers first", "DOOM writes down what it believes is true."],
+  ["It answers first", "Drevia writes down what it believes is true."],
   ["Then doubts itself", "It compares that answer with live web sources and marks weak points."],
-  ["You get a verdict", "A clear answer, how confident DOOM is, and the links."],
+  ["You get a verdict", "A clear answer, how confident Drevia is, and the links."],
 ];
 
 export default function VerifyIntro({ busy, onPick }: { busy: boolean; onPick: (claim: string) => void }) {

@@ -54,7 +54,7 @@ Allowed types: "html", "react", "svg", "mermaid", "csv", "markdown", "code".
 - For "react": export a default React component using React hooks and Tailwind utility classes.
 - NEVER truncate code with "// ... rest of code".
 - Outside the <forge_artifact> tag, give a concise 2-sentence summary.
-- DOOM generates images natively — NEVER tell the user to copy prompts into Midjourney or DALL-E unless explicitly asked.
+- Drevia generates images natively — NEVER tell the user to copy prompts into Midjourney or DALL-E unless explicitly asked.
 `;
 
 function isHeavyTask(prompt: string): boolean {
@@ -144,45 +144,45 @@ function buildProviderChain(
 
   if (fastVoice) {
     list.push(
-      makeGroq("DOOM Voice"),
-      makeGemini(geminiFast, "DOOM Voice"),
-      makeGemini(geminiPro, "DOOM Voice"),
-      makeDeepSeek(false, "DOOM Voice"),
-      makeOpenRouter("DOOM Voice")
+      makeGroq("Drevia Voice"),
+      makeGemini(geminiFast, "Drevia Voice"),
+      makeGemini(geminiPro, "Drevia Voice"),
+      makeDeepSeek(false, "Drevia Voice"),
+      makeOpenRouter("Drevia Voice")
     );
   } else if (hasImages || route === "vision") {
     list.push(
-      makeGemini(geminiPro, "DOOM Vision"),
-      makeGemini(geminiFast, "DOOM Vision"),
-      makeOpenRouter("DOOM Vision"),
-      makeGroq("DOOM Vision")
+      makeGemini(geminiPro, "Drevia Vision"),
+      makeGemini(geminiFast, "Drevia Vision"),
+      makeOpenRouter("Drevia Vision"),
+      makeGroq("Drevia Vision")
     );
   } else if (route === "pro" || (route === "auto" && heavy)) {
     list.push(
-      makeGemini(geminiPro, "DOOM Pro"),
-      makeGemini(geminiSecond, "DOOM Pro"),
-      makeDeepSeek(true, "DOOM Pro"),
-      makeDeepSeek(false, "DOOM Pro"),
-      makeGemini(geminiFast, "DOOM Pro"),
-      makeGroq("DOOM Pro"),
-      makeOpenRouter("DOOM Pro")
+      makeGemini(geminiPro, "Drevia Pro"),
+      makeGemini(geminiSecond, "Drevia Pro"),
+      makeDeepSeek(true, "Drevia Pro"),
+      makeDeepSeek(false, "Drevia Pro"),
+      makeGemini(geminiFast, "Drevia Pro"),
+      makeGroq("Drevia Pro"),
+      makeOpenRouter("Drevia Pro")
     );
   } else if (route === "fast") {
     list.push(
-      makeGroq("DOOM Flash"),
-      makeGemini(geminiFast, "DOOM Flash"),
-      makeDeepSeek(false, "DOOM Flash"),
-      makeOpenRouter("DOOM Flash")
+      makeGroq("Drevia Flash"),
+      makeGemini(geminiFast, "Drevia Flash"),
+      makeDeepSeek(false, "Drevia Flash"),
+      makeOpenRouter("Drevia Flash")
     );
   } else {
     // Strongest free model first; lighter ones take over when its free quota runs out.
     list.push(
-      makeGemini(geminiPro, "DOOM Apex"),
-      makeGemini(geminiSecond, "DOOM Apex"),
-      makeGroq("DOOM Apex"),
-      makeGemini(geminiFast, "DOOM Apex"),
-      makeDeepSeek(false, "DOOM Apex"),
-      makeOpenRouter("DOOM Apex")
+      makeGemini(geminiPro, "Drevia Apex"),
+      makeGemini(geminiSecond, "Drevia Apex"),
+      makeGroq("Drevia Apex"),
+      makeGemini(geminiFast, "Drevia Apex"),
+      makeDeepSeek(false, "Drevia Apex"),
+      makeOpenRouter("Drevia Apex")
     );
   }
 
@@ -274,7 +274,7 @@ export async function POST(req: NextRequest) {
 
     if (candidates.length === 0) {
       return NextResponse.json(
-        { error: "DOOM Core engine keys are not configured yet on the server." },
+        { error: "Drevia Core engine keys are not configured yet on the server." },
         { status: 400 }
       );
     }
@@ -287,7 +287,7 @@ export async function POST(req: NextRequest) {
       const pack = await runResearch(lastPromptText, (system, user) => quickAsk(candidates, system, user));
       webSources = pack.sources;
       researchNotes = pack.notes;
-      searchProvider = "DOOM Research";
+      searchProvider = "Drevia Research";
     } else if (!forgeMode && effectiveSearchMode !== "research" && shouldAutoSearch(lastPromptText, effectiveSearchMode)) {
       const searchOut = await runLiveWebSearch(lastPromptText);
       webSources = searchOut.results;
@@ -437,7 +437,7 @@ export async function POST(req: NextRequest) {
 
           let activeResponse: Response | null = null;
           let activeCandidate: ProviderCandidate | null = null;
-          let lastError = "DOOM Core is momentarily busy. Please try again.";
+          let lastError = "Drevia Core is momentarily busy. Please try again.";
 
           for (const candidate of candidates) {
             const upCtrl = new AbortController();

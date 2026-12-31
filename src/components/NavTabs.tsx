@@ -9,7 +9,7 @@ const NAV_TABS = [
   { id: "canvas", label: "Canvas", Icon: Waypoints, tip: "A board of idea cards for each chat." },
   { id: "verify", label: "Verify", Icon: ShieldCheck, tip: "Check a claim against live web sources." },
   { id: "studio", label: "Studio", Icon: Layers, tip: "Build websites, apps and 3D scenes, and see them live." },
-  { id: "pilot", label: "Pilot", Icon: MousePointerClick, tip: "Let DOOM do steps on your PC or phone." },
+  { id: "pilot", label: "Pilot", Icon: MousePointerClick, tip: "Let Drevia do steps on your PC or phone." },
 ] as const satisfies ReadonlyArray<{ id: WorkspaceMode; label: string; Icon: React.ElementType; tip: string }>;
 
 interface Props {

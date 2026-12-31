@@ -151,7 +151,7 @@ export default function SettingsModal({
                       <DoomLogo size={42} thinking={previewThinking} theme={theme} />
                       <div>
                         <div className="text-xs font-semibold">Logo animation</div>
-                        <div className="text-xs text-[var(--text-muted)]">Plays while DOOM is thinking</div>
+                        <div className="text-xs text-[var(--text-muted)]">Plays while Drevia is thinking</div>
                       </div>
                     </div>
                     <button type="button" onClick={() => setPreviewThinking((v) => !v)} className="px-3 py-1 rounded-lg border border-[var(--border-glass)] text-xs">
@@ -207,7 +207,7 @@ export default function SettingsModal({
                     <div className="flex items-center gap-2.5">
                       <Radio className={`w-4 h-4 text-[var(--accent)] ${wakeWordOn ? "animate-pulse" : ""}`} />
                       <div>
-                        <div className="text-xs font-semibold">Hands-free &ldquo;Hey DOOM&rdquo;</div>
+                        <div className="text-xs font-semibold">Hands-free &ldquo;Hey Drevia&rdquo;</div>
                         <div className="text-xs text-[var(--text-muted)]">Say it to open Voice</div>
                       </div>
                     </div>
@@ -291,7 +291,7 @@ export default function SettingsModal({
                       rows={3}
                       value={customInstructions}
                       onChange={(e) => updateCustomInstructions(e.target.value)}
-                      placeholder="How should DOOM answer you? Saved on this device."
+                      placeholder="How should Drevia answer you? Saved on this device."
                       className="w-full p-3 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)] text-xs focus:outline-none"
                     />
                   </div>
@@ -302,7 +302,7 @@ export default function SettingsModal({
                       Auto-learn from my chats
                     </label>
                     <div className="text-xs text-[var(--text-muted)]">
-                      DOOM picks up how you talk and lasting facts about you. Incognito chats are never learned. Edit or delete anything below.
+                      Drevia picks up how you talk and lasting facts about you. Incognito chats are never learned. Edit or delete anything below.
                     </div>
                     <textarea
                       rows={5}
@@ -325,7 +325,7 @@ export default function SettingsModal({
                         onKeyDown={(e) => {
                           if (e.key === "Enter") handleAddMemory();
                         }}
-                        placeholder="Add a fact DOOM should always remember..."
+                        placeholder="Add a fact Drevia should always remember..."
                         className="flex-1 px-3 py-2 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)] text-xs focus:outline-none"
                       />
                       <button type="button" onClick={handleAddMemory} className="px-4 py-2 rounded-xl bg-[var(--accent-fill)] text-[var(--on-accent)] font-semibold text-xs">

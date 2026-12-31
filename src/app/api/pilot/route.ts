@@ -30,7 +30,7 @@ interface PilotActionStep {
 const SENSITIVE_WINDOW_PATTERN =
   /\b(bank|banking|upi|gpay|phonepe|paytm|bhim|netbanking|password|1password|bitwarden|keepass|lastpass|authenticator|wallet|checkout|payment|otp|pin|credential|uac)\b/i;
 
-const PILOT_SYSTEM_PROMPT = `You are DOOM OS PILOT — a careful, reliable desktop & Android UI navigator.
+const PILOT_SYSTEM_PROMPT = `You are Drevia OS PILOT — a careful, reliable desktop & Android UI navigator.
 You receive either a live Windows screenshot OR an Android Accessibility UI element list (with exact normalized 0..1000 bounds), the user's goal, and previous steps.
 Output ONLY ONE valid JSON object (no markdown fences, no commentary) for the exact NEXT step.
 
@@ -117,7 +117,7 @@ export async function POST(req: NextRequest) {
           thought:
             "Pilot paused automatically because a protected credential, password, or banking screen was detected.",
         } satisfies PilotActionStep,
-        model: "DOOM Safety Guard",
+        model: "Drevia Safety Guard",
       });
     }
 
@@ -164,7 +164,7 @@ export async function POST(req: NextRequest) {
 
     if (candidates.length === 0) {
       return NextResponse.json(
-        { error: "DOOM Pilot Vision engine is not configured on the server." },
+        { error: "Drevia Pilot Vision engine is not configured on the server." },
         { status: 400 }
       );
     }
@@ -227,7 +227,7 @@ export async function POST(req: NextRequest) {
           // Clamp coordinates safely into 0..1000
           if (typeof parsed.x === "number") parsed.x = Math.max(0, Math.min(1000, Math.round(parsed.x)));
           if (typeof parsed.y === "number") parsed.y = Math.max(0, Math.min(1000, Math.round(parsed.y)));
-          return NextResponse.json({ step: parsed, model: "DOOM Pilot" });
+          return NextResponse.json({ step: parsed, model: "Drevia Pilot" });
         }
       } catch {
         clearTimeout(timer);
@@ -235,7 +235,7 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json(
-      { error: "DOOM Pilot could not plan the next step from this screen." },
+      { error: "Drevia Pilot could not plan the next step from this screen." },
       { status: 502 }
     );
   } catch (err) {

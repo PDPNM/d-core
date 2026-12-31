@@ -110,7 +110,7 @@ async function searchProviders(rawQuery: string): Promise<SearchRunOutput> {
                 "https://www.google.com/search?q=" + encodeURIComponent(query)
             ),
             snippet: String(data.answerBox.answer || data.answerBox.snippet || ""),
-            provider: "DOOM Web",
+            provider: "Drevia Web",
           });
         }
 
@@ -127,13 +127,13 @@ async function searchProviders(rawQuery: string): Promise<SearchRunOutput> {
               title: String(item.title),
               url: String(item.link),
               snippet: `${dateTag}${String(item.snippet || "")}`.slice(0, 320),
-              provider: "DOOM Web",
+              provider: "Drevia Web",
             });
           }
         }
 
         if (collected.length > 0) {
-          return { results: collected.slice(0, 6), provider: "DOOM Web", attempted: true };
+          return { results: collected.slice(0, 6), provider: "Drevia Web", attempted: true };
         }
       }
     } catch {
@@ -168,10 +168,10 @@ async function searchProviders(rawQuery: string): Promise<SearchRunOutput> {
             title: String(r.title),
             url: String(r.url),
             snippet: String(r.content || "").slice(0, 320),
-            provider: "DOOM Web",
+            provider: "Drevia Web",
           }));
         if (mapped.length > 0) {
-          return { results: mapped, provider: "DOOM Web", attempted: true };
+          return { results: mapped, provider: "Drevia Web", attempted: true };
         }
       }
     } catch {
@@ -203,10 +203,10 @@ async function searchProviders(rawQuery: string): Promise<SearchRunOutput> {
             title: String(r.title || r.url || "Web Result"),
             url: String(r.url || ""),
             snippet: String(r.description || r.markdown || "").slice(0, 320),
-            provider: "DOOM Web",
+            provider: "Drevia Web",
           }));
         if (mapped.length > 0) {
-          return { results: mapped, provider: "DOOM Web", attempted: true };
+          return { results: mapped, provider: "Drevia Web", attempted: true };
         }
       }
     } catch {
@@ -230,10 +230,10 @@ async function searchProviders(rawQuery: string): Promise<SearchRunOutput> {
             title: String(r.title),
             url: String(r.link),
             snippet: String(r.snippet || "").slice(0, 320),
-            provider: "DOOM Web",
+            provider: "Drevia Web",
           }));
         if (mapped.length > 0) {
-          return { results: mapped, provider: "DOOM Web", attempted: true };
+          return { results: mapped, provider: "Drevia Web", attempted: true };
         }
       }
     } catch {
@@ -275,11 +275,11 @@ async function searchProviders(rawQuery: string): Promise<SearchRunOutput> {
           const title = stripHtml(links[i][2] || "");
           const snippet = stripHtml(snips[i]?.[1] || "");
           if (href.startsWith("http") && title) {
-            results.push({ title, url: href, snippet, provider: "DOOM Web" });
+            results.push({ title, url: href, snippet, provider: "Drevia Web" });
           }
         }
         if (results.length > 0) {
-          return { results, provider: "DOOM Web", attempted: true };
+          return { results, provider: "Drevia Web", attempted: true };
         }
       }
     } catch {

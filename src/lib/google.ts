@@ -1,6 +1,6 @@
 /**
  * Gmail and Calendar, straight from the browser to Google. The access token lives only in
- * memory (gone on reload), is never sent to DOOM's server and is never saved.
+ * memory (gone on reload), is never sent to Drevia's server and is never saved.
  * Needs NEXT_PUBLIC_GOOGLE_CLIENT_ID (free, from Google Cloud Console).
  */
 export const GOOGLE_CLIENT_ID = (process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "").trim();

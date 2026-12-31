@@ -2,7 +2,7 @@
 
 import React from "react";
 
-/** Runs Python (Pyodide) inside a sandboxed frame: no access to DOOM, its storage or the login. */
+/** Runs Python (Pyodide) inside a sandboxed frame: no access to Drevia, its storage or the login. */
 export default function PythonRunner({ code }: { code: string }) {
   const data = JSON.stringify(code).replace(/</g, "\\u003c");
   const doc = `<!doctype html><meta charset="utf-8"><body style="margin:0;padding:10px;background:#050811;color:#edf4ff;font:12px monospace;white-space:pre-wrap"><div id="o">Loading Python...</div><script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script><script>

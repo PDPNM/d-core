@@ -16,7 +16,7 @@ export function cleanMediaPrompt(raw: string): string {
   let s = raw.trim();
   s = s.replace(/^\/(img|image|video|vid|generate|create)\s+/i, "").trim();
   s = s.replace(
-    /^(?:hey\s+doom[,\s]+|doom[,\s]+|can\s+you\s+|could\s+you\s+|please\s+|plz\s+|kindly\s+|i\s+want\s+(?:you\s+to\s+)?|i\s+need\s+(?:you\s+to\s+)?)+/i,
+    /^(?:hey\s+(?:drevia|dreviya|drivia|travia|trevia|trivia|doom)[,\s]+|(?:drevia|doom)[,\s]+|can\s+you\s+|could\s+you\s+|please\s+|plz\s+|kindly\s+|i\s+want\s+(?:you\s+to\s+)?|i\s+need\s+(?:you\s+to\s+)?)+/i,
     ""
   );
   s = s.replace(
@@ -42,7 +42,7 @@ export function extractMediaIntent(input: string): MediaIntentResult {
 
   // A clear image request wins even if its subject has a code word ("cricket player").
   const ask = trimmed
-    .replace(/^(?:(?:hey\s+)?doom[,\s]+|please\s+|plz\s+|can\s+you\s+|could\s+you\s+)+/i, "")
+    .replace(/^(?:hey\s+(?:drevia|dreviya|drivia|travia|trevia|trivia|doom)[,\s]+|(?:drevia|doom)[,\s]+|please\s+|plz\s+|can\s+you\s+|could\s+you\s+)+/i, "")
     .replace(/[.!?\s]+$/, "");
   const start =
     "^(?:generate|create|make|draw|paint|render)\\s+(?:me\\s+)?(?:(?:an?|the)\\s+)?(?:(?:realistic|cinematic|4k|hd)\\s+)*";

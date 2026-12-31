@@ -37,7 +37,7 @@ export async function POST(req: NextRequest) {
 
     if (!res.ok) {
       return NextResponse.json(
-        { error: `DOOM Studio video engine returned ${res.status}.` },
+        { error: `Drevia Studio video engine returned ${res.status}.` },
         { status: 502 }
       );
     }
@@ -60,7 +60,7 @@ export async function POST(req: NextRequest) {
     if (r2Url) {
       return NextResponse.json({
         videoUrl: r2Url,
-        engine: "DOOM Studio",
+        engine: "Drevia Studio",
         promptUsed: cleanPrompt,
         storedInR2: true,
       });
@@ -68,7 +68,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       videoUrl: `data:${ct};base64,${buf.toString("base64")}`,
-      engine: "DOOM Studio",
+      engine: "Drevia Studio",
       promptUsed: cleanPrompt,
       storedInR2: false,
     });
