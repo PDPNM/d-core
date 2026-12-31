@@ -206,7 +206,13 @@ export default function DoomApp() {
   const supabase = useMemo(() => getSupabaseClient(), []);
 
   // Auth
-  const [authLoading, setAuthLoading] = useState(Boolean(supabase));
+  // Read from the build settings, not the client, so server and browser render the same first screen.
+  const [authLoading, setAuthLoading] = useState(
+    Boolean(
+      process.env.NEXT_PUBLIC_SUPABASE_URL &&
+        (process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
+    )
+  );
   const [user, setUser] = useState<User | null>(null);
   const [authMode, setAuthMode] = useState<"signin" | "signup">("signin");
   const [authEmail, setAuthEmail] = useState("");
