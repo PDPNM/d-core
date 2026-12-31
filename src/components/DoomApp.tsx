@@ -42,6 +42,8 @@ import {
 } from "@/lib/voices";
 import { getSupabaseClient } from "@/lib/supabase";
 import { extractMediaIntent } from "@/lib/intentRouter";
+import { reminderRequest, whenLabel } from "@/lib/orbit";
+import { forgetOrbit, useOrbit } from "@/lib/useOrbit";
 import { extractTextFromPdfFile, resizeImageToDataUrl } from "@/lib/pdfExtract";
 import { extractArtifactFromContent } from "@/lib/artifactParser";
 import { OFFICE_EXT, extractOfficeText } from "@/lib/officeExtract";
@@ -170,6 +172,8 @@ export default function DoomApp() {
     )
   );
   const [user, setUser] = useState<User | null>(null);
+  const orbit = useOrbit(supabase, user?.id ?? null);
+  const addToOrbit = orbit.add;
   const [authMode, setAuthMode] = useState<"signin" | "signup">("signin");
   const [authEmail, setAuthEmail] = useState("");
   const [authPassword, setAuthPassword] = useState("");
@@ -642,6 +646,8 @@ export default function DoomApp() {
   };
 
   useEffect(() => {
+    // Home starts at the top, even when it is taller than a small screen.
+    if (messages.length === 0) return;
     const el = scrollRef.current;
     if (!el || userScrolledUpRef.current) return;
     el.scrollTop = el.scrollHeight;
@@ -711,9 +717,11 @@ export default function DoomApp() {
     if (error) setAuthError(error.message);
   };
 
-  const handleSignOut = async () => {
+  const handleSignOut = async (accountDeleted = false) => {
     if (!supabase) return;
+    const leaving = user?.id ?? null;
     await supabase.auth.signOut();
+    forgetOrbit(leaving, accountDeleted);
     // Don't leave this account's boards and instructions on a shared device.
     Object.keys(localStorage)
       .filter((k) => k.startsWith("doom_canvas_") || k === "doom_custom_instructions")
@@ -1396,6 +1404,20 @@ export default function DoomApp() {
     [activeProjectId, activeThreadId, incognito, learnFromMessage, persistMessage, supabase, user]
   );
 
+  /** Answers "remind me to ..." without an AI call. Returns null for any other message. */
+  const answerReminder = useCallback(
+    (text: string): string | null => {
+      const ask = reminderRequest(text);
+      if (!ask) return null;
+      if (incognito) return "You're off the record, so I didn't save that. Leave incognito and ask me again.";
+      if (!addToOrbit(ask.title, ask.due)) return "Your orbit is full. Finish something on Home first, then ask me again.";
+      return ask.due
+        ? `Done. **${ask.title}** is in your orbit: ${whenLabel(ask.due.toISOString(), Date.now())}. I can only ring while Leander is open.`
+        : `Done. **${ask.title}** is in your orbit with no time set. Drag it closer on Home to set one.`;
+    },
+    [addToOrbit, incognito]
+  );
+
   const runFastVoiceTurn = useCallback(
     async (spokenText: string, voiceLanguageRule = ""): Promise<string> => {
       const clean = spokenText.trim();
@@ -1407,6 +1429,12 @@ export default function DoomApp() {
         const reply = await executePilotCommand(clean);
         await commitVoiceTurn(clean, reply, "Leander Pilot");
         return reply;
+      }
+
+      const reminder = answerReminder(clean);
+      if (reminder) {
+        await commitVoiceTurn(clean, reminder, "Leander Voice");
+        return reminder.replace(/\*\*/g, "");
       }
 
       // If user explicitly says "pilot ..." or "click ..." on native OS, hand to Pilot!
@@ -1477,6 +1505,7 @@ export default function DoomApp() {
     },
     [
       activeProjectId,
+      answerReminder,
       commitVoiceTurn,
       replicaVoice,
       customInstructions,
@@ -1593,6 +1622,16 @@ export default function DoomApp() {
       setSending(false);
       setStatusLabel("");
       return reply;
+    }
+
+    const reminder = currentAttachments.length === 0 ? answerReminder(rawPrompt) : null;
+    if (reminder) {
+      const doneMsg: ChatMessage = { ...placeholder, content: reminder, engine: "Leander Orbit", model: "Leander Orbit" };
+      setMessages((prev) => prev.map((m) => (m.id === assistantId ? doneMsg : m)));
+      persistMessage(doneMsg);
+      setSending(false);
+      setStatusLabel("");
+      return reminder;
     }
 
     // Natural Image / Video Generation
@@ -2095,7 +2134,16 @@ export default function DoomApp() {
           <div className="enter-home flex-1 flex flex-col min-h-0">
             <div ref={scrollRef} onScroll={handleScroll} className="flex-1 overflow-y-auto px-4 sm:px-8 py-3 sm:py-5">
               {messages.length === 0 ? (
-                <HomeHero theme={theme} incognito={incognito} starters={starters} />
+                <HomeHero
+                  theme={theme}
+                  incognito={incognito}
+                  starters={starters}
+                  orbit={orbit}
+                  threads={threads}
+                  onOpenThread={sidebarProps.onOpenThread}
+                  onAsk={(prompt) => void sendMessage(prompt)}
+                  onUnpin={toggleStarThread}
+                />
               ) : (
                 <div className="max-w-3xl mx-auto space-y-6 pb-4">
                   {messages.map((msg, index) => {
@@ -2849,6 +2897,7 @@ export default function DoomApp() {
           onClose={() => setToolsOpen(false)}
           input={input}
           onInsert={setInput}
+          onRemind={orbit.add}
           countToday={async () => {
             if (!supabase || !user) return null;
             const since = new Date();

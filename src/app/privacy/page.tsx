@@ -8,7 +8,7 @@ const contact = (process.env.NEXT_PUBLIC_CONTACT_EMAIL || "").trim();
 const sections: Array<[string, string[]]> = [
   ["What Leander stores", [
     "Your email and sign-in details (handled by Supabase).",
-    "Your chats, projects, uploaded file text, canvas boards, memories and any reports you send.",
+    "Your chats, projects, uploaded file text, canvas boards, memories, reminders and any reports you send.",
     "What Auto-learn picks up about how you talk and facts you state. You can edit it, delete it or turn it off in Settings. Incognito chats are not saved or learned from.",
     "Some preferences in your browser's local storage on your device.",
     "Your user ID and IP address for short periods, to limit abuse.",

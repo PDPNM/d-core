@@ -91,11 +91,22 @@ create table if not exists public.content_reports (
   created_at timestamptz not null default now()
 );
 
+-- The orbit on Home: reminders, and chats that were given a time.
+create table if not exists public.orbit_items (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  thread_id uuid references public.threads(id) on delete set null,
+  title text not null check (char_length(title) between 1 and 200),
+  due timestamptz,
+  created_at timestamptz not null default now()
+);
+
 create index if not exists idx_nodes_user on public.nodes(user_id, created_at desc);
 create index if not exists idx_node_files_node on public.node_files(node_id, created_at desc);
 create index if not exists idx_threads_user_updated on public.threads(user_id, updated_at desc);
 create index if not exists idx_messages_thread_created on public.messages(thread_id, created_at asc);
 create index if not exists idx_memories_user on public.memories(user_id, created_at desc);
+create index if not exists idx_orbit_items_user on public.orbit_items(user_id, created_at);
 
 alter table public.nodes enable row level security;
 alter table public.node_files enable row level security;
@@ -104,6 +115,7 @@ alter table public.messages enable row level security;
 alter table public.memories enable row level security;
 alter table public.user_profiles enable row level security;
 alter table public.content_reports enable row level security;
+alter table public.orbit_items enable row level security;
 
 drop policy if exists "nodes_owner_all" on public.nodes;
 create policy "nodes_owner_all" on public.nodes
@@ -134,6 +146,12 @@ create policy "memories_owner_all" on public.memories
 drop policy if exists "user_profiles_owner_all" on public.user_profiles;
 create policy "user_profiles_owner_all" on public.user_profiles
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+drop policy if exists "orbit_items_owner_all" on public.orbit_items;
+create policy "orbit_items_owner_all" on public.orbit_items
+  for all using (auth.uid() = user_id) with check (
+    auth.uid() = user_id and (thread_id is null or exists (select 1 from public.threads t where t.id = thread_id and t.user_id = auth.uid()))
+  );
 
 drop policy if exists "content_reports_insert_own" on public.content_reports;
 create policy "content_reports_insert_own" on public.content_reports

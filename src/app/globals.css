@@ -105,6 +105,61 @@ body {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.45; }
 }
+/* Things in orbit on Home. OrbitField.tsx moves them. */
+.orbit-planet {
+  position: absolute;
+  left: -22px;
+  top: -22px;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  color: var(--text-main);
+  cursor: grab;
+  touch-action: none;
+  outline: none;
+}
+.orbit-dot {
+  border-radius: 50%;
+  background: var(--accent-fill);
+  box-shadow: 0 0 14px var(--accent-glow);
+}
+.orbit-dot.is-chat { background: var(--bg-canvas); border: 3px solid var(--accent); }
+.orbit-label {
+  position: absolute;
+  top: calc(50% + var(--dot) / 2 + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 108px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  padding: 1px 7px;
+  border-radius: 8px;
+  text-shadow: 0 0 3px var(--bg-canvas), 0 0 3px var(--bg-canvas), 0 0 6px var(--bg-canvas), 0 0 6px var(--bg-canvas);
+  font-size: 13px;
+  line-height: 17px;
+  text-align: center;
+  text-wrap: balance;
+}
+.orbit-planet[data-up] .orbit-label { top: auto; bottom: calc(50% + var(--dot) / 2 + 4px); }
+.orbit-label { transition: opacity 0.25s; }
+.orbit-planet[data-quiet]:not(:hover):not(:focus-visible):not(.is-selected):not(.is-held) .orbit-label { opacity: 0; }
+.orbit-planet:hover .orbit-dot,
+.orbit-planet.is-selected .orbit-dot { box-shadow: 0 0 0 4px var(--accent-soft), 0 0 18px var(--accent-glow); }
+.orbit-planet:focus-visible .orbit-label,
+.orbit-planet.is-selected .orbit-label { outline: 2px solid var(--accent); }
+.orbit-planet.is-held { cursor: grabbing; }
+.orbit-planet.is-held .orbit-label { max-width: none; background: var(--accent-fill); color: var(--on-accent); font-weight: 600; text-shadow: none; }
+.orbit-planet.is-late .orbit-dot { animation: orbitCall 1.8s ease-out infinite; }
+@keyframes orbitCall {
+  0% { box-shadow: 0 0 0 0 var(--accent); }
+  80%, 100% { box-shadow: 0 0 0 14px transparent; }
+}
+.orbit-ready > * { filter: drop-shadow(0 0 18px var(--accent)); }
+
 @keyframes doomBorderGlow {
   0%, 100% { stroke-opacity: 0.35; }
   50% { stroke-opacity: 0.95; }
@@ -268,6 +323,7 @@ body {
   .enter-verify,
   .enter-studio,
   .enter-pilot { animation: none; }
+  .orbit-planet.is-late .orbit-dot { animation: none; box-shadow: 0 0 0 5px var(--accent-soft); }
   .logo-breathe { animation: logoBreathe 2.4s ease-in-out infinite; }
   .nav-slider,
   .doom-btn::after { transition: none; }

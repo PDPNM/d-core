@@ -47,7 +47,7 @@ interface Props {
   handleDeleteMemory: (id: string) => Promise<void>;
   supabase: SupabaseClient | null;
   user: User | null;
-  handleSignOut: () => Promise<void>;
+  handleSignOut: (accountDeleted?: boolean) => Promise<void>;
   health: CloudHealth | null;
   handleExportBackup: () => void;
 }
@@ -343,7 +343,7 @@ export default function SettingsModal({
                       ))}
                     </div>
                   </div>
-                  {supabase && user && <DeleteAccount supabase={supabase} onDeleted={handleSignOut} />}
+                  {supabase && user && <DeleteAccount supabase={supabase} onDeleted={() => handleSignOut(true)} />}
                   <a href="/privacy" className="block text-xs text-[var(--text-muted)] underline">Privacy policy</a>
                 </div>
               )}
@@ -381,7 +381,7 @@ export default function SettingsModal({
               </button>
               <div className="flex items-center gap-2">
                 {supabase && user && (
-                  <button type="button" onClick={handleSignOut} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-red-500/15 text-red-400 text-xs">
+                  <button type="button" onClick={() => void handleSignOut()} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-red-500/15 text-red-400 text-xs">
                     <LogOut className="w-3.5 h-3.5" /> Sign out
                   </button>
                 )}

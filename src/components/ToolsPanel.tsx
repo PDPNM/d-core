@@ -16,6 +16,8 @@ interface Props {
   /** Messages sent today, or null when unknown. */
   countToday: () => Promise<number | null>;
   onInsert: (text: string) => void;
+  /** Puts a reminder in the orbit. Returns false when it is full. */
+  onRemind: (title: string, due: Date) => boolean;
 }
 
 const BUILT_IN = [
@@ -33,7 +35,7 @@ function loadShortcuts(): string[] {
   }
 }
 
-export default function ToolsPanel({ onClose, onAttach, onDownloadChat, input, onInsert, countToday }: Props) {
+export default function ToolsPanel({ onClose, onAttach, onDownloadChat, input, onInsert, onRemind, countToday }: Props) {
   const [connected, setConnected] = useState(googleConnected);
   const [note, setNote] = useState("");
   const [fileName, setFileName] = useState("");
@@ -74,19 +76,11 @@ export default function ToolsPanel({ onClose, onAttach, onDownloadChat, input, o
     run("Saving", async () => {
       const at = new Date(when);
       if (!title.trim() || !(at.getTime() > Date.now())) throw new Error("Enter what, and a time in the future.");
-      if (googleConnected()) {
-        await addReminder(title.trim(), at);
-        setTitle("");
-        throw new Error("Added to Google Calendar. Your phone will notify you.");
-      }
-      const wait = at.getTime() - Date.now();
-      if (wait > 86400000) throw new Error("Connect Google for reminders more than a day away.");
-      if (!("Notification" in window) || (await Notification.requestPermission()) !== "granted")
-        throw new Error("Allow notifications, or connect Google.");
-      const text = title.trim();
-      window.setTimeout(() => new Notification("Leander reminder", { body: text }), wait);
+      if (!onRemind(title.trim(), at)) throw new Error("Your orbit is full. Finish something first.");
+      const google = googleConnected();
+      if (google) await addReminder(title.trim(), at);
       setTitle("");
-      throw new Error("Reminder set. It only fires while Leander stays open.");
+      throw new Error(google ? "Added to your orbit and Google Calendar. Your phone will notify you." : "Added to your orbit on Home. It only rings while Leander is open.");
     });
 
   const btn = "doom-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs border border-[var(--border-glass)] bg-[var(--bg-canvas)] hover:border-[var(--border-strong)] disabled:opacity-40";

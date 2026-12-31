@@ -37,14 +37,18 @@ function createHalo(rgb: string, strength: number): HTMLCanvasElement {
 }
 
 /** Rings share one tilt, like planets around one sun. Sizes are relative to the emblem. */
-const TILT = -0.36;
-const RINGS = [
-  { size: 0.8, speed: 0.42, start: 0.6, body: 4.2 },
-  { size: 1.12, speed: -0.27, start: 2.4, body: 5.4 },
-  { size: 1.52, speed: 0.18, start: 4.1, body: 4.4 },
-  { size: 2.05, speed: -0.12, start: 5.6, body: 6 },
+export const TILT = -0.36;
+export const RINGS = [
+  { size: 0.8, open: 0.98, speed: 0.42, start: 0.6, body: 4.2 },
+  { size: 1.12, open: 1.36, speed: -0.27, start: 2.4, body: 5.4 },
+  { size: 1.52, open: 1.74, speed: 0.18, start: 4.1, body: 4.4 },
+  { size: 2.05, open: 2.12, speed: -0.12, start: 5.6, body: 6 },
 ];
 const FLATTEN = 0.36;
+/** With real things in orbit the rings open up. OrbitField.tsx places its planets on them. */
+export const OPEN_FLATTEN = 0.62;
+/** Where the rings are centred, as a share of the emblem's height. */
+export const CORE_Y = 0.56;
 const TAIL_STEPS = 18;
 
 function createGlowSprite(isLight: boolean): HTMLCanvasElement {
@@ -98,6 +102,8 @@ export default function OrbitalCoreBackdrop({
     let frameNo = 0;
     const haloDark = createHalo("43, 102, 255", 0.46);
     const haloLight = createHalo("36, 89, 234", 0.24);
+    let opening = 0;
+    let opened = false;
     let core: { x: number; y: number; size: number } | null = null;
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const mouse = { x: 0, y: 0, tx: 0, ty: 0 };
@@ -176,27 +182,32 @@ export default function OrbitalCoreBackdrop({
       if (frameNo++ % 6 === 0) {
         const el = document.querySelector("[data-orbit-core]");
         const r = el?.getBoundingClientRect();
-        core = r && r.width ? { x: r.left + r.width / 2, y: r.top + r.height * 0.56, size: r.width } : null;
+        core = r && r.width ? { x: r.left + r.width / 2, y: r.top + r.height * CORE_Y, size: r.width } : null;
+        opened = Boolean(el?.hasAttribute("data-orbit-open"));
       }
 
       if (core && !isSubtle) {
-        const halo = core.size * 2.3;
+        opening += ((opened ? 1 : 0) - opening) * (still ? 1 : 0.1);
+        const drift = 1 - opening;
+        const flatten = FLATTEN + (OPEN_FLATTEN - FLATTEN) * opening;
+        const halo = core.size * (2.3 + opening * 1.4);
         ctx.globalAlpha = 1;
         ctx.drawImage(isLight ? haloLight : haloDark, core.x - halo / 2, core.y - halo / 2, halo, halo);
         ctx.save();
-        ctx.translate(core.x + mouse.x, core.y + mouse.y);
+        ctx.translate(core.x + mouse.x * drift, core.y + mouse.y * drift);
         ctx.rotate(TILT);
         ctx.strokeStyle = isLight ? "rgb(36, 89, 234)" : "rgb(110, 155, 255)";
         ctx.lineCap = "round";
         for (const ring of RINGS) {
-          const rx = core.size * ring.size;
-          const ry = rx * FLATTEN;
+          const rx = core.size * (ring.size + (ring.open - ring.size) * opening);
+          const ry = rx * flatten;
           ctx.globalAlpha = isLight ? 0.24 : 0.3;
           ctx.lineWidth = 1;
           ctx.beginPath();
           ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
           ctx.stroke();
 
+          if (drift < 0.05) continue;
           const ang = t * ring.speed + ring.start;
           const back = ring.speed >= 0 ? -1 : 1;
           const near = 0.65 + 0.35 * Math.sin(ang);
@@ -204,14 +215,14 @@ export default function OrbitalCoreBackdrop({
           for (let i = 0; i < TAIL_STEPS; i++) {
             const a0 = ang + back * i * 0.05;
             const a1 = a0 + back * 0.05;
-            ctx.globalAlpha = 0.85 * near * (1 - i / TAIL_STEPS);
+            ctx.globalAlpha = drift * 0.85 * near * (1 - i / TAIL_STEPS);
             ctx.beginPath();
             ctx.moveTo(Math.cos(a0) * rx, Math.sin(a0) * ry);
             ctx.lineTo(Math.cos(a1) * rx, Math.sin(a1) * ry);
             ctx.stroke();
           }
           const glow = ring.body * (0.8 + 0.4 * near) * Math.min(1.4, Math.max(0.8, core.size / 230)) * 7;
-          ctx.globalAlpha = 0.6 + 0.4 * near;
+          ctx.globalAlpha = drift * (0.6 + 0.4 * near);
           ctx.drawImage(sprite, Math.cos(ang) * rx - glow / 2, Math.sin(ang) * ry - glow / 2, glow, glow);
         }
         ctx.restore();
