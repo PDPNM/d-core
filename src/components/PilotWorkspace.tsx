@@ -333,7 +333,7 @@ export default function PilotWorkspace({
             <div className="rounded-xl border border-sky-400/25 bg-sky-500/10 px-3.5 py-2.5 text-xs text-sky-200 flex items-center gap-2">
               <ShieldAlert className="w-4 h-4 text-sky-400 shrink-0" />
               <span>
-                You are currently viewing DOOM in a browser tab. Install <strong>DOOM-Windows-Setup.exe</strong> or <strong>DOOM-Android.apk</strong> (compiled via your repo&apos;s GitHub Actions tab) to execute real OS cursor moves and native Settings deep-links.
+                You are using DOOM in a browser tab. Pilot can only control your device from the installed DOOM app for <strong>Windows</strong> or <strong>Android</strong>.
               </span>
             </div>
           )}

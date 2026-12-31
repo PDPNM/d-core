@@ -1148,7 +1148,7 @@ export default function DoomApp() {
 
       if (nativeStatus.platform === "web") {
         const msg =
-          "Cursor & screen control runs inside the installed DOOM Windows (.exe) or Android (.apk) app. Build both installers via your repo's GitHub Actions tab.";
+          "Cursor and screen control only works in the installed DOOM app for Windows or Android, not in a browser tab.";
         appendLog(msg);
         return msg;
       }
@@ -2201,14 +2201,9 @@ export default function DoomApp() {
             <div ref={scrollRef} onScroll={handleScroll} className="flex-1 overflow-y-auto no-scrollbar px-3.5 sm:px-6 py-3 sm:py-4">
               {messages.length === 0 ? (
                 <div className="max-w-2xl mx-auto min-h-full flex flex-col items-center justify-center text-center gap-3.5 sm:gap-5 py-3 sm:py-6">
-                  <button
-                    type="button"
-                    onClick={() => setJarvisOpen(true)}
-                    title="Tap Core to speak with DOOM"
-                    className="relative group focus:outline-none"
-                  >
+                  <div className="relative">
                     <span
-                      className="absolute -inset-5 sm:-inset-6 rounded-full opacity-75 group-hover:opacity-100 transition"
+                      className="absolute -inset-5 sm:-inset-6 rounded-full opacity-75"
                       style={{ background: "radial-gradient(circle, var(--accent-glow) 0%, transparent 72%)" }}
                     />
                     <span className="sm:hidden relative z-10 inline-flex">
@@ -2217,7 +2212,7 @@ export default function DoomApp() {
                     <span className="hidden sm:inline-flex relative z-10">
                       <DoomLogo size={72} thinking={sending || jarvisOpen} theme={theme} />
                     </span>
-                  </button>
+                  </div>
 
                   <div className="space-y-1.5 px-2">
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-mono uppercase tracking-[0.18em] bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--border-strong)]">
@@ -2656,24 +2651,15 @@ export default function DoomApp() {
                       >
                         <Square className="w-4 h-4 fill-current" />
                       </button>
-                    ) : input.trim() || attachments.length > 0 ? (
-                      <button
-                        type="button"
-                        onClick={() => sendMessage()}
-                        className="doom-btn p-2 rounded-xl bg-[var(--accent)] hover:brightness-110 text-slate-950"
-                        title="Send"
-                      >
-                        <ArrowUp className="w-4 h-4 stroke-[2.5]" />
-                      </button>
                     ) : (
                       <button
                         type="button"
-                        onClick={() => setJarvisOpen(true)}
-                        className="doom-btn inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[var(--accent)] text-slate-950 font-semibold text-xs"
-                        title="Open DOOM Voice"
+                        onClick={() => sendMessage()}
+                        disabled={!input.trim() && attachments.length === 0}
+                        className="doom-btn p-2 rounded-xl bg-[var(--accent)] hover:brightness-110 text-slate-950 disabled:opacity-40"
+                        title="Send"
                       >
-                        <AudioLines className="w-3.5 h-3.5" />
-                        <span>Voice</span>
+                        <ArrowUp className="w-4 h-4 stroke-[2.5]" />
                       </button>
                     )}
                   </div>

@@ -94,7 +94,7 @@ export default function ToolsPanel({ onClose, onAttach, onDownloadChat, input, o
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={onClose}>
-      <div role="dialog" aria-label="Tools" onClick={(e) => e.stopPropagation()} className="w-full max-w-md max-h-[85vh] overflow-y-auto rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-main)] p-5 space-y-4">
+      <div role="dialog" aria-label="Tools" onClick={(e) => e.stopPropagation()} className="w-full max-w-md max-h-[85vh] overflow-y-auto rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-panel)] text-[var(--text-main)] p-5 space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-semibold">Tools</h2>
           <button type="button" onClick={onClose} title="Close"><X className="w-4 h-4" /></button>
@@ -102,7 +102,7 @@ export default function ToolsPanel({ onClose, onAttach, onDownloadChat, input, o
 
         <section className="space-y-2">
           <h3 className="text-xs font-semibold">Gmail &amp; Calendar</h3>
-          {!GOOGLE_CLIENT_ID && <p className="text-xs text-[var(--text-muted)]">Not set up yet: add NEXT_PUBLIC_GOOGLE_CLIENT_ID on Vercel.</p>}
+          {!GOOGLE_CLIENT_ID && <p className="text-xs text-[var(--text-muted)]">Google tools are not available yet.</p>}
           <div className="flex flex-wrap gap-2">
             {connected ? (
               <button type="button" className={btn} onClick={() => { disconnectGoogle(); setConnected(false); }}>Disconnect</button>

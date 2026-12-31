@@ -8,6 +8,7 @@ html[data-theme="dark"] {
   --bg-glass: rgba(10, 17, 33, 0.92);
   --bg-glass-strong: rgba(8, 14, 28, 0.97);
   --bg-elevated: rgba(18, 29, 54, 0.88);
+  --bg-panel: #101a32;
   --bg-user-pill: rgba(37, 99, 235, 0.22);
   --border-glass: rgba(96, 165, 250, 0.16);
   --border-strong: rgba(56, 189, 248, 0.42);
@@ -27,6 +28,7 @@ html[data-theme="light"] {
   --bg-glass: rgba(255, 255, 255, 0.94);
   --bg-glass-strong: rgba(255, 255, 255, 0.98);
   --bg-elevated: rgba(235, 243, 255, 0.92);
+  --bg-panel: #ecf3ff;
   --bg-user-pill: rgba(37, 99, 235, 0.11);
   --border-glass: rgba(37, 99, 235, 0.14);
   --border-strong: rgba(37, 99, 235, 0.36);

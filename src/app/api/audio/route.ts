@@ -22,8 +22,9 @@ export async function POST(req: NextRequest) {
 
     const apiKey = (process.env.POLLINATIONS_API_KEY || "").trim();
     if (!apiKey) {
+      console.error("audio: POLLINATIONS_API_KEY is not set");
       return NextResponse.json(
-        { error: "POLLINATIONS_API_KEY is missing in Vercel Environment Variables." },
+        { error: "Voiceover is not available right now." },
         { status: 400 }
       );
     }

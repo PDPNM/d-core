@@ -28,7 +28,7 @@ function loadScript(): Promise<void> {
 }
 
 export async function connectGoogle(): Promise<void> {
-  if (!GOOGLE_CLIENT_ID) throw new Error("Google is not set up yet: add NEXT_PUBLIC_GOOGLE_CLIENT_ID on Vercel.");
+  if (!GOOGLE_CLIENT_ID) throw new Error("Google tools are not available yet.");
   await loadScript();
   await new Promise<void>((resolve, reject) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
