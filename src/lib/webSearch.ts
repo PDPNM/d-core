@@ -17,6 +17,9 @@ export function shouldAutoSearch(prompt: string, mode: "auto" | "always" | "off"
   if (IDENTITY_OR_CHAT_SKIP.test(text)) return false;
   if (mode === "always") return true;
 
+  // Questions about the user's own day are answered from their reminders, not the web.
+  if (/\b(my|mera|mere|meri)\s+(day|week|plans?|reminders?|tasks?|orbit|schedule|agenda|to-?do)\b|\bdo i have\b|\bshould i do\b|\bbrief me\b/i.test(text)) return false;
+
   const pureCreativeOrCode =
     /^(write|create|build|make|generate|refactor|fix|debug|convert|translate|summarize|explain)\b.*\b(code|html|css|react|python|javascript|typescript|3d|three\.?js|webgl|website|app|game|poem|story|essay|email|sql|algorithm)\b/i.test(
       text
@@ -24,7 +27,7 @@ export function shouldAutoSearch(prompt: string, mode: "auto" | "always" | "off"
   if (pureCreativeOrCode) return false;
 
   const freshSignals =
-    /\b(today|latest|news|headline|headlines|current|now|2025|2026|2027|price|stock|weather|score|match|who is|ceo|president|prime minister|released|launch|update|taken|exist|exists|available|trademark|registered|startup|company|brand|domain|website|linkedin|vs|compare|best|near me)\b/i;
+    /\b(today|latest|news|headline|headlines|current|now|recent|recently|yesterday|20[23]\d|price|prices|cost|costs|salary|exchange rate|interest rate|deadline|last date|exam date|admit card|results?|schedule|release date|this (?:week|month|year)|how much (?:is|are|does|do)|when (?:is|are|does|will)|stock|weather|score|match|who is|ceo|president|prime minister|released|launch|update|taken|exist|exists|available|trademark|registered|startup|company|brand|domain|website|linkedin|vs|compare|best|near me)\b/i;
   // Hindi questions, in Devanagari or typed in English letters (\b does not work with Devanagari).
   const hindiFresh = /आज|ताज़ा|ताजा|खबर|समाचार|मौसम|राष्ट्रपति|प्रधानमंत्री|\b(aaj|khabar|samachar|mausam|taaza|taza|rashtrapati|pradhan ?mantri)\b/i;
   return freshSignals.test(text) || hindiFresh.test(text);

@@ -47,3 +47,18 @@ Preview: https://d-core-git-claude-orbit-doom1950.vercel.app
 
 - [ ] 24. Install the Android app. The name and logo are right, and it opens.
 - [ ] 25. Install the Windows app. The name and logo are right, and it opens.
+
+## 7. Day brief (on the preview, 2 minutes)
+
+- [ ] 26. With a reminder due today, open Leander for the first time that day. Home says what is late, what is due and what to start with.
+- [ ] 27. Tap "Got it" and reload. The brief stays away until the next day.
+- [ ] 28. In chat, type "brief me". The list matches Home and comes back at once.
+- [ ] 29. Tap "Plan my day" on the brief. The plan uses your real reminders.
+
+## 8. Better answers (on the preview, 5 minutes)
+
+- [ ] 30. Ask "Who is the CEO of Tata Motors?", then "how old is he?". The second answer is about the same person and shows its sources.
+- [ ] 31. Attach a PDF and ask about it. Then ask a second question about the same file. It still knows the file.
+- [ ] 32. Ask for something long, like a full one-page website. It finishes instead of stopping halfway.
+- [ ] 33. Ask an accounting question you know the answer to. Check the numbers are right.
+- [ ] 34. Ask for today's gold price. The facts carry source numbers, or it says it could not check.

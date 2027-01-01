@@ -51,6 +51,8 @@ If `supabase/schema.sql` changes, the database tests in `.github/workflows/check
 - The logo is an L holding a light (`DoomLogo.tsx`, `public/icon.svg`). `useLogoLight.ts` moves the light and must stop its loop at rest.
 - The orbit on Home shows reminders and pinned chats: closer ring means sooner. `src/lib/orbit.ts` reads dates and sets the rings, `useOrbit.ts` saves on the device and then to `orbit_items`. Planets sit on the rings drawn by the backdrop, so change ring sizes in one place only. Every drag action must also work from the list.
 - Alerts with Leander closed: each device makes its own push key (`push.ts`), the database timer runs `ring_due_reminders` every minute and calls `/api/ring` only when something is due. That route may only contact the push services listed in `pushAlerts.ts`. Never promise closed-app alerts unless `ringsClosed` is true.
+- Answers: `src/lib/answer.ts` carries on when a reply hits the length limit and hands over when an engine fails. Search queries are built only from what the user typed, never from replies, files or mail. Reminders go to the AI only when the message is about time or plans (`agendaFor`), never in incognito.
+- The morning brief (`src/lib/brief.ts`) is worked out on the device, shown on Home once a day.
 - Gemini Live waits for `setupComplete` before sending audio.
 - No `languageCode` inside `speechConfig` for `/api/tts` Gemini calls.
 - Workspace tabs stay unified: sliding cobalt indicator, click ripple, hover tooltip, per-mode opening animation.

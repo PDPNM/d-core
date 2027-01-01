@@ -16,7 +16,7 @@ const sections: Array<[string, string[]]> = [
   ["Who receives your data", [
     "Leander uses outside services to work. Only the ones the owner has set up are used.",
     "Hosting and database: Vercel and Supabase. Rate limits: Upstash. Media storage: Cloudflare.",
-    "AI answers, titles and learning: Groq, Google Gemini, DeepSeek and OpenRouter. This includes your messages, relevant memories and attached files.",
+    "AI answers, titles and learning: Groq, Google Gemini, DeepSeek and OpenRouter. This includes your messages, relevant memories and attached files, and your reminders when you ask about your day or plans.",
     "Web search: Serper, Tavily, Firecrawl, SerpApi and DuckDuckGo receive your search queries.",
     "Images and video: Cloudflare, fal and Pollinations receive your prompts.",
     "Voice: Google Gemini, Groq and ElevenLabs receive audio or text. Your browser's own speech recognition may also send audio to its maker.",

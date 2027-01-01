@@ -42,6 +42,7 @@ import {
 } from "@/lib/voices";
 import { getSupabaseClient } from "@/lib/supabase";
 import { extractMediaIntent } from "@/lib/intentRouter";
+import { agendaFor, asksForBrief, briefReply } from "@/lib/brief";
 import { reminderRequest, whenLabel } from "@/lib/orbit";
 import { forgetDevice } from "@/lib/push";
 import { forgetOrbit, useOrbit } from "@/lib/useOrbit";
@@ -86,6 +87,7 @@ import type {
   WebSource,
   WorkspaceMode,
   WritingStyle,
+  PersistedAttachment,
 } from "@/lib/types";
 import DoomLogo from "./DoomLogo";
 import RichMessageBody from "./RichMessageBody";
@@ -175,6 +177,7 @@ export default function DoomApp() {
   const [user, setUser] = useState<User | null>(null);
   const orbit = useOrbit(supabase, user?.id ?? null);
   const addToOrbit = orbit.add;
+  const orbitItems = orbit.items;
   const orbitRingsClosed = orbit.ringsClosed;
   const [authMode, setAuthMode] = useState<"signin" | "signup">("signin");
   const [authEmail, setAuthEmail] = useState("");
@@ -578,6 +581,7 @@ export default function DoomApp() {
       return;
     }
     if (!supabase || !user) return;
+    let left = false;
 
     supabase
       .from("messages")
@@ -585,9 +589,15 @@ export default function DoomApp() {
       .eq("thread_id", activeThreadId)
       .order("created_at", { ascending: true })
       .then(({ data }) => {
-        if (!data) return;
+        if (!data || left) return;
         const loaded = data as ChatMessage[];
-        setMessages(loaded);
+        // A brand-new chat can be loaded before its first messages are saved: what is on screen wins.
+        setMessages((prev) => {
+          const here = new Map(prev.filter((m) => m.thread_id === activeThreadId).map((m) => [m.id, m]));
+          const merged = loaded.map((m) => here.get(m.id) ?? m);
+          const saved = new Set(loaded.map((m) => m.id));
+          return [...merged, ...[...here.values()].filter((m) => !saved.has(m.id))];
+        });
         const foundArts: ArtifactItem[] = [];
         for (const m of loaded) {
           if (m.forge_artifact) {
@@ -600,6 +610,9 @@ export default function DoomApp() {
         setArtifacts(foundArts);
         if (foundArts.length > 0) setActiveArtifactId(foundArts[foundArts.length - 1].id);
       });
+    return () => {
+      left = true;
+    };
   }, [activeThreadId, supabase, user]);
 
   // Save per-chat Canvas changes to both localStorage AND Supabase
@@ -679,7 +692,7 @@ export default function DoomApp() {
         sources: msg.sources || [],
         search_verified: Boolean(msg.search_verified),
         attachments: (msg.attachments || []).map((a) =>
-          a.name.startsWith("Google:") ? { ...a, textContent: undefined } : a
+          ({ ...a, textContent: a.name.startsWith("Google:") ? undefined : a.textContent?.slice(0, 40000) })
         ),
         forge_artifact: msg.forge_artifact || null,
         created_at: msg.created_at,
@@ -1407,9 +1420,10 @@ export default function DoomApp() {
     [activeProjectId, activeThreadId, incognito, learnFromMessage, persistMessage, supabase, user]
   );
 
-  /** Answers "remind me to ..." without an AI call. Returns null for any other message. */
+  /** Answers "remind me to ..." and "brief me" without an AI call. Returns null for any other message. */
   const answerReminder = useCallback(
     (text: string): string | null => {
+      if (asksForBrief(text)) return incognito ? "You're off the record, so I left your reminders closed. Leave incognito and ask me again." : briefReply(orbitItems, Date.now());
       const ask = reminderRequest(text);
       if (!ask) return null;
       if (incognito) return "You're off the record, so I didn't save that. Leave incognito and ask me again.";
@@ -1418,7 +1432,7 @@ export default function DoomApp() {
         ? `Done. **${ask.title}** is in your orbit: ${whenLabel(ask.due.toISOString(), Date.now())}. ${orbitRingsClosed ? "I'll alert you on this device, even if Leander is closed." : "I can only ring while Leander is open."}`
         : `Done. **${ask.title}** is in your orbit with no time set. Drag it closer on Home to set one.`;
     },
-    [addToOrbit, incognito, orbitRingsClosed]
+    [addToOrbit, incognito, orbitItems, orbitRingsClosed]
   );
 
   const runFastVoiceTurn = useCallback(
@@ -1437,7 +1451,7 @@ export default function DoomApp() {
       const reminder = answerReminder(clean);
       if (reminder) {
         await commitVoiceTurn(clean, reminder, "Leander Voice");
-        return reminder.replace(/\*\*/g, "");
+        return reminder.replace(/\*\*|^- /gm, "");
       }
 
       // If user explicitly says "pilot ..." or "click ..." on native OS, hand to Pilot!
@@ -1472,6 +1486,8 @@ export default function DoomApp() {
           systemPrompt: activeProject?.system_prompt || "",
           files: activeProjFiles.map((f) => ({ name: f.name, content: f.content })),
           memories: incognito ? [] : memoriesForChat(memories),
+          agenda: incognito ? [] : agendaFor(clean, orbitItems, Date.now()),
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           replicaVoice: incognito ? "" : replicaVoice,
           customInstructions,
         }),
@@ -1518,6 +1534,7 @@ export default function DoomApp() {
       memories,
       messages,
       nativeStatus.platform,
+      orbitItems,
       projectFiles,
       projects,
     ]
@@ -1527,7 +1544,8 @@ export default function DoomApp() {
   const sendMessage = async (
     overridePrompt?: string,
     baseHistory?: ChatMessage[],
-    forceForge = false
+    forceForge = false,
+    keepAttachments: PersistedAttachment[] = []
   ): Promise<string> => {
     const rawPrompt = (overridePrompt !== undefined ? overridePrompt : input).trim();
     if ((!rawPrompt && attachments.length === 0) || sending) return "";
@@ -1536,7 +1554,7 @@ export default function DoomApp() {
     userScrolledUpRef.current = false;
     if (mode !== "home" && mode !== "studio") setMode("home");
 
-    const currentAttachments = overridePrompt === undefined ? [...attachments] : [];
+    const currentAttachments: PersistedAttachment[] = overridePrompt === undefined ? [...attachments] : keepAttachments;
     if (overridePrompt === undefined) {
       setInput("");
       setAttachments([]);
@@ -1585,6 +1603,8 @@ export default function DoomApp() {
         name: a.name,
         kind: a.kind,
         dataUrl: a.dataUrl,
+        // Kept so later questions, and Regenerate, can still see the file.
+        textContent: a.textContent?.slice(0, 90000),
       })),
       created_at: new Date().toISOString(),
     };
@@ -1746,19 +1766,7 @@ export default function DoomApp() {
     };
 
     try {
-      const wireMessages = [...historyBefore, userMsg].map((m, idx, arr) => ({
-        role: m.role,
-        content: m.content,
-        attachments:
-          idx === arr.length - 1
-            ? currentAttachments.map((a) => ({
-                name: a.name,
-                kind: a.kind,
-                dataUrl: a.dataUrl,
-                textContent: a.textContent,
-              }))
-            : m.attachments,
-      }));
+      const wireMessages = [...historyBefore, userMsg].map((m) => ({ role: m.role, content: m.content, attachments: m.attachments }));
 
       setStatusLabel(isForge ? "Building in Leander Studio..." : "Thinking...");
 
@@ -1777,6 +1785,8 @@ export default function DoomApp() {
           customInstructions,
           files: activeProjFiles.map((f) => ({ name: f.name, content: f.content })),
           memories: incognito ? [] : memoriesForChat(memories),
+          agenda: incognito ? [] : agendaFor(rawPrompt, orbitItems, Date.now()),
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           existingForge: currentForge
             ? {
                 title: currentForge.title,
@@ -1935,7 +1945,7 @@ export default function DoomApp() {
     const lastUserIdx = [...messages].reverse().findIndex((m) => m.role === "user");
     if (lastUserIdx === -1) return;
     const realIdx = messages.length - 1 - lastUserIdx;
-    sendMessage(messages[realIdx].content, messages.slice(0, realIdx));
+    sendMessage(messages[realIdx].content, messages.slice(0, realIdx), false, messages[realIdx].attachments);
   };
 
   const handleCommitEdit = (msgId: string) => {
@@ -1944,7 +1954,7 @@ export default function DoomApp() {
     const clean = editingText.trim();
     setEditingMsgId(null);
     if (!clean) return;
-    sendMessage(clean, messages.slice(0, idx));
+    sendMessage(clean, messages.slice(0, idx), false, messages[idx].attachments);
   };
 
   const handleUpdateArtifactCode = (artId: string, newCode: string) => {

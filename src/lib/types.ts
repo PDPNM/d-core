@@ -55,6 +55,7 @@ export interface PersistedAttachment {
   name: string;
   kind: "image" | "pdf" | "text";
   dataUrl?: string;
+  textContent?: string;
 }
 
 export interface ProjectNode {

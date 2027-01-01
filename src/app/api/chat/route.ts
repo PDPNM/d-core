@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { groqModel } from "@/lib/models";
 import { BRAND } from "@/lib/brand";
+import { CONTINUE_RULE, earlierQuestions, fitMessages, isFollowUp, needsWorking, readRewrite, REWRITE_RULE, WORKING_RULE, writeAnswer } from "@/lib/answer";
+import { readPage } from "@/lib/safeFetch";
 import { runResearch } from "@/lib/research";
 import { protectApiRoute } from "@/lib/security";
 import { runLiveWebSearch, shouldAutoSearch } from "@/lib/webSearch";
@@ -189,9 +191,10 @@ function buildProviderChain(
   return list.filter((x): x is ProviderCandidate => x !== null);
 }
 
-/** One short non-streamed reply, used to plan research searches. */
+/** One short non-streamed reply, used to plan searches. Quickest engines first. */
 async function quickAsk(candidates: ProviderCandidate[], system: string, user: string): Promise<string> {
-  for (const c of candidates.slice(-3)) {
+  const quick = (c: ProviderCandidate) => (c.id === "groq" ? 0 : c.model.includes("lite") ? 1 : 2);
+  for (const c of [...candidates].sort((a, b) => quick(a) - quick(b)).slice(0, 3)) {
     try {
       const res = await fetch(c.url, {
         method: "POST",
@@ -235,6 +238,8 @@ export async function POST(req: NextRequest) {
       files = [],
       memories = [],
       existingForge = null,
+      agenda = [],
+      timeZone = "",
     } = body as {
       messages: IncomingMessage[];
       route?: ModelRoute;
@@ -248,6 +253,8 @@ export async function POST(req: NextRequest) {
       customInstructions?: string;
       files?: Array<{ name: string; content: string }>;
       memories?: string[];
+      agenda?: string[];
+      timeZone?: string;
       existingForge?: { title: string; type: string; content: string; version: number } | null;
     };
 
@@ -269,7 +276,8 @@ export async function POST(req: NextRequest) {
       (m.attachments || []).some((a) => a.kind === "image" && Boolean(a.dataUrl))
     );
 
-    const heavy = !fastVoice && (forgeMode || isHeavyTask(lastPromptText));
+    const working = !forgeMode && needsWorking(lastPromptText);
+    const heavy = !fastVoice && (forgeMode || working || isHeavyTask(lastPromptText));
     const candidates = buildProviderChain(forgeMode ? "pro" : route, hasImages, heavy, fastVoice);
 
     if (candidates.length === 0) {
@@ -283,26 +291,48 @@ export async function POST(req: NextRequest) {
     let searchProvider = "none";
     const effectiveSearchMode = fastVoice ? "auto" : searchMode;
     let researchNotes = "";
+    let pageTexts: string[] = [];
+    let searchedNothing = false;
     if (!forgeMode && effectiveSearchMode === "research") {
       const pack = await runResearch(lastPromptText, (system, user) => quickAsk(candidates, system, user));
       webSources = pack.sources;
       researchNotes = pack.notes;
       searchProvider = "Leander Research";
-    } else if (!forgeMode && effectiveSearchMode !== "research" && shouldAutoSearch(lastPromptText, effectiveSearchMode)) {
-      const searchOut = await runLiveWebSearch(lastPromptText);
-      webSources = searchOut.results;
-      searchProvider = searchOut.provider;
+    } else if (!forgeMode && effectiveSearchMode !== "off") {
+      const mode = effectiveSearchMode === "always" ? "always" : "auto";
+      const before = earlierQuestions(recentMessages);
+      const followUp = before.length > 0 && isFollowUp(lastPromptText);
+      const wanted = shouldAutoSearch(lastPromptText, mode) || (followUp && shouldAutoSearch(before[before.length - 1], mode) && !/^(thanks|thank you|ok|okay|cool|nice|great)\b/i.test(lastPromptText));
+      if (wanted) {
+        let query: string | null = lastPromptText;
+        if (followUp) {
+          const ask = fastVoice ? "" : await quickAsk(candidates, REWRITE_RULE, `Earlier messages:\n${before.join("\n")}\n\nLast message:\n${lastPromptText}`);
+          query = ask ? readRewrite(ask) : `${before[before.length - 1].slice(0, 120)} ${lastPromptText}`;
+        }
+        if (query) {
+          const searchOut = await runLiveWebSearch(query);
+          webSources = searchOut.results;
+          searchProvider = searchOut.provider;
+          searchedNothing = webSources.length === 0;
+          if (!fastVoice && webSources.length > 0) {
+            // A search snippet is often half a sentence, so the top pages are opened too.
+            pageTexts = await Promise.all(webSources.slice(0, 2).map((s) => readPage(s.url, 3000, 2500)));
+          }
+        }
+      }
     }
 
-    const nowStr = new Date().toLocaleString("en-IN", {
-      timeZone: "Asia/Kolkata",
-      dateStyle: "full",
-      timeStyle: "short",
-    });
+    let zone = "Asia/Kolkata";
+    try {
+      if (typeof timeZone === "string" && /^[A-Za-z0-9_+/-]{3,40}$/.test(timeZone)) zone = new Intl.DateTimeFormat("en-IN", { timeZone }).resolvedOptions().timeZone;
+    } catch {
+      // not a real time zone
+    }
+    const nowStr = new Date().toLocaleString("en-IN", { timeZone: zone, dateStyle: "full", timeStyle: "short" });
 
     const sysParts: string[] = [
       fastVoice ? BRAND.voiceIdentity : BRAND.assistantIdentity,
-      `Current date and time (India): ${nowStr}.`,
+      `Current date and time where the user is (${zone}): ${nowStr}.`,
       fastVoice
         ? `${voiceLanguageRule ? `${voiceLanguageRule} ` : ""}No markdown tables, bullet lists, or code blocks unless specifically requested.`
         : STYLE_PROMPTS[style] || STYLE_PROMPTS.default,
@@ -310,6 +340,7 @@ export async function POST(req: NextRequest) {
 
     if (!fastVoice) {
       sysParts.push(FORGE_SYSTEM_RULES);
+      if (working) sysParts.push(WORKING_RULE);
     }
 
     if (forgeMode) {
@@ -337,6 +368,15 @@ export async function POST(req: NextRequest) {
         `PERSISTENT USER MEMORIES:\n${memories
           .slice(0, 40)
           .map((m) => `- ${String(m).slice(0, 300)}`)
+          .join("\n")}`
+      );
+    }
+
+    if (Array.isArray(agenda) && agenda.length > 0) {
+      sysParts.push(
+        `THE USER'S REMINDERS, saved in Leander, soonest first. Use them when they ask about their day, plans or what to do. You cannot change them from here: they can say "remind me to ..." to add one.\n${agenda
+          .slice(0, 20)
+          .map((a) => `- ${String(a).slice(0, 220)}`)
           .join("\n")}`
       );
     }
@@ -370,11 +410,13 @@ export async function POST(req: NextRequest) {
       );
     } else if (webSources.length > 0) {
       const formattedSources = webSources
-        .map((s, idx) => `[${idx + 1}] ${s.title}\nURL: ${s.url}\nSnippet: ${s.snippet}`)
+        .map((s, idx) => `[${idx + 1}] ${s.title}\nURL: ${s.url}\n${pageTexts[idx] ? `Page text: ${s.snippet} ... ${pageTexts[idx]}` : `Snippet: ${s.snippet}`}`)
         .join("\n\n");
       sysParts.push(
-        `LIVE WEB RESULTS — Synthesize verified facts cleanly from these sources and never invent trademark numbers, registration IDs, or fake URLs:\n${formattedSources}`
+        `LIVE WEB RESULTS, fetched just now. For anything current, use these over what you remember, and prefer the newest. ${fastVoice ? "" : "Put [n] after each fact taken from source n. "}If they do not answer the question, say so plainly and give what you do know, marked as possibly out of date. Never invent trademark numbers, registration IDs or URLs:\n${formattedSources}`
       );
+    } else if (searchedNothing) {
+      sysParts.push("A live web search was tried for this and found nothing. Say in one short line that you could not check it live, then answer from what you know and mark what may be out of date. Never invent figures, registration numbers or URLs.");
     } else if (!fastVoice) {
       sysParts.push(
         "FACTUAL INTEGRITY: Never invent specific trademark registration numbers, company CINs, or fake URLs."
@@ -387,47 +429,36 @@ export async function POST(req: NextRequest) {
 
     const systemContent = sysParts.join("\n\n");
 
-    const buildWireMessages = (supportsVision: boolean) => {
+    const buildWireMessages = (candidate: ProviderCandidate, soFar: string) => {
+      // Groq's free tier refuses long requests, so it gets a shorter history instead of an error.
+      const small = candidate.id === "groq";
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const out: Array<{ role: string; content: any }> = [
-        { role: "system", content: systemContent },
-      ];
-
-      for (const m of recentMessages) {
-        const atts = Array.isArray(m.attachments) ? m.attachments : [];
-        const docText = atts
-          .filter((a) => a.kind !== "image" && a.textContent)
-          .map((a) => `\n\n[Attached File: ${a.name}]\n${String(a.textContent).slice(0, 18000)}`)
-          .join("");
-
-        const combinedText = `${String(m.content || "")}${docText}`.trim();
-        const imgAtts = atts.filter((a) => a.kind === "image" && a.dataUrl);
-
-        if (m.role === "user" && imgAtts.length > 0 && supportsVision) {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const parts: any[] = [
-            { type: "text", text: combinedText || "Analyze the attached image(s) in detail." },
-          ];
-          for (const img of imgAtts.slice(0, 4)) {
-            parts.push({ type: "image_url", image_url: { url: img.dataUrl } });
-          }
-          out.push({ role: "user", content: parts });
-        } else {
+      const out: Array<{ role: string; content: any }> = [{ role: "system", content: systemContent }];
+      for (const m of fitMessages(recentMessages, small ? 16000 : 200000, small ? 9000 : 90000)) {
+        if (m.role === "user" && m.images.length > 0 && candidate.supportsVision) {
           out.push({
-            role: m.role,
-            content: combinedText || (imgAtts.length > 0 ? "[User attached an image]" : ""),
+            role: "user",
+            content: [
+              { type: "text", text: m.text || "Analyze the attached image(s) in detail." },
+              ...m.images.slice(0, 4).map((url) => ({ type: "image_url", image_url: { url } })),
+            ],
           });
+        } else {
+          out.push({ role: m.role, content: m.text || (m.images.length > 0 ? "[User attached an image]" : "") });
         }
       }
+      if (soFar) out.push({ role: "assistant", content: soFar }, { role: "user", content: CONTINUE_RULE });
       return out;
     };
 
     const encoder = new TextEncoder();
 
+    const gone = new AbortController();
+
     const stream = new ReadableStream({
       async start(controller) {
         const emit = (payload: Record<string, unknown>) => {
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
+          if (!gone.signal.aborted) controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
         };
 
         try {
@@ -435,29 +466,24 @@ export async function POST(req: NextRequest) {
             emit({ type: "sources", sources: webSources, provider: searchProvider });
           }
 
-          let activeResponse: Response | null = null;
-          let activeCandidate: ProviderCandidate | null = null;
           let lastError = "Leander Core is momentarily busy. Please try again.";
+          let named: ProviderCandidate | null = null;
 
-          for (const candidate of candidates) {
+          const open = async (candidate: ProviderCandidate, soFar: string) => {
             const upCtrl = new AbortController();
             const timer = setTimeout(() => upCtrl.abort(), fastVoice ? 7500 : 18000);
             try {
-              const wireMessages = buildWireMessages(candidate.supportsVision);
               const payload: Record<string, unknown> = {
                 model: candidate.model,
-                messages: wireMessages,
+                messages: buildWireMessages(candidate, soFar),
                 stream: true,
                 max_tokens: candidate.maxTokens,
               };
-
-              if (!candidate.model.includes("reasoner")) {
-                payload.temperature = 0.6;
-              }
+              if (!candidate.model.includes("reasoner")) payload.temperature = working ? 0.2 : 0.6;
 
               const res = await fetch(candidate.url, {
                 method: "POST",
-                signal: upCtrl.signal,
+                signal: AbortSignal.any([upCtrl.signal, gone.signal]),
                 headers: {
                   "Content-Type": "application/json",
                   Authorization: `Bearer ${candidate.apiKey}`,
@@ -465,105 +491,40 @@ export async function POST(req: NextRequest) {
                 },
                 body: JSON.stringify(payload),
               });
-              clearTimeout(timer);
-
-              if (res.ok && res.body) {
-                activeResponse = res;
-                activeCandidate = candidate;
-                break;
-              }
+              if (res.ok && res.body) return res.body;
               lastError = `Engine tier busy (${res.status})`;
             } catch {
-              clearTimeout(timer);
               lastError = "Connection timed out — switching tier";
+            } finally {
+              clearTimeout(timer);
             }
-          }
+            return null;
+          };
 
-          if (!activeResponse || !activeResponse.body || !activeCandidate) {
-            emit({ type: "error", error: lastError });
-            controller.close();
-            return;
-          }
-
-          emit({
-            type: "meta",
-            engine: activeCandidate.doomTier,
-            model: activeCandidate.doomTier,
-            searchVerified: webSources.length > 0,
-          });
-
-          const reader = activeResponse.body.getReader();
-          const decoder = new TextDecoder();
-          let buffer = "";
-          let inThinkTag = false;
-
-          while (true) {
-            const { value, done } = await reader.read();
-            if (done) break;
-            buffer += decoder.decode(value, { stream: true });
-
-            const lines = buffer.split("\n");
-            buffer = lines.pop() || "";
-
-            for (const line of lines) {
-              const trimmed = line.trim();
-              if (!trimmed || !trimmed.startsWith("data:")) continue;
-              const dataStr = trimmed.slice(5).trim();
-              if (dataStr === "[DONE]") continue;
-
-              try {
-                const parsed = JSON.parse(dataStr);
-                const delta = parsed?.choices?.[0]?.delta;
-                if (!delta) continue;
-
-                const rChunk = delta.reasoning_content || delta.reasoning;
-                if (typeof rChunk === "string" && rChunk.length > 0) {
-                  emit({ type: "reasoning", text: rChunk });
-                }
-
-                const cChunk = delta.content;
-                if (typeof cChunk === "string" && cChunk.length > 0) {
-                  let remaining = cChunk;
-                  while (remaining.length > 0) {
-                    if (!inThinkTag) {
-                      const startIdx = remaining.indexOf("<think>");
-                      if (startIdx === -1) {
-                        emit({ type: "token", text: remaining });
-                        remaining = "";
-                      } else {
-                        if (startIdx > 0) emit({ type: "token", text: remaining.slice(0, startIdx) });
-                        inThinkTag = true;
-                        remaining = remaining.slice(startIdx + 7);
-                      }
-                    } else {
-                      const endIdx = remaining.indexOf("</think>");
-                      if (endIdx === -1) {
-                        emit({ type: "reasoning", text: remaining });
-                        remaining = "";
-                      } else {
-                        if (endIdx > 0) emit({ type: "reasoning", text: remaining.slice(0, endIdx) });
-                        inThinkTag = false;
-                        remaining = remaining.slice(endIdx + 8);
-                      }
-                    }
-                  }
-                }
-              } catch {
-                // Skip keepalive
+          const { text, whole } = await writeAnswer(
+            candidates,
+            open,
+            (piece, candidate) => {
+              if (named !== candidate) {
+                named = candidate;
+                emit({ type: "meta", engine: candidate.doomTier, model: candidate.doomTier, searchVerified: webSources.length > 0 });
               }
-            }
-          }
+              emit({ ...piece });
+            },
+            { carryOn: !fastVoice, firstMs: fastVoice ? 8000 : 60000, idleMs: fastVoice ? 6000 : 30000, stopped: () => gone.signal.aborted }
+          );
 
-          emit({ type: "done" });
-          controller.close();
+          if (whole) emit({ type: "done" });
+          else emit({ type: "error", error: text.trim() ? "The reply stopped before the end." : lastError });
         } catch (err) {
           console.error(err);
-          emit({
-            type: "error",
-            error: "Streaming interrupted.",
-          });
-          controller.close();
+          emit({ type: "error", error: "Streaming interrupted." });
         }
+        if (!gone.signal.aborted) controller.close();
+      },
+      // Stop was pressed or the page was closed: stop spending the free quota too.
+      cancel() {
+        gone.abort();
       },
     });
 

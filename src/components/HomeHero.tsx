@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { DoomLogo } from "./DoomLogo";
 import OrbitField from "./OrbitField";
 import OrbitPanel, { OrbitAdd } from "./OrbitPanel";
+import { briefText, dayOf } from "@/lib/brief";
 import type { OrbitItem } from "@/lib/orbit";
 import type { ChatThread, ThemeMode } from "@/lib/types";
 import type { Orbit } from "@/lib/useOrbit";
@@ -34,11 +35,30 @@ interface Props {
 }
 
 const SHOWN = 6;
+const BRIEF_KEY = "doom_brief_day";
+/** A day starts at 4am, so a late night still counts as the day before. */
+const dayKey = () => new Date(Date.now() - 4 * 3600000).toDateString();
 
 export default function HomeHero({ theme, incognito, starters, orbit, threads, onOpenThread, onAsk, onUnpin }: Props) {
   // Set after mount: the server does not know the visitor's local time.
   const [hello, setHello] = useState("Hello.");
   useEffect(() => setHello(greeting()), []);
+  const [briefOpen, setBriefOpen] = useState(false);
+  useEffect(() => {
+    try {
+      setBriefOpen(localStorage.getItem(BRIEF_KEY) !== dayKey());
+    } catch {
+      // Storage is blocked: skip the brief instead of showing it every time.
+    }
+  }, []);
+  const closeBrief = () => {
+    setBriefOpen(false);
+    try {
+      localStorage.setItem(BRIEF_KEY, dayKey());
+    } catch {
+      // It shows again next time.
+    }
+  };
   const [selected, setSelected] = useState<string | null>(null);
   const { items: saved, now } = orbit;
 
@@ -73,6 +93,8 @@ export default function HomeHero({ theme, incognito, starters, orbit, threads, o
   };
 
   const open = items.length > 0 && !incognito;
+  const brief = open && briefOpen ? briefText(saved, now) : null;
+  const first = brief ? dayOf(saved, now).first : null;
   const waiting = items.filter((i) => i.due && Date.parse(i.due) <= now).length;
   const second = incognito
     ? "Nothing is saved."
@@ -99,9 +121,25 @@ export default function HomeHero({ theme, incognito, starters, orbit, threads, o
       <div className="hero-copy lg:order-1 min-w-0">
         <h1 className={`font-display font-semibold leading-[1.08] ${open ? "text-[1.75rem] sm:text-[2.2rem] lg:text-[1.75rem] xl:text-[2.6rem]" : "text-[2rem] sm:text-[2.6rem] lg:text-[2.3rem] xl:text-[3rem] min-[1400px]:text-[3.6rem] min-[1400px]:leading-[1.04]"}`}>
           {incognito ? "Off the record." : hello}
-          <br />
-          {second}
+          {!brief && (
+            <>
+              <br />
+              {second}
+            </>
+          )}
         </h1>
+        {brief && (
+          <section aria-label="Your day" className="mt-2 lg:mt-3 lg:max-w-lg">
+            <p className="text-base lg:text-lg leading-snug text-pretty">{brief}</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {first && (
+                <button type="button" onClick={() => { closeBrief(); start(first); }} className="doom-btn h-9 px-3.5 rounded-[10px] bg-[var(--accent-fill)] text-[var(--on-accent)] text-sm font-semibold">Start now</button>
+              )}
+              <button type="button" onClick={() => { closeBrief(); onAsk("Plan my day around my reminders"); }} className="doom-btn h-9 px-3 rounded-[10px] border border-[var(--border-strong)] text-sm hover:bg-[var(--accent-soft)]">Plan my day</button>
+              <button type="button" onClick={closeBrief} className="doom-btn h-9 px-3 rounded-[10px] text-sm text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--accent-soft)]">Got it</button>
+            </div>
+          </section>
+        )}
         <div className={`mt-4 [@media(max-height:700px)]:mt-2 -ml-3 ${open ? "lg:mt-5 lg:max-w-lg" : "lg:mt-8 max-w-sm"}`}>
           {open ? (
             <OrbitPanel items={items} now={now} selected={selected} onSelect={setSelected} onStart={start} onMove={move} onDone={done} onUndo={orbit.put} />
