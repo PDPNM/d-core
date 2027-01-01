@@ -34,12 +34,16 @@ Preview: https://d-core-git-claude-orbit-doom1950.vercel.app
 - [ ] 16. Pin a chat. It shows on Home as a hollow planet.
 - [ ] 17. Sign out. Your reminders are gone from the screen. Sign in and they return.
 
-## 5. Two devices (after `supabase/schema.sql` is run again in Supabase)
+## 5. Two devices and closed-app alerts (after going live and running `supabase/schema.sql` again in Supabase)
 
 - [ ] 18. Add a reminder on the phone, then open Leander on a computer. It is there too.
 - [ ] 19. Finish it on the computer, then reload the phone. It is gone.
+- [ ] 20. In Chrome on Android, sign in, add a reminder for 3 minutes from now and allow notifications. The reply says it will alert you even if Leander is closed.
+- [ ] 21. Close Leander fully and lock the phone. The alert arrives within about a minute of the time, once.
+- [ ] 22. Tap the alert. Leander opens.
+- [ ] 23. iPhone only: first use Share, then Add to Home Screen, and open it from there. Then repeat 20 to 22.
 
 ## 6. Apps (after they are renamed)
 
-- [ ] 20. Install the Android app. The name and logo are right, and it opens.
-- [ ] 21. Install the Windows app. The name and logo are right, and it opens.
+- [ ] 24. Install the Android app. The name and logo are right, and it opens.
+- [ ] 25. Install the Windows app. The name and logo are right, and it opens.

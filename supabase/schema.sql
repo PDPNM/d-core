@@ -106,6 +106,22 @@ create index if not exists idx_node_files_node on public.node_files(node_id, cre
 create index if not exists idx_threads_user_updated on public.threads(user_id, updated_at desc);
 create index if not exists idx_messages_thread_created on public.messages(thread_id, created_at asc);
 create index if not exists idx_memories_user on public.memories(user_id, created_at desc);
+-- When the alert went out. Moving a reminder clears it, so it rings again.
+alter table public.orbit_items add column if not exists rang_at timestamptz;
+
+-- Devices that want alerts while Leander is closed. Each one brings its own signing key.
+create table if not exists public.push_devices (
+  endpoint text primary key check (endpoint like 'https://%' and char_length(endpoint) <= 1000),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  p256dh text not null check (char_length(p256dh) <= 120),
+  auth text not null check (char_length(auth) <= 40),
+  public_key text not null check (char_length(public_key) <= 120),
+  private_key text not null check (char_length(private_key) <= 60),
+  seen_at timestamptz not null default now()
+);
+
+create index if not exists idx_push_devices_user on public.push_devices(user_id, seen_at desc);
+create index if not exists idx_orbit_items_due on public.orbit_items(due) where rang_at is null;
 create index if not exists idx_orbit_items_user on public.orbit_items(user_id, created_at);
 
 alter table public.nodes enable row level security;
@@ -116,6 +132,11 @@ alter table public.memories enable row level security;
 alter table public.user_profiles enable row level security;
 alter table public.content_reports enable row level security;
 alter table public.orbit_items enable row level security;
+alter table public.push_devices enable row level security;
+
+drop policy if exists "push_devices_owner_all" on public.push_devices;
+create policy "push_devices_owner_all" on public.push_devices
+  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
 drop policy if exists "nodes_owner_all" on public.nodes;
 create policy "nodes_owner_all" on public.nodes
@@ -179,3 +200,65 @@ $$;
 
 revoke all on function public.delete_my_account() from public, anon;
 grant execute on function public.delete_my_account() to authenticated;
+
+-- Reminder alerts while Leander is closed ------------------------------------
+
+create or replace function public.reset_rang_at() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if new.due is distinct from old.due then new.rang_at := null; end if;
+  return new;
+end $$;
+drop trigger if exists orbit_items_reset_rang_at on public.orbit_items;
+create trigger orbit_items_reset_rang_at before update on public.orbit_items
+  for each row execute function public.reset_rang_at();
+
+-- Runs every minute. Calls the site only when something is due. Each reminder is claimed first, so it rings once.
+create or replace function public.ring_due_reminders() returns void
+language plpgsql security definer set search_path = '' as $$
+declare alerts jsonb;
+begin
+  delete from public.push_devices where seen_at < now() - interval '60 days';
+  with claimed as (
+    update public.orbit_items set rang_at = now()
+    where id in (
+      select id from public.orbit_items
+      where rang_at is null and due <= now() and due > now() - interval '1 hour'
+      order by due limit 100 for update skip locked
+    )
+    returning id, user_id, title
+  )
+  select jsonb_agg(jsonb_build_object('id', c.id, 'title', c.title, 'endpoint', d.endpoint, 'p256dh', d.p256dh,
+    'auth', d.auth, 'public_key', d.public_key, 'private_key', d.private_key))
+  into alerts
+  from claimed c
+  cross join lateral (select * from public.push_devices p where p.user_id = c.user_id order by p.seen_at desc limit 5) d;
+  if alerts is not null then
+    perform net.http_post(url := 'https://doom-core.vercel.app/api/ring', body := jsonb_build_object('alerts', alerts), timeout_milliseconds := 30000);
+  end if;
+end $$;
+revoke all on function public.ring_due_reminders() from public, anon, authenticated;
+
+-- Lets the app promise closed-app alerts only when the timer is really running.
+create or replace function public.reminder_alerts_ready() returns boolean
+language plpgsql stable security definer set search_path = '' as $$
+declare ok boolean;
+begin
+  if to_regclass('cron.job') is null or to_regnamespace('net') is null then return false; end if;
+  execute 'select exists (select 1 from cron.job where jobname = ''ring-due-reminders'' and active)' into ok;
+  return ok;
+end $$;
+revoke all on function public.reminder_alerts_ready() from public, anon;
+grant execute on function public.reminder_alerts_ready() to authenticated;
+
+do $$ begin
+  if exists (select 1 from pg_available_extensions where name = 'pg_cron') and exists (select 1 from pg_available_extensions where name = 'pg_net') then
+    create extension if not exists pg_cron;
+    create extension if not exists pg_net;
+    perform cron.schedule('ring-due-reminders', '* * * * *', 'select public.ring_due_reminders()');
+  else
+    raise notice 'Timer not available here: reminders ring only while Leander is open.';
+  end if;
+exception when others then
+  raise warning 'Timer not started: %. Reminders ring only while Leander is open.', sqlerrm;
+end $$;

@@ -23,3 +23,23 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.startsWith("/api/")) return;
   event.respondWith(fetch(event.request).catch(() => caches.match(event.request)));
 });
+
+// A reminder that came due while Leander was closed. Same tag as the one shown while open, so it never doubles.
+self.addEventListener("push", (event) => {
+  let data = {};
+  try { data = event.data.json(); } catch {}
+  event.waitUntil(
+    self.registration.showNotification("Leander reminder", {
+      body: String(data.title || "Something is due.").slice(0, 200),
+      icon: "/icon.svg",
+      tag: `orbit-${data.id || "due"}`,
+    })
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => (list.length ? list[0].focus() : self.clients.openWindow("/")))
+  );
+});

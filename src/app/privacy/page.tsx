@@ -20,6 +20,7 @@ const sections: Array<[string, string[]]> = [
     "Web search: Serper, Tavily, Firecrawl, SerpApi and DuckDuckGo receive your search queries.",
     "Images and video: Cloudflare, fal and Pollinations receive your prompts.",
     "Voice: Google Gemini, Groq and ElevenLabs receive audio or text. Your browser's own speech recognition may also send audio to its maker.",
+    "Reminder alerts: if you allow notifications, Google, Apple, Mozilla or Microsoft deliver them to your device. The text is encrypted, so they cannot read it.",
     "Screen Pilot: when you run it, screenshots or on-screen text are sent to an AI service.",
     "Free AI tiers may use what they receive to train their models. Do not share anything sensitive.",
   ]],

@@ -5,11 +5,18 @@ insert into public.threads(id, user_id) select id, id from auth.users;
 insert into public.messages(user_id, thread_id, role) select id, id, 'user' from auth.users;
 insert into public.memories(user_id, content) select id, 'secret' from auth.users;
 insert into public.orbit_items(user_id, title) select id, 'secret' from auth.users;
+insert into public.push_devices(endpoint, user_id, p256dh, auth, public_key, private_key) select 'https://x/' || id, id, 'p', 'a', 'k', 's' from auth.users;
 
 set role anon;
 do $$ begin
   assert (select count(*) from public.messages) = 0, 'anonymous can read messages';
   assert (select count(*) from public.orbit_items) = 0, 'anonymous can read reminders';
+  assert (select count(*) from public.push_devices) = 0, 'anonymous can read devices';
+  begin
+    perform public.reminder_alerts_ready();
+    raise exception 'anonymous can call reminder_alerts_ready';
+  exception when insufficient_privilege then null;
+  end;
   begin
     perform public.delete_my_account();
     raise exception 'anonymous can call delete_my_account';
@@ -39,6 +46,21 @@ begin
     raise exception 'user can link a reminder to another user''s chat';
   exception when insufficient_privilege then null;
   end;
+  assert (select count(*) from public.push_devices) = 1, 'user can see other devices';
+  delete from public.push_devices where user_id = other;
+  get diagnostics n = row_count;
+  assert n = 0, 'user can remove other devices';
+  begin
+    insert into public.push_devices(endpoint, user_id, p256dh, auth, public_key, private_key) values ('https://x/new', other, 'p', 'a', 'k', 's');
+    raise exception 'user can add a device to another account';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.ring_due_reminders();
+    raise exception 'user can run the reminder timer';
+  exception when insufficient_privilege then null;
+  end;
+  assert public.reminder_alerts_ready() = false, 'alerts promised without a timer';
   delete from public.threads where user_id = other;
   get diagnostics n = row_count;
   assert n = 0, 'user can delete other threads';
@@ -56,5 +78,32 @@ do $$ begin
   assert (select count(*) from public.messages) = 1, 'deletion did not cascade to own data only';
   assert (select title from public.orbit_items) = 'secret', 'deletion did not cascade to own reminders only';
   assert (select content from public.memories) = 'secret', 'other user''s data changed';
+end $$;
+
+-- Reminder alerts: only due ones, only to their owner's devices, and only once.
+do $$
+declare me constant uuid := '00000000-0000-0000-0000-00000000000b';
+  someone constant uuid := '00000000-0000-0000-0000-00000000000c';
+  due_id uuid;
+begin
+  insert into auth.users values (someone);
+  insert into public.push_devices(endpoint, user_id, p256dh, auth, public_key, private_key) values ('https://x/someone', someone, 'p', 'a', 'k', 's');
+  insert into public.push_devices(endpoint, user_id, p256dh, auth, public_key, private_key, seen_at) values ('https://x/old', me, 'p', 'a', 'k', 's', now() - interval '61 days');
+  insert into public.orbit_items(user_id, title, due) values (me, 'later', now() + interval '5 minutes'), (me, 'long ago', now() - interval '2 hours');
+  perform public.ring_due_reminders();
+  assert (select count(*) from net.calls) = 0, 'rang with nothing due';
+  insert into public.orbit_items(user_id, title, due) values (me, 'rent', now()) returning id into due_id;
+  perform public.ring_due_reminders();
+  perform public.ring_due_reminders();
+  assert (select count(*) from net.calls) = 1, 'did not ring exactly once';
+  assert (select jsonb_array_length(body->'alerts') from net.calls) = 1, 'wrong number of devices';
+  assert (select body->'alerts'->0->>'title' from net.calls) = 'rent', 'wrong reminder';
+  assert (select body->'alerts'->0->>'endpoint' from net.calls) = 'https://x/' || me, 'sent to the wrong device';
+  update public.orbit_items set title = 'rent!' where id = due_id;
+  perform public.ring_due_reminders();
+  assert (select count(*) from net.calls) = 1, 'renaming rang again';
+  update public.orbit_items set due = now() - interval '1 second' where id = due_id;
+  perform public.ring_due_reminders();
+  assert (select count(*) from net.calls) = 2, 'moving it did not ring again';
 end $$;
 \echo SECURITY_TESTS_PASSED

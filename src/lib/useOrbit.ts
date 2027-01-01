@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { registerDevice } from "./push";
 import { TITLE_MAX, type OrbitItem } from "./orbit";
 
 const MAX_ITEMS = 60;
@@ -31,13 +32,13 @@ export function forgetOrbit(userId: string | null, force = false) {
   if (force || (!s.dirty.length && !s.gone.length)) localStorage.removeItem(keyFor(userId));
 }
 
-async function notify(title: string) {
+async function notify({ id, title }: OrbitItem) {
   if (!("Notification" in window) || Notification.permission !== "granted") return;
   try {
     // Phones only allow notifications through the service worker.
     const reg = await navigator.serviceWorker?.getRegistration();
-    if (reg) await reg.showNotification("Leander reminder", { body: title, icon: "/icon.svg" });
-    else new Notification("Leander reminder", { body: title });
+    if (reg) await reg.showNotification("Leander reminder", { body: title, icon: "/icon.svg", tag: `orbit-${id}` });
+    else new Notification("Leander reminder", { body: title, tag: `orbit-${id}` });
   } catch {
     // The orbit itself still shows it as due.
   }
@@ -50,6 +51,19 @@ export function useOrbit(supabase: SupabaseClient | null, userId: string | null)
   const ref = useRef<Saved>(EMPTY);
   const keyRef = useRef("");
   const syncing = useRef(false);
+  /** True when this device is alerted even with Leander closed. */
+  const [ringsClosed, setRingsClosed] = useState(false);
+
+  const register = useCallback(async () => {
+    const ok = supabase && userId ? await registerDevice(supabase, userId) : false;
+    setRingsClosed(ok);
+  }, [supabase, userId]);
+
+  useEffect(() => {
+    // The service worker is still being set up right after opening.
+    const t = window.setTimeout(() => void register(), 1500);
+    return () => window.clearTimeout(t);
+  }, [register]);
 
   const write = useCallback((next: Saved) => {
     ref.current = next;
@@ -136,9 +150,9 @@ export function useOrbit(supabase: SupabaseClient | null, userId: string | null)
     const clean = title.trim().slice(0, TITLE_MAX);
     if (!clean || ref.current.items.length >= MAX_ITEMS) return false;
     put({ id: crypto.randomUUID(), title: clean, due: due?.toISOString() ?? null, thread_id: threadId, created_at: new Date().toISOString() });
-    if (due && "Notification" in window && Notification.permission === "default") Notification.requestPermission().catch(() => {});
+    if (due && "Notification" in window && Notification.permission === "default") Notification.requestPermission().then(register).catch(() => {});
     return true;
-  }, [put]);
+  }, [put, register]);
 
   const move = useCallback((id: string, due: Date) => {
     const item = ref.current.items.find((i) => i.id === id);
@@ -160,13 +174,13 @@ export function useOrbit(supabase: SupabaseClient | null, userId: string | null)
     const next = Math.min(...times.map((x) => x.t).filter((t) => t > from), from + 60000);
     const timer = window.setTimeout(() => {
       const to = Date.now();
-      times.filter((x) => x.t > from && x.t <= to).forEach((x) => void notify(x.i.title));
+      times.filter((x) => x.t > from && x.t <= to).forEach((x) => void notify(x.i));
       setNow(to);
     }, Math.max(250, next - from + 20));
     return () => window.clearTimeout(timer);
   }, [items, now]);
 
-  return useMemo(() => ({ items, now, add, put, move, remove }), [items, now, add, put, move, remove]);
+  return useMemo(() => ({ items, now, ringsClosed, add, put, move, remove }), [items, now, ringsClosed, add, put, move, remove]);
 }
 
 export type Orbit = ReturnType<typeof useOrbit>;

@@ -43,6 +43,7 @@ import {
 import { getSupabaseClient } from "@/lib/supabase";
 import { extractMediaIntent } from "@/lib/intentRouter";
 import { reminderRequest, whenLabel } from "@/lib/orbit";
+import { forgetDevice } from "@/lib/push";
 import { forgetOrbit, useOrbit } from "@/lib/useOrbit";
 import { extractTextFromPdfFile, resizeImageToDataUrl } from "@/lib/pdfExtract";
 import { extractArtifactFromContent } from "@/lib/artifactParser";
@@ -174,6 +175,7 @@ export default function DoomApp() {
   const [user, setUser] = useState<User | null>(null);
   const orbit = useOrbit(supabase, user?.id ?? null);
   const addToOrbit = orbit.add;
+  const orbitRingsClosed = orbit.ringsClosed;
   const [authMode, setAuthMode] = useState<"signin" | "signup">("signin");
   const [authEmail, setAuthEmail] = useState("");
   const [authPassword, setAuthPassword] = useState("");
@@ -720,6 +722,7 @@ export default function DoomApp() {
   const handleSignOut = async (accountDeleted = false) => {
     if (!supabase) return;
     const leaving = user?.id ?? null;
+    await forgetDevice(supabase);
     await supabase.auth.signOut();
     forgetOrbit(leaving, accountDeleted);
     // Don't leave this account's boards and instructions on a shared device.
@@ -1412,10 +1415,10 @@ export default function DoomApp() {
       if (incognito) return "You're off the record, so I didn't save that. Leave incognito and ask me again.";
       if (!addToOrbit(ask.title, ask.due)) return "Your orbit is full. Finish something on Home first, then ask me again.";
       return ask.due
-        ? `Done. **${ask.title}** is in your orbit: ${whenLabel(ask.due.toISOString(), Date.now())}. I can only ring while Leander is open.`
+        ? `Done. **${ask.title}** is in your orbit: ${whenLabel(ask.due.toISOString(), Date.now())}. ${orbitRingsClosed ? "I'll alert you on this device, even if Leander is closed." : "I can only ring while Leander is open."}`
         : `Done. **${ask.title}** is in your orbit with no time set. Drag it closer on Home to set one.`;
     },
-    [addToOrbit, incognito]
+    [addToOrbit, incognito, orbitRingsClosed]
   );
 
   const runFastVoiceTurn = useCallback(
@@ -2898,6 +2901,7 @@ export default function DoomApp() {
           input={input}
           onInsert={setInput}
           onRemind={orbit.add}
+          ringsClosed={orbit.ringsClosed}
           countToday={async () => {
             if (!supabase || !user) return null;
             const since = new Date();
