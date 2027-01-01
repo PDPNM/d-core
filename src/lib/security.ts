@@ -31,6 +31,39 @@ function allowedEmails(): string[] {
     .filter(Boolean);
 }
 
+/** True when the request comes from Leander's own pages. Browsers set these headers themselves, so another website
+ * can't fake them. A hand-written script still can: the limits below are what stops that one. */
+export function fromOwnPage(req: NextRequest): boolean {
+  const site = req.headers.get("sec-fetch-site");
+  if (site && site !== "same-origin") return false;
+  const origin = req.headers.get("origin");
+  if (!origin) return req.method === "GET" || site === "same-origin";
+  try {
+    return new URL(origin).host === req.headers.get("host");
+  } catch {
+    return false;
+  }
+}
+
+/** The most one person may ask of the costlier tools in a day. */
+const DAY_MOST: Record<string, number> = { "live-token": 40, video: 10, image: 80, audio: 40, verify: 100, quiz: 60, "forge-heal": 60, search: 150, pilot: 300 };
+
+interface Turn { minute: number; kind: number; day: number; everyone: number }
+
+/** Counted in the database, as the signed-in person, so every server sees the same numbers. Null when it is not set up. */
+async function takeTurn(req: NextRequest, kind: string): Promise<Turn | null> {
+  const url = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").trim();
+  const key = (process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "").trim();
+  if (!url || !key) return null;
+  try {
+    const client = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false }, global: { headers: { Authorization: req.headers.get("authorization") || "" } } });
+    const { data, error } = await client.rpc("take_turn", { kind }).abortSignal(AbortSignal.timeout(3000));
+    return error || typeof data?.day !== "number" ? null : (data as Turn);
+  } catch {
+    return null;
+  }
+}
+
 export async function verifyRequestAuth(req: NextRequest): Promise<
   | { ok: true; userId: string; email: string }
   | { ok: false; status: number; error: string }
@@ -67,6 +100,11 @@ export async function verifyRequestAuth(req: NextRequest): Promise<
     const { data, error } = await client.auth.getUser(token);
     if (error || !data?.user) {
       return { ok: false, status: 401, error: "Session expired. Please sign in again." };
+    }
+
+    // Throwaway sign-ins: no confirmed email or phone, no AI.
+    if (data.user.is_anonymous || !(data.user.email_confirmed_at || data.user.phone_confirmed_at)) {
+      return { ok: false, status: 403, error: "Please confirm your email first. Check your inbox for the link." };
     }
 
     const email = (data.user.email || "").toLowerCase();
@@ -158,6 +196,7 @@ export async function protectApiRoute(
   | { ok: true; userId: string; ip: string }
   | { ok: false; status: number; error: string }
 > {
+  if (!fromOwnPage(req)) return { ok: false, status: 403, error: "Please open Leander to use this." };
   const auth = await verifyRequestAuth(req);
   if (!auth.ok) return auth;
 
@@ -166,6 +205,15 @@ export async function protectApiRoute(
   const day = countsToday ? await checkRateLimit(`rl:day:${auth.userId}`, dailyMax, 86400) : null;
   if (day && !day.allowed) {
     return { ok: false, status: 429, error: "Daily limit reached. Please try again tomorrow." };
+  }
+  const turn = countsToday ? await takeTurn(req, routeTag) : null;
+  if (turn) {
+    if (turn.day > dailyMax || turn.kind > (DAY_MOST[routeTag] ?? Infinity)) return { ok: false, status: 429, error: "Daily limit reached. Please try again tomorrow." };
+    if (turn.minute > maxPerMinute) return { ok: false, status: 429, error: "Too many requests in a short window. Please wait a few seconds." };
+    // While everything is free, many new accounts together must not empty the keys. Paid plans have their own money limit.
+    if (process.env.PLANS_ENABLED !== "true" && turn.everyone > (Number(process.env.DAILY_LIMIT_EVERYONE) || 5000)) {
+      return { ok: false, status: 429, error: "Leander is very busy today. Please try again tomorrow." };
+    }
   }
   const [userRl, ipRl] = await Promise.all([
     checkRateLimit(`rl:u:${auth.userId}:${routeTag}`, maxPerMinute, 60),

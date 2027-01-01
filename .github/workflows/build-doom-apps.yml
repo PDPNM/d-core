@@ -8,6 +8,9 @@ on:
         required: true
         default: "https://doom-core.vercel.app"
 
+permissions:
+  contents: read
+
 jobs:
   build-windows-exe:
     name: Build Leander Windows Installer (.exe)

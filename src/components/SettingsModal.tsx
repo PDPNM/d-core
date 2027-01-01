@@ -345,6 +345,7 @@ export default function SettingsModal({
                   </div>
                   {supabase && user && <DeleteAccount supabase={supabase} onDeleted={() => handleSignOut(true)} />}
                   <a href="/privacy" className="block text-xs text-[var(--text-muted)] underline">Privacy policy</a>
+                  <a href="/terms" className="block text-xs text-[var(--text-muted)] underline">Terms of use</a>
                 </div>
               )}
 
@@ -354,14 +355,13 @@ export default function SettingsModal({
               {settingsTab === "status" && health && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                   {[
-                    ["Fast answers", health.providers.groq || health.providers.deepseek],
-                    ["Pro answers and Studio", health.providers.claude || health.providers.gemini || health.providers.deepseek],
-                    ["Reading images", health.providers.claude || health.providers.gemini || health.providers.openrouter],
-                    ["Live voice", health.voice.geminiLive || health.voice.groqVoice],
-                    ["Web search", health.search.serper || health.search.tavily || health.search.firecrawl],
-                    ["Creating images", health.media.cloudflareFlux || health.media.fal || health.media.pollinations],
-                    ["Saving images", health.media.r2Storage],
-                    ["Sign-in protection", health.security.supabaseAuth],
+                    ["Fast answers", health.fast],
+                    ["Pro answers and Studio", health.strong],
+                    ["Reading images", health.seeing],
+                    ["Live voice", health.voice],
+                    ["Web search", health.search],
+                    ["Creating images", health.pictures],
+                    ["Saving images", health.saving],
                   ].map(([label, ok]) => (
                     <div key={String(label)} className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-glass)]">
                       <span>{String(label)}</span>

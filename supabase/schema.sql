@@ -442,6 +442,75 @@ revoke all on function public.plan_of(uuid), public.spend_ai(uuid, text, bigint)
 grant execute on function public.spend_ai(uuid, text, bigint), public.settle_ai(uuid, text, bigint), public.plan_state(uuid) to service_role;
 grant select, insert, update, delete on public.subscriptions to service_role;
 
+-- Limits that hold on every server at once ------------------------------------
+
+-- How often each person asked for something. One row for each kind, so it can't grow.
+create table if not exists public.api_turns (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  tag text not null,
+  day date not null,
+  today bigint not null default 0,
+  minute timestamptz not null,
+  recent integer not null default 0,
+  primary key (user_id, tag)
+);
+create table if not exists public.api_days (day date primary key, turns bigint not null default 0);
+alter table public.api_turns enable row level security;
+alter table public.api_days enable row level security;
+revoke all on public.api_turns, public.api_days from public, anon, authenticated;
+
+-- Counts one request by the signed-in person and says where they stand. Calling it directly only uses up your own limit:
+-- after 1,000 in a day a person no longer adds to the count for everyone.
+create or replace function public.take_turn(kind text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare who uuid := auth.uid(); t public.api_turns; a public.api_turns; now_day date := (now() at time zone 'utc')::date; everyone bigint;
+begin
+  if who is null or not kind = any (array['chat','title','learn','search','verify','quiz','image','video','audio','tts','stt','live-token','pilot','forge-heal','report','job-post','job-delete']) then return null; end if;
+  insert into public.api_turns as r values (who, kind, now_day, 1, date_trunc('minute', now()), 1)
+  on conflict (user_id, tag) do update set
+    today = case when r.day = excluded.day then r.today else 0 end + 1, day = excluded.day,
+    recent = case when r.minute = excluded.minute then r.recent else 0 end + 1, minute = excluded.minute
+  returning * into t;
+  insert into public.api_turns as r values (who, 'all', now_day, 1, date_trunc('minute', now()), 1)
+  on conflict (user_id, tag) do update set today = case when r.day = excluded.day then r.today else 0 end + 1, day = excluded.day
+  returning * into a;
+  if a.today <= 1000 then
+    insert into public.api_days as d values (now_day, 1) on conflict (day) do update set turns = d.turns + 1 returning turns into everyone;
+    if everyone = 1 then delete from public.api_days where day < now_day - 30; end if;
+  else
+    select turns into everyone from public.api_days where day = now_day;
+  end if;
+  return jsonb_build_object('minute', t.recent, 'kind', t.today, 'day', a.today, 'everyone', coalesce(everyone, 0));
+end $$;
+revoke all on function public.take_turn(text) from public, anon;
+grant execute on function public.take_turn(text) to authenticated;
+
+-- Nobody can use this database as free storage: a cap on rows for each person, on the size of a row, and on what is added in a day.
+create index if not exists idx_messages_user on public.messages(user_id);
+create or replace function public.hold_room() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare n bigint; size bigint := octet_length(new::text); added bigint; now_day date := (now() at time zone 'utc')::date;
+begin
+  if auth.uid() is null then return new; end if;
+  if size > 16000000 then raise exception 'This is too big to save.'; end if;
+  if tg_op = 'UPDATE' then return new; end if;
+  execute format('select count(*) from (select 1 from public.%I where user_id = $1 limit $2) x', tg_table_name) into n using new.user_id, tg_argv[0]::bigint;
+  if n >= tg_argv[0]::bigint then raise exception 'You have reached the most you can save here. Delete something first.'; end if;
+  insert into public.api_turns as r values (new.user_id, 'saved', now_day, size, now(), 0)
+  on conflict (user_id, tag) do update set today = case when r.day = excluded.day then r.today else 0 end + excluded.today, day = excluded.day
+  returning today into added;
+  if added > 100000000 then raise exception 'You have saved a lot today. Try again tomorrow.'; end if;
+  return new;
+end $$;
+revoke all on function public.hold_room() from public, anon, authenticated;
+do $$ declare t text; most int; begin
+  for t, most in values ('threads', 5000), ('messages', 50000), ('memories', 2000), ('nodes', 200), ('node_files', 1000),
+    ('orbit_items', 2000), ('exams', 100), ('push_devices', 30), ('phone_links', 30), ('content_reports', 500), ('user_profiles', 2) loop
+    execute format('drop trigger if exists hold_room on public.%I', t);
+    execute format('create trigger hold_room before insert or update on public.%I for each row execute function public.hold_room(%L)', t, most);
+  end loop;
+end $$;
+
 -- Lets the app promise closed-app alerts only when the timer is really running.
 create or replace function public.reminder_alerts_ready() returns boolean
 language plpgsql stable security definer set search_path = '' as $$

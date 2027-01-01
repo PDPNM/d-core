@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { deleteUserMedia } from "@/lib/r2Storage";
 import { jobsOf, removeJob } from "@/lib/jobs";
-import { checkRateLimit, getClientIp } from "@/lib/security";
+import { checkRateLimit, fromOwnPage, getClientIp } from "@/lib/security";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -11,6 +11,7 @@ const fail = (error: string, status: number) => NextResponse.json({ error }, { s
 
 // Deletes the caller's own account. Deliberately skips ALLOWED_EMAILS: anyone may remove their data.
 export async function DELETE(req: NextRequest) {
+  if (!fromOwnPage(req)) return fail("Please open Leander to use this.", 403);
   const limit = await checkRateLimit(`rl:ip:${getClientIp(req)}:account`, 5, 60);
   if (!limit.allowed) return fail("Too many requests. Please wait a minute.", 429);
 

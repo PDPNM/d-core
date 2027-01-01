@@ -73,13 +73,13 @@ export default function AuthScreen({
               <input
                 type="password"
                 required
-                minLength={6}
+                minLength={signingIn ? 6 : 10}
                 autoComplete={signingIn ? "current-password" : "new-password"}
                 value={authPassword}
                 onChange={(e) => setAuthPassword(e.target.value)}
                 className="field mt-1.5 w-full h-11 px-3.5 rounded-[10px] text-base font-normal"
               />
-              {!signingIn && <span className="block mt-1.5 text-xs font-normal text-[var(--text-muted)]">At least 6 characters</span>}
+              {!signingIn && <span className="block mt-1.5 text-xs font-normal text-[var(--text-muted)]">At least 10 characters</span>}
             </label>
             {authError && <p role="alert" className={`text-sm ${theme === "dark" ? "text-amber-300" : "text-amber-800"}`}>{authError}</p>}
             <button type="submit" disabled={authSubmitting} className="doom-btn w-full h-11 rounded-[10px] bg-[var(--accent-fill)] text-[var(--on-accent)] font-semibold text-sm disabled:opacity-50">
@@ -101,6 +101,7 @@ export default function AuthScreen({
             </button>
           </p>
           <a href="/privacy" className="inline-block text-sm text-[var(--text-muted)] underline">Privacy policy</a>
+          <a href="/terms" className="inline-block ml-4 text-sm text-[var(--text-muted)] underline">Terms of use</a>
         </div>
       </main>
     </div>

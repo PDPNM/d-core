@@ -15,6 +15,7 @@ Saved for when you say you are free. No rush; nothing here blocks the building w
 - [ ] A. Add the free AI keys in Vercel for Preview only (steps in `AI-TESTS.md`).
 - [ ] B. Ask the 20 questions in `AI-TESTS.md` and note any wrong answers.
 - [ ] C. Trademark check for "Leander": IP India and WIPO, classes 9 and 42. Look at the "Leander Script" font mark and the Kansas company Leander LLC (class 10) too.
+- [ ] P. Make the GitHub repo private, and put a contact email in Vercel as `NEXT_PUBLIC_CONTACT_EMAIL` first: the privacy page points to GitHub without it.
 - [ ] D. Decide to go live. Just before that, Deepsi runs `supabase/schema.sql` again in Supabase, once.
 - [ ] E. Google calendar: in Google Cloud Console make a project, turn on the Calendar, Gmail and Drive APIs, set the consent screen to External with test users, and create a "Web application" client with `https://doom-core.vercel.app` as its JavaScript origin. Put its client ID in Vercel as `NEXT_PUBLIC_GOOGLE_CLIENT_ID` for Production.
 - [ ] F. The numbered tests below.
@@ -29,6 +30,8 @@ Saved for when you say you are free. No rush; nothing here blocks the building w
 - [ ] K. Open a payment account (Razorpay or similar) in the owner's name and finish its identity check. Ask them whether an individual can take subscriptions. Then the checkout gets built.
 - [ ] L. Ask a CA about tax registration, and write refund and terms pages.
 - [ ] M. Run the questions in `AI-TESTS.md` on all six models, then check the real cost in the Anthropic and OpenAI consoles against what Leander counted.
+- [ ] N. Supabase, Authentication: keep "Confirm email" on, keep anonymous sign-ins off, set passwords to at least 10 characters, and turn on the bot check (CAPTCHA). Tell Claude before the bot check goes on: the sign-in page needs a small change first.
+- [ ] O. Turn on two-step sign-in for GitHub, Vercel, Supabase, Anthropic, OpenAI and the email behind them. Whoever gets into one of these gets into Leander.
 
 ## 1. Orbit, on a phone (about 5 minutes)
 
@@ -132,3 +135,5 @@ On the preview you can already do 42, 43 and 46.
 - [ ] 60. On a paid plan, make a picture with a few words of text in it. The words are spelled right.
 - [ ] 61. Pick Prism and ask a code question, then "what is audit risk?". The first reply says Prism, the second says Lumen.
 - [ ] 62. With plans on, run one Verify, one exam quiz and one Pilot task. All work, and your plan's use goes up a little.
+- [ ] 63. Make a new account with an email. Before you tap the link in the inbox, Leander does not answer.
+- [ ] 64. Settings, Status shows every line as before, and the Windows and Android apps still chat, talk and sign in.

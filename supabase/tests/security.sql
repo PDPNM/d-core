@@ -214,3 +214,46 @@ do $$ declare b uuid := '00000000-0000-0000-0000-00000000000b'; begin
   assert not exists (select 1 from public.plans where price > 0 and month / 10000.0 > 0.55 * (price / 1.18 - price * 0.0236)), 'a plan can lose money';
 end $$;
 \echo SECURITY_TESTS_PASSED
+
+-- Limits: counted for the signed-in person only, and not reachable any other way.
+reset role;
+reset test.uid;
+insert into auth.users values ('00000000-0000-0000-0000-0000000000c1'), ('00000000-0000-0000-0000-0000000000c2');
+set role anon;
+do $$ begin
+  begin perform public.take_turn('chat'); raise exception 'anonymous can use turns'; exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+set role authenticated;
+set test.uid = '00000000-0000-0000-0000-0000000000c1';
+do $$ declare r jsonb; begin
+  begin perform 1 from public.api_turns; raise exception 'user can read the counters'; exception when insufficient_privilege then null; end;
+  begin update public.api_turns set today = 0; raise exception 'user can reset a counter'; exception when insufficient_privilege then null; end;
+  begin perform 1 from public.api_days; raise exception 'user can read the total'; exception when insufficient_privilege then null; end;
+  assert public.take_turn('made-up') is null, 'unknown kinds are counted';
+  r := public.take_turn('chat'); r := public.take_turn('chat'); r := public.take_turn('image');
+  assert (r->>'minute')::int = 1 and (r->>'kind')::int = 1 and (r->>'day')::int = 3 and (r->>'everyone')::int = 3, 'turns counted wrong: ' || r;
+  for i in 1..1100 loop r := public.take_turn('chat'); end loop;
+  assert (r->>'day')::int = 1103 and (r->>'everyone')::int = 1000, 'one person can use up the limit for everyone: ' || r;
+  begin
+    insert into public.nodes(user_id, name) select auth.uid(), 'x' from generate_series(1, 201);
+    raise exception 'no cap on projects';
+  exception when raise_exception then assert sqlerrm like 'You have reached%', sqlerrm; end;
+  begin
+    insert into public.memories(user_id, content) values (auth.uid(), repeat('x', 17000000));
+    raise exception 'no cap on size';
+  exception when raise_exception then assert sqlerrm like 'This is too big%', sqlerrm; end;
+  insert into public.memories(user_id, content) values (auth.uid(), 'small');
+  begin
+    update public.memories set content = repeat('x', 17000000) where user_id = auth.uid();
+    raise exception 'size cap can be passed with a change';
+  exception when raise_exception then assert sqlerrm like 'This is too big%', sqlerrm; end;
+  begin
+    insert into public.memories(user_id, content) select auth.uid(), repeat('x', 10000000) from generate_series(1, 11);
+    raise exception 'no cap on a day';
+  exception when raise_exception then assert sqlerrm like 'You have saved a lot%', sqlerrm; end;
+end $$;
+set test.uid = '00000000-0000-0000-0000-0000000000c2';
+do $$ begin assert (public.take_turn('chat')->>'day')::int = 1, 'limits are shared between people'; end $$;
+reset role;
+select 'LIMIT_TESTS_PASSED';

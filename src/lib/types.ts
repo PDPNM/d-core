@@ -111,34 +111,13 @@ export interface MemoryItem {
   created_at: string;
 }
 
+/** What works right now, for the Status page. */
 export interface CloudHealth {
-  ok: boolean;
-  providers: {
-    deepseek: boolean;
-    gemini: boolean;
-    claude: boolean;
-    groq: boolean;
-    openrouter: boolean;
-  };
-  search: {
-    serper: boolean;
-    tavily: boolean;
-    firecrawl: boolean;
-    serpapi: boolean;
-  };
-  media: {
-    cloudflareFlux: boolean;
-    fal: boolean;
-    pollinations: boolean;
-    r2Storage: boolean;
-  };
-  security: {
-    supabaseAuth: boolean;
-    upstashRateLimit: boolean;
-  };
-  voice: {
-    geminiLive: boolean;
-    groqVoice: boolean;
-    elevenlabs: boolean;
-  };
+  fast: boolean;
+  strong: boolean;
+  seeing: boolean;
+  voice: boolean;
+  search: boolean;
+  pictures: boolean;
+  saving: boolean;
 }
