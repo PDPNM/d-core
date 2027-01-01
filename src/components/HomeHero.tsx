@@ -149,7 +149,7 @@ export default function HomeHero({ theme, incognito, starters, orbit, calendar, 
         {brief && (
           <section aria-label="Your day" className="mt-2 lg:mt-3 lg:max-w-lg">
             <p className="text-base lg:text-lg leading-snug text-pretty whitespace-pre-line">{brief}</p>
-            <div className="mt-3 flex flex-wrap gap-2 max-[380px]:gap-1.5">
+            <div className="mt-3 flex flex-wrap gap-2 max-[380px]:gap-1">
               {first && (
                 <button type="button" onClick={() => { closeBrief(); start(first); }} className="doom-btn h-9 px-3.5 max-[380px]:px-2.5 rounded-[10px] bg-[var(--accent-fill)] text-[var(--on-accent)] text-sm font-semibold">Start now</button>
               )}
