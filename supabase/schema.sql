@@ -155,8 +155,8 @@ create table if not exists public.plans (
 insert into public.plans values
   ('free', 0, 60000, 12000, 200000, '{spark,beam}'),
   ('lite', 199, 800000, 140000, null, '{spark,beam,lumen}'),
-  ('plus', 599, 2500000, 450000, null, '{spark,beam,lumen,halo,zenith}'),
-  ('pro', 1499, 6500000, 1200000, null, '{spark,beam,lumen,halo,zenith}')
+  ('plus', 1499, 6500000, 1200000, null, '{spark,beam,lumen,halo,zenith}'),
+  ('pro', 3999, 16000000, 3000000, null, '{spark,beam,lumen,halo,zenith}')
 on conflict (plan) do update set price = excluded.price, month = excluded.month, day = excluded.day, everyone_day = excluded.everyone_day, models = excluded.models;
 
 create table if not exists public.ai_use (

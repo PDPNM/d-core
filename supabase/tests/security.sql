@@ -184,7 +184,7 @@ do $$ declare b uuid := '00000000-0000-0000-0000-00000000000b'; c uuid := '00000
   assert (public.spend_ai(b, 'halo', 400000)->>'ok')::boolean, 'paid plan not used';
 end $$;
 reset role;
-insert into public.ai_use select '00000000-0000-0000-0000-00000000000b', public.plan_day() - n, 'plus', 420000 from generate_series(1, 5) n;
+insert into public.ai_use select '00000000-0000-0000-0000-00000000000b', public.plan_day() - n, 'plus', 1220000 from generate_series(1, 5) n;
 do $$ declare b uuid := '00000000-0000-0000-0000-00000000000b'; begin
   assert public.spend_ai(b, 'spark', 40000)->>'why' = 'month', '30 day limit does not hold';
   update public.ai_use set day = day - 30 where user_id = b and day < public.plan_day() and plan = 'plus';
