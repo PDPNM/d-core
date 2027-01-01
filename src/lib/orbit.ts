@@ -66,11 +66,8 @@ export interface Parsed { title: string; due: Date | null; repeat: string | null
 export function parseWhen(text: string, now = new Date()): Parsed {
   const found = readRepeat(text.replace(/\s+/g, " ").trim(), now);
   if (!found) return { ...parseOnce(text, now), repeat: null };
-  let once = parseOnce(found.rest, now);
-  if (!once.due) once = parseOnce(`${found.rest} ${found.dated ? "today at 9am" : ""}`, now);
-  const day = once.due ?? now;
-  const rule = found.dated ? `year:${day.getMonth() + 1}-${day.getDate()}` : found.rule;
-  const repeat = `${rule}@${once.due ? clockOf(once.due) : "09:00"}`;
+  const once = parseOnce(found.rest, now);
+  const repeat = `${found.rule}@${once.due ? clockOf(once.due) : "09:00"}`;
   return { title: once.title, due: nextTime(repeat, now.getTime()), repeat };
 }
 

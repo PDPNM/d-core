@@ -8,6 +8,17 @@ Preview: https://d-core-git-claude-orbit-doom1950.vercel.app (asks for your Verc
 **The preview has no AI keys and no accounts.** Tests 3, 10, 12, 14, 29 and everything from 30 on need the live site.
 On the preview you can do 1, 2, 4 to 9, 11, 13 and 26 to 28.
 
+## Waiting on you
+
+Saved for when you say you are free. No rush; nothing here blocks the building work.
+
+- [ ] A. Add the free AI keys in Vercel for Preview only (steps in `AI-TESTS.md`).
+- [ ] B. Ask the 20 questions in `AI-TESTS.md` and note any wrong answers.
+- [ ] C. Trademark check for "Leander": IP India and WIPO, classes 9 and 42. Look at the "Leander Script" font mark and the Kansas company Leander LLC (class 10) too.
+- [ ] D. Decide to go live. Just before that, Deepsi runs `supabase/schema.sql` again in Supabase, once.
+- [ ] E. Google calendar: in Google Cloud Console make a project, turn on the Calendar, Gmail and Drive APIs, set the consent screen to External with test users, and create a "Web application" client with `https://doom-core.vercel.app` as its JavaScript origin. Put its client ID in Vercel as `NEXT_PUBLIC_GOOGLE_CLIENT_ID` for Production.
+- [ ] F. The numbered tests below.
+
 ## 1. Orbit, on a phone (about 5 minutes)
 
 - [ ] 1. Tap "Add a reminder", type "Call mom in 10 minutes", tap Add. A planet appears near the logo.

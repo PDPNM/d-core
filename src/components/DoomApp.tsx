@@ -44,7 +44,8 @@ import { getSupabaseClient } from "@/lib/supabase";
 import { extractMediaIntent } from "@/lib/intentRouter";
 import { agendaFor, asksForBrief, briefReply, type DayEvent } from "@/lib/brief";
 import { calendarConnected, forgetGoogle, todaysEvents } from "@/lib/google";
-import { fullLabel, reminderRequest } from "@/lib/orbit";
+import { fullLabel, reminderRequest, whenLabel } from "@/lib/orbit";
+import { ODD_REPEAT, splitTimes } from "@/lib/repeat";
 import { forgetPhone } from "@/lib/phoneLink";
 import { forgetExams, useExams } from "@/lib/useExams";
 import { forgetDevice } from "@/lib/push";
@@ -1439,12 +1440,14 @@ export default function DoomApp() {
   const answerReminder = useCallback(
     (text: string): string | null => {
       if (asksForBrief(text)) return incognito ? "You're off the record, so I left your reminders closed. Leave incognito and ask me again." : briefReply(orbitItems, Date.now(), calendar);
-      const ask = reminderRequest(text);
+      if (ODD_REPEAT.test(text) && /^\W*(?:(?:hey\s+)?leander\W+)?(?:please\s+)?remind me\b/i.test(text)) return "I can repeat a reminder by day, weekday, month or year, but not like that yet, so I saved nothing. You could ask for a few fixed times instead, such as \"every day at 9am, 1pm and 5pm\".";
+      const all = splitTimes(text).map((t) => reminderRequest(t));
+      const ask = all[0];
       if (!ask) return null;
       if (incognito) return "You're off the record, so I didn't save that. Leave incognito and ask me again.";
-      if (!addToOrbit(ask.title, ask.due, null, ask.repeat)) return "Your orbit is full. Finish something on Home first, then ask me again.";
+      if (!all.every((a) => !a || addToOrbit(a.title, a.due, null, a.repeat))) return "Your orbit is full. Finish something on Home first, then ask me again.";
       return ask.due
-        ? `Done. **${ask.title}** is in your orbit: ${fullLabel({ due: ask.due.toISOString(), repeat: ask.repeat }, Date.now())}. ${orbitRingNote}`
+        ? `Done. **${ask.title}** is in your orbit: ${fullLabel({ due: ask.due.toISOString(), repeat: ask.repeat }, Date.now())}${all.slice(1).map((a) => (a?.due ? `, and ${whenLabel(a.due.toISOString(), Date.now())}` : "")).join("")}. ${orbitRingNote}`
         : `Done. **${ask.title}** is in your orbit with no time set. Drag it closer on Home to set one.`;
     },
     [addToOrbit, calendar, incognito, orbitItems, orbitRingNote]

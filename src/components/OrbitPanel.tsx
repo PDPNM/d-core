@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { MessageSquare, Plus, Repeat } from "lucide-react";
 import { fullLabel, parseWhen, RING_TARGETS, TITLE_MAX, whenLabel, type OrbitItem } from "@/lib/orbit";
-import { repeatChoices, repeatLabel } from "@/lib/repeat";
+import { ODD_REPEAT, repeatChoices, repeatLabel, splitTimes } from "@/lib/repeat";
 
 const chip = "doom-btn h-9 px-3 rounded-[10px] border border-[var(--border-strong)] text-sm hover:bg-[var(--accent-soft)]";
 
@@ -11,7 +11,8 @@ export function OrbitAdd({ now, onAdd }: { now: number; onAdd: (title: string, d
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [full, setFull] = useState(false);
-  const got = text.trim() ? parseWhen(text) : null;
+  const all = text.trim() ? splitTimes(text).map((t) => parseWhen(t)) : [];
+  const got = all[0] ?? null;
 
   if (!open)
     return (
@@ -26,7 +27,7 @@ export function OrbitAdd({ now, onAdd }: { now: number; onAdd: (title: string, d
       onSubmit={(e) => {
         e.preventDefault();
         if (!got?.title) return;
-        if (onAdd(got.title, got.due, null, got.repeat)) {
+        if (all.map((g) => onAdd(g.title, g.due, null, g.repeat)).every(Boolean)) {
           setText("");
           setOpen(false);
         } else setFull(true);
@@ -46,7 +47,7 @@ export function OrbitAdd({ now, onAdd }: { now: number; onAdd: (title: string, d
         <button type="submit" disabled={!got?.title} className="doom-btn h-11 px-4 rounded-[10px] bg-[var(--accent-fill)] text-[var(--on-accent)] text-sm font-semibold disabled:opacity-40">Add</button>
       </div>
       <p role="status" className="mt-1.5 h-5 text-sm text-[var(--text-muted)] truncate">
-        {full ? "Your orbit is full. Finish something first." : got ? (got.title ? `${got.title}: ${fullLabel({ due: got.due?.toISOString() ?? null, repeat: got.repeat }, now)}` : "Say what to remember too.") : "Type it the way you would say it."}
+        {full ? "Your orbit is full. Finish something first." : ODD_REPEAT.test(text) ? "It can repeat by day, weekday, month or year. Anything else rings once." : got ? (got.title ? `${got.title}: ${fullLabel({ due: got.due?.toISOString() ?? null, repeat: got.repeat }, now)}${all.slice(1).map((g) => `, and ${whenLabel(g.due?.toISOString() ?? null, now)}`).join("")}` : "Say what to remember too.") : "Type it the way you would say it."}
       </p>
     </form>
   );

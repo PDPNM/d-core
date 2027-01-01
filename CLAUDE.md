@@ -13,7 +13,7 @@ Leander is a zero-cost AI OS (web, Windows, Android). Created and owned by Deeps
 
 ## Tests by hand
 
-`TESTS.md` lists what needs a real phone, account or microphone. When the user asks for their tests, show the ones not ticked. Tick them when the user says they passed, and add new ones with each feature. `AI-TESTS.md` has questions with known answers for checking real replies.
+`TESTS.md` lists what needs a real phone, account or microphone. It also holds the "Waiting on you" list. Do not hand the user any of this until they say they are free or ask for it; then show what is not ticked, the quickest first. Tick them when the user says they passed, and add new ones with each feature. `AI-TESTS.md` has questions with known answers for checking real replies.
 
 ## Check before pushing
 ```
