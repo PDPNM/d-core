@@ -185,6 +185,20 @@ create table if not exists public.jobs (
   created_at timestamptz not null default now()
 );
 create index if not exists jobs_user on public.jobs (user_id, created_at desc);
+-- Until when the site keeps looking whether the job is finished, to alert its owner. Empty once someone knows.
+alter table public.jobs add column if not exists check_until timestamptz default now() + interval '6 hours';
+alter table public.jobs add column if not exists checked_at timestamptz not null default now();
+alter table public.jobs drop constraint if exists jobs_files_check;
+alter table public.jobs add constraint jobs_files_check check (cardinality(files) <= 20);
+
+-- Files sent ahead of a job, in pieces. They belong to one person and are gone after a day if no job used them.
+create table if not exists public.job_uploads (
+  file_id text primary key check (char_length(file_id) <= 100),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  size integer not null check (size between 0 and 4000000),
+  created_at timestamptz not null default now()
+);
+create index if not exists job_uploads_user on public.job_uploads (user_id);
 
 -- Devices that want alerts while Leander is closed. Each one brings its own signing key.
 create table if not exists public.push_devices (
@@ -220,7 +234,8 @@ alter table public.subscriptions enable row level security;
 alter table public.plans enable row level security;
 alter table public.ai_use enable row level security;
 alter table public.jobs enable row level security;
-revoke all on public.subscriptions, public.plans, public.ai_use, public.jobs from public, anon, authenticated;
+alter table public.job_uploads enable row level security;
+revoke all on public.subscriptions, public.plans, public.ai_use, public.jobs, public.job_uploads from public, anon, authenticated;
 
 drop policy if exists "phone_links_owner_all" on public.phone_links;
 create policy "phone_links_owner_all" on public.phone_links
@@ -339,6 +354,11 @@ begin
   if alerts is not null then
     perform net.http_post(url := 'https://doom-core.vercel.app/api/ring', body := jsonb_build_object('alerts', alerts), timeout_milliseconds := 30000);
   end if;
+  -- The site looks in on running jobs and clears out files no job used.
+  if exists (select 1 from public.jobs where open and check_until > now())
+    or exists (select 1 from public.job_uploads where created_at < now() - interval '1 day') then
+    perform net.http_post(url := 'https://doom-core.vercel.app/api/job/done', body := '{}'::jsonb, timeout_milliseconds := 55000);
+  end if;
 end $$;
 revoke all on function public.ring_due_reminders() from public, anon, authenticated;
 
@@ -418,12 +438,25 @@ end $$;
 create or replace function public.reopen_job(job uuid, held bigint, day text, msg text, so_far numeric) returns boolean
 language plpgsql security definer set search_path = '' as $$
 begin
-  update public.jobs set open = true, hold = held, on_day = day, message = nullif(msg, ''), base = so_far where id = job and not open;
+  update public.jobs set open = true, hold = held, on_day = day, message = nullif(msg, ''), base = so_far,
+    check_until = now() + interval '6 hours', checked_at = now() where id = job and not open;
   return found;
 end $$;
 revoke all on function public.close_job(uuid, bigint), public.reopen_job(uuid, bigint, text, text, numeric) from public, anon, authenticated;
 grant execute on function public.close_job(uuid, bigint), public.reopen_job(uuid, bigint, text, text, numeric) to service_role;
-grant select, insert, update, delete on public.jobs to service_role;
+grant select, insert, update, delete on public.jobs, public.job_uploads to service_role;
+grant select on public.push_devices to service_role;
+
+-- Jobs to look in on now. Each is handed out at most every 25 seconds, however often the site is asked.
+create or replace function public.jobs_to_check() returns setof public.jobs
+language sql security definer set search_path = '' as $$
+  update public.jobs set checked_at = now() where id in (
+    select id from public.jobs where open and check_until > now() and checked_at < now() - interval '25 seconds'
+    order by checked_at limit 20 for update skip locked
+  ) returning *
+$$;
+revoke all on function public.jobs_to_check() from public, anon, authenticated;
+grant execute on function public.jobs_to_check() to service_role;
 
 create or replace function public.plan_state(who uuid) returns jsonb
 language sql stable security definer set search_path = '' as $$
@@ -473,7 +506,7 @@ create or replace function public.take_turn(kind text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare who uuid := auth.uid(); t public.api_turns; a public.api_turns; now_day date := (now() at time zone 'utc')::date; everyone bigint;
 begin
-  if who is null or not kind = any (array['chat','title','learn','search','verify','quiz','image','video','audio','tts','stt','live-token','pilot','forge-heal','report','job-post','job-delete']) then return null; end if;
+  if who is null or not kind = any (array['chat','title','learn','search','verify','quiz','image','video','audio','tts','stt','live-token','pilot','forge-heal','report','job-post','job-put','job-delete']) then return null; end if;
   if exists (select 1 from public.blocked b where b.user_id = who) then return jsonb_build_object('blocked', true); end if;
   insert into public.api_turns as r values (who, kind, now_day, 1, date_trunc('minute', now()), 1)
   on conflict (user_id, tag) do update set

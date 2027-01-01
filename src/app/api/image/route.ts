@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { geminiKey, groqModel } from "@/lib/models";
 import { protectApiRoute } from "@/lib/security";
 import { cleanMediaPrompt } from "@/lib/intentRouter";
-import { IMAGE_HOLD, openaiKey, paintPicture } from "@/lib/openai";
+import { EDIT_HOLD, editPicture, IMAGE_HOLD, openaiKey, paintPicture, type Shape } from "@/lib/openai";
 import { plansOn, settle, spend } from "@/lib/usage";
 import { uploadMediaToR2 } from "@/lib/r2Storage";
 
@@ -63,6 +63,30 @@ async function translateToVisualPrompt(rawPrompt: string): Promise<string> {
   }
 }
 
+const PHOTO = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/;
+const SHAPES: Shape[] = ["1024x1024", "1536x1024", "1024x1536"];
+/** Said no to here, before any service is asked. */
+const NEVER = /\b(nude|naked|topless|undress\w*|nsfw|strip (her|him|them)|see[- ]through|(remove|take off|without) (her|his|their|the|all|any)?\s*(clothes|clothing|shirt|top|dress|bra|underwear|pants))\b/i;
+
+/** Changes a photo. There is no free service for this, so it never falls back to one. */
+async function editPhoto(userId: string, prompt: string, photos: unknown[], size: unknown) {
+  const no = (error: string, status: number) => NextResponse.json({ error }, { status });
+  if (!plansOn() || !openaiKey()) return no("Photo editing is not open yet.", 404);
+  const asked = prompt.trim().slice(0, 1000);
+  if (!asked) return no("Say what to change in the photo.", 400);
+  const read = photos.slice(0, 3).map((p) => (typeof p === "string" ? PHOTO.exec(p) : null));
+  if (photos.length > 3 || read.some((p) => !p)) return no("Leander can't read this photo. Use up to 3 JPG, PNG or WebP photos.", 400);
+  if (NEVER.test(asked)) return no("Leander can't make that change.", 400);
+  const spent = await spend(userId, "image", EDIT_HOLD);
+  if (!spent.ok) return no(spent.error.replace("Better pictures come", "Photo editing comes").replace("Better pictures are", "Photo editing is"), 429);
+  const made = await editPicture(asked, read.map((p) => ({ type: p![1], data: Buffer.from(p![2], "base64") })), SHAPES.find((s) => s === size) ?? "1024x1024");
+  await settle(userId, spent, made && "image" in made ? made.cost : 0);
+  if (!made) return no("Photo editing is not answering right now. Nothing was used from your plan.", 502);
+  if ("declined" in made) return no("Leander can't make that change.", 400);
+  const url = await uploadMediaToR2({ buffer: made.image, contentType: "image/jpeg", userId, folder: "images" }).catch(() => null);
+  return NextResponse.json({ imageUrl: url || `data:image/jpeg;base64,${made.image.toString("base64")}`, storedInR2: Boolean(url) });
+}
+
 export async function POST(req: NextRequest) {
   const guard = await protectApiRoute(req, "image", 12);
   if (!guard.ok) {
@@ -70,7 +94,8 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const { prompt } = (await req.json()) as { prompt?: string };
+    const { prompt, photos, size } = (await req.json()) as { prompt?: string; photos?: unknown; size?: unknown };
+    if (Array.isArray(photos) && photos.length) return await editPhoto(guard.userId, String(prompt || ""), photos, size);
     const cleanPrompt = cleanMediaPrompt(String(prompt || "")).slice(0, 700);
     if (!cleanPrompt) {
       return NextResponse.json({ error: "Image prompt is empty." }, { status: 400 });

@@ -1,17 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { claudeKey } from "@/lib/claude";
-import { capCost, CENT, goOn, jobFile, lookIn, readRepo, removeJob, startJob, stopJob, type JobModel } from "@/lib/jobs";
+import { closeJob, knowsNow, type Job } from "@/lib/jobAlerts";
+import { capCost, checkProject, dropFiles, goOn, isProjectKey, jobFile, lookIn, readRepo, removeJob, startJob, stopJob, uploadPiece, type JobModel, type SentFile } from "@/lib/jobs";
 import { getSupabaseAdmin, protectApiRoute } from "@/lib/security";
-import { plansOn, settle, spend } from "@/lib/usage";
+import { planState, plansOn, settle, spend } from "@/lib/usage";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status });
-const MAX_BYTES = 4_000_000;
+const PIECE = 4_000_000;
+const MAX_BYTES = 30_000_000;
+const MAX_PIECES = 20;
 const UUID = /^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
-
-interface Job { id: string; user_id: string; session_id: string; title: string; model: JobModel; message: string | null; base: number; open: boolean; files: string[] }
 
 // Looking in happens every few seconds, so it has its own limit and never uses up the one for starting.
 async function enter(req: NextRequest, perMinute: number) {
@@ -30,11 +31,21 @@ async function mine(db: Db, userId: string, id: unknown): Promise<Job | null> {
   return data as Job | null;
 }
 
-/** Gives back what was set aside and not used. The database does it once, even when two devices look at the same moment. */
-async function close(db: Db, job: Job, cents: number) {
-  if (!job.open || !Number.isFinite(cents)) return;
-  const { error } = await db.rpc("close_job", { job: job.id, cost: Math.ceil(Math.max(0, cents - job.base) * CENT) });
-  if (error) console.error("Could not settle a job");
+/** Takes this person's waiting files out of the list, so each is used once. Null when one is missing or not theirs. */
+async function claim(db: Db, userId: string, raw: string): Promise<SentFile[] | null> {
+  let list: SentFile[];
+  try {
+    list = (JSON.parse(raw || "[]") as SentFile[]).map((f) => ({ name: String(f.name), ids: f.ids.map(String) }));
+  } catch {
+    return null;
+  }
+  const ids = list.flatMap((f) => f.ids);
+  if (!ids.length) return list.length ? null : [];
+  if (list.length > 10 || ids.length > MAX_PIECES || list.some((f) => !f.ids.length) || new Set(ids).size !== ids.length) return null;
+  const { data } = await db.from("job_uploads").delete().eq("user_id", userId).in("file_id", ids).select("file_id, size");
+  if (data?.length === ids.length && data.reduce((n, r) => n + r.size, 0) <= MAX_BYTES) return list;
+  await dropFiles((data ?? []).map((r) => r.file_id));
+  return null;
 }
 
 export async function GET(req: NextRequest) {
@@ -56,7 +67,11 @@ export async function GET(req: NextRequest) {
       return new Response(f.body.body, { headers: { "Content-Type": "application/octet-stream", "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(f.name)}`, "Cache-Control": "private, no-store" } });
     }
     const { cents, ...view } = await lookIn(job.session_id, job.message);
-    if (view.done) await close(e.db, job, cents);
+    if (view.done) {
+      // Whoever is looking needs no alert.
+      await knowsNow(e.db, job.id);
+      await closeJob(e.db, job, cents);
+    }
     return NextResponse.json({ id: job.id, title: job.title, ...view }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (err) {
     console.error("Job check failed", (err as { status?: number })?.status ?? "");
@@ -64,10 +79,35 @@ export async function GET(req: NextRequest) {
   }
 }
 
+/** One file, or a piece of a bigger one, sent before the job starts. */
+export async function PUT(req: NextRequest) {
+  const e = await enter(req, 40);
+  if (e.no) return e.no;
+  if (Number(req.headers.get("content-length")) > PIECE) return fail("This piece is too big.", 413);
+  const plan = await planState(e.userId);
+  if (!plan?.plans.find((p) => p.plan === plan.plan)?.models.includes("job")) return fail("Your plan does not include jobs.", 403);
+  const { data: waiting, error: unread } = await e.db.from("job_uploads").select("size").eq("user_id", e.userId);
+  if (unread) return fail("Could not take the file. Please try again.", 500);
+  const bytes = await req.arrayBuffer().catch(() => null);
+  if (!bytes || bytes.byteLength > PIECE) return fail("This piece is too big.", 413);
+  // Room for one full job waiting, and one more try of it.
+  if (waiting.length >= MAX_PIECES * 2 || waiting.reduce((n, r) => n + r.size, 0) + bytes.byteLength > MAX_BYTES * 2) return fail("Too many files are waiting. Try again tomorrow.", 429);
+  let id = "";
+  try {
+    id = await uploadPiece(bytes);
+    const { error } = await e.db.from("job_uploads").insert({ file_id: id, user_id: e.userId, size: bytes.byteLength });
+    if (error) throw error;
+    return NextResponse.json({ id });
+  } catch {
+    if (id) await dropFiles([id]);
+    return fail("Could not take the file. Please try again.", 502);
+  }
+}
+
 export async function POST(req: NextRequest) {
   const e = await enter(req, 12);
   if (e.no) return e.no;
-  if (Number(req.headers.get("content-length")) > MAX_BYTES + 100_000) return fail("The files are too big. Up to 4 MB in all.", 413);
+  if (Number(req.headers.get("content-length")) > 200_000) return fail("This is too long.", 413);
   const form = await req.formData().catch(() => null);
   if (!form) return fail("Could not read the request.", 400);
 
@@ -81,15 +121,23 @@ export async function POST(req: NextRequest) {
   const task = String(form.get("task") ?? "").trim().slice(0, 8000);
   if (!task) return fail("Say what the job is.", 400);
   const model: JobModel = old ? old.model : form.get("model") === "halo" ? "halo" : "lumen";
-  const files = form.getAll("files").filter((f): f is File => typeof f !== "string").slice(0, 10);
-  if (files.reduce((n, f) => n + f.size, 0) > MAX_BYTES) return fail("The files are too big. Up to 4 MB in all.", 413);
   const link = String(form.get("link") ?? "").trim();
   const repo = link ? readRepo(link) : null;
   if (link && !repo) return fail("That is not a GitHub project link.", 400);
+  const key = repo ? String(form.get("key") ?? "").trim() || null : null;
+  if (key && !isProjectKey(key)) return fail("Use a key made for this project only. It starts with github_pat_.", 400);
   if (old?.open) return fail("This job is still going. Wait for it, or stop it first.", 409);
+  const project = repo ? { repo, key } : null;
+  const wrong = !old && project ? await checkProject(project) : null;
+  if (wrong) return fail(wrong, 400);
+  const files = old ? [] : await claim(e.db, e.userId, String(form.get("uploads") ?? ""));
+  if (!files) return fail("The files did not arrive. Please try again. Up to 10 files, 30 MB in all.", 400);
 
   const spent = await spend(e.userId, "job", capCost(model));
-  if (!spent.ok) return fail(spent.error, 429);
+  if (!spent.ok) {
+    await dropFiles(files.flatMap((f) => f.ids));
+    return fail(spent.error, 429);
+  }
   if (old) {
     try {
       const { message, base } = await goOn(old.session_id, task, model);
@@ -104,7 +152,7 @@ export async function POST(req: NextRequest) {
   }
   let started: Awaited<ReturnType<typeof startJob>>;
   try {
-    started = await startJob(task, model, files, repo);
+    started = await startJob(task, model, files, project);
   } catch (err) {
     console.error("Job start failed", (err as { status?: number })?.status ?? "");
     await settle(e.userId, spent, 0);
@@ -128,7 +176,7 @@ export async function DELETE(req: NextRequest) {
     if (job.open) {
       const now = await lookIn(job.session_id, job.message).catch(() => null);
       // Deleting a job that is still going does not give money back, or that would be a way to pay less.
-      if (now?.done) await close(e.db, job, now.cents);
+      if (now?.done) await closeJob(e.db, job, now.cents);
     }
     await removeJob(job.session_id, job.files);
   } catch {

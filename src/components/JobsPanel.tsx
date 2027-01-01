@@ -10,11 +10,19 @@ interface Props {
   plan: PlanState;
   authHeaders: () => Promise<Record<string, string>>;
   onPlans: () => void;
+  /** A job to open, from an alert. */
+  start: string | null;
+  onStarted: () => void;
+  /** True only when an alert really reaches this device. */
+  alerts: boolean;
+  askForAlerts: () => void;
 }
 interface Row { id: string; title: string; open: boolean; created_at: string }
 type View = JobView & { id: string; title: string };
 
-const MAX = 4_000_000;
+const MAX = 30_000_000;
+const PIECE = 4_000_000;
+const KEY_PAGE = "https://github.com/settings/personal-access-tokens/new?name=Leander&description=Lets+Leander+read+one+project&contents=read&expires_in=7";
 const IDEAS = [
   "Clean this Excel sheet, find mistakes in the totals and give me a chart for each month",
   "Turn my notes into a 10-slide PowerPoint and a one-page summary in Word",
@@ -22,13 +30,16 @@ const IDEAS = [
 ];
 const size = (n: number) => (n < 1000 ? `${n} B` : n < 1_000_000 ? `${Math.round(n / 1000)} KB` : `${(n / 1_000_000).toFixed(1)} MB`);
 
-export default function JobsPanel({ plan, authHeaders, onPlans }: Props) {
+export default function JobsPanel({ plan, authHeaders, onPlans, start, onStarted, alerts, askForAlerts }: Props) {
   const allowed = has(plan, "job");
   const [jobs, setJobs] = useState<Row[] | null>(null);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(start);
   const [view, setView] = useState<View | null>(null);
   const [task, setTask] = useState("");
   const [link, setLink] = useState("");
+  const [isPrivate, setIsPrivate] = useState(false);
+  const [key, setKey] = useState("");
+  const [sent, setSent] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [model, setModel] = useState<"lumen" | "halo">("lumen");
   const [busy, setBusy] = useState(false);
@@ -54,7 +65,10 @@ export default function JobsPanel({ plan, authHeaders, onPlans }: Props) {
     if (!openId) return;
     let on = true;
     let timer: ReturnType<typeof setTimeout>;
+    let resting = false;
     const look = async () => {
+      // Nobody is watching a hidden page, so it stops asking and the alert can come instead.
+      if (document.hidden) return void (resting = true);
       let wait = 4000;
       try {
         const v = (await (await call(`?id=${openId}`)).json()) as View;
@@ -69,41 +83,78 @@ export default function JobsPanel({ plan, authHeaders, onPlans }: Props) {
       }
       if (on) timer = setTimeout(look, wait);
     };
+    const back = () => {
+      if (document.hidden || !resting) return;
+      resting = false;
+      void look();
+    };
+    document.addEventListener("visibilitychange", back);
     void look();
-    return () => { on = false; clearTimeout(timer); };
+    return () => { on = false; clearTimeout(timer); document.removeEventListener("visibilitychange", back); };
   }, [openId, round, call, loadList]);
+
+  useEffect(() => {
+    if (!start) return;
+    setOpenId(start);
+    setView(null);
+    setError("");
+    onStarted();
+  }, [start, onStarted]);
 
   const show = (id: string | null) => { setOpenId(id); setView(null); setError(""); setTask(""); setAsking(false); };
 
   const add = (list: FileList | null) => {
     const next = [...files, ...Array.from(list ?? [])].slice(0, 10);
-    if (next.reduce((n, f) => n + f.size, 0) > MAX) return setError("The files are too big. Up to 4 MB in all.");
+    if (next.reduce((n, f) => n + f.size, 0) > MAX) return setError("The files are too big. Up to 30 MB in all.");
     setError("");
     setFiles(next);
   };
 
+  /** Sends every file in pieces small enough to get through, and tries a lost piece once more. */
+  const sendFiles = async () => {
+    const all = Math.max(1, files.reduce((n, f) => n + Math.max(1, Math.ceil(f.size / PIECE)), 0));
+    let n = 0;
+    const out: { name: string; ids: string[] }[] = [];
+    for (const f of files) {
+      const ids: string[] = [];
+      for (let at = 0; at === 0 || at < f.size; at += PIECE) {
+        setSent(all === 1 ? "Sending your file..." : `Sending your files, ${++n} of ${all}...`);
+        const put = () => call("", { method: "PUT", body: f.slice(at, at + PIECE) });
+        ids.push((await (await put().catch(put)).json()).id);
+      }
+      out.push({ name: f.name, ids });
+    }
+    return out;
+  };
+
   const send = async () => {
     if (!task.trim() || busy) return;
+    if (!openId && isPrivate && link.trim() && !key.trim()) return setError("Add the GitHub key, or turn off Private.");
     setBusy(true);
     setError("");
+    askForAlerts();
     const body = new FormData();
     body.set("task", task.trim());
     if (openId) body.set("id", openId);
     else {
       body.set("model", model);
       if (link.trim()) body.set("link", link.trim());
-      files.forEach((f) => body.append("files", f));
+      if (link.trim() && isPrivate) body.set("key", key.trim());
     }
     try {
+      if (!openId && files.length) body.set("uploads", JSON.stringify(await sendFiles()));
       const { id } = await (await call("", { method: "POST", body })).json();
       setTask("");
       setFiles([]);
       setLink("");
+      setKey("");
+      setIsPrivate(false);
       if (openId) { setView((v) => v && { ...v, done: false, files: [] }); setRound((n) => n + 1); } else show(id);
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setBusy(false);
+      setSent("");
     }
   };
 
@@ -187,7 +238,7 @@ export default function JobsPanel({ plan, authHeaders, onPlans }: Props) {
                 <div key={s.id} className="my-4 text-base"><RichMessageBody content={s.text} /></div>
               ))}
             {!view && !error && <p className="text-sm text-[var(--text-muted)]">Opening...</p>}
-            {view && !view.done && <p className="mt-4 text-sm text-[var(--text-muted)]">Working. You can close Leander and come back.</p>}
+            {view && !view.done && <p className="mt-4 text-sm text-[var(--text-muted)]">Working. You can close Leander{alerts ? ". You will get an alert when it is done." : " and come back."}</p>}
             {view?.end === "limit" && <p className="mt-4 text-sm">This job reached its limit before the end. What was finished is below. Ask for the rest to go on.</p>}
             {view?.end === "failed" && <p className="mt-4 text-sm">This job stopped because of a problem. Ask again below, or start a new one.</p>}
             {view?.done && view.files.length > 0 && (
@@ -248,7 +299,21 @@ export default function JobsPanel({ plan, authHeaders, onPlans }: Props) {
               ))}
             </ul>
           )}
-          <input value={link} onChange={(e) => setLink(e.target.value)} aria-label="GitHub project link" placeholder="Public GitHub link (optional)" inputMode="url" className="block w-full h-9 bg-transparent px-2 text-sm focus:outline-none" />
+          <div className="flex items-center gap-2">
+            <input value={link} onChange={(e) => setLink(e.target.value)} aria-label="GitHub project link" placeholder="GitHub link (optional)" inputMode="url" className="min-w-0 flex-1 h-9 bg-transparent px-2 text-sm focus:outline-none" />
+            {link.trim() && (
+              <label className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-2 px-2 text-sm font-medium">
+                <input type="checkbox" checked={isPrivate} onChange={(e) => setIsPrivate(e.target.checked)} className="w-4 h-4 accent-[var(--accent-fill)]" /> Private
+              </label>
+            )}
+          </div>
+          {link.trim() && isPrivate && (
+            <div className="mx-1 mb-2 mt-1 rounded-xl bg-[var(--accent-soft)] p-3 text-sm">
+              <p><a href={KEY_PAGE} target="_blank" rel="noopener noreferrer" className="font-medium text-[var(--accent)] underline">Make a key on GitHub</a>. Choose &quot;Only select repositories&quot;, pick this project, then paste the key here.</p>
+              <input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} aria-label="GitHub key" placeholder="github_pat_..." className="field mt-2 block w-full h-10 rounded-[10px] px-3 text-base" />
+              <p className="mt-2 text-xs text-[var(--text-muted)]">Made this way, it can only read that project and ends after 7 days. Leander uses it for this job and does not save it.</p>
+            </div>
+          )}
           <div className="mt-1 flex items-center gap-2">
             <button type="button" onClick={() => pick.current?.click()} className="doom-btn inline-flex items-center gap-1.5 h-10 rounded-xl px-2.5 text-sm font-medium hover:bg-[var(--accent-soft)]"><Paperclip className="w-4 h-4" /> Files</button>
             <input ref={pick} type="file" multiple hidden aria-label="Add files" onChange={(e) => { add(e.target.files); e.target.value = ""; }} />
@@ -260,7 +325,8 @@ export default function JobsPanel({ plan, authHeaders, onPlans }: Props) {
             {sendButton}
           </div>
         </form>
-        <p className="mt-2 text-sm text-[var(--text-muted)]">Halo is stronger and uses twice the allowance. Up to 10 files, 4 MB in all.</p>
+        <p className="mt-2 text-sm text-[var(--text-muted)]">Halo is stronger and uses twice the allowance. Up to 10 files, 30 MB in all.</p>
+        {sent && <p role="status" className="mt-3 text-sm">{sent}</p>}
         {note}
         {jobs && jobs.length > 0 ? (
           <section className="mt-10">

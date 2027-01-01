@@ -142,3 +142,8 @@ On the preview you can already do 42, 43 and 46.
 - [ ] 65. Open the owner page on your phone. The numbers look right and your own row says Owner.
 - [ ] 66. Block a test account. It gets "This account has been paused" in chat. Unblock it and it works again.
 - [ ] 67. After step Q, sign in on the website, the Windows app and the Android app. The "are you human" box passes each time.
+- [ ] 68. Give a job one file of 10 to 20 MB. It arrives whole and the job can use it.
+- [ ] 69. Give a job a private GitHub project: tick Private, make the key with the link, paste it. The job can read the project.
+- [ ] 70. On the website with alerts allowed, start a job and close Leander. "Your job is done" arrives, and a tap opens the job.
+- [ ] 71. Add a photo and type "remove the background". You get the changed photo with the same face. Check what it cost in the OpenAI console: 60,000 millionths of a dollar (about 6 rupees) is set aside for each.
+- [ ] 72. Add a photo and ask "what is this?". Leander answers in chat and does not change the photo.

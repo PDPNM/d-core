@@ -297,3 +297,33 @@ set test.uid = '00000000-0000-0000-0000-0000000000c1';
 do $$ begin assert public.take_turn('chat')->>'day' is not null, 'unblocking does not work'; end $$;
 reset role;
 select 'OWNER_TESTS_PASSED';
+
+-- Jobs: uploads and the list of running jobs are only for the server, and the timer calls only when there is something to look at.
+set role authenticated;
+do $$ begin
+  begin perform 1 from public.job_uploads; raise exception 'a user can read uploads'; exception when insufficient_privilege then null; end;
+  begin insert into public.job_uploads values ('file_x', auth.uid(), 1); raise exception 'a user can claim a file'; exception when insufficient_privilege then null; end;
+  begin perform public.jobs_to_check(); raise exception 'a user can list all jobs'; exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+delete from net.calls; delete from public.jobs;
+select public.ring_due_reminders();
+do $$ begin assert not exists (select 1 from net.calls where url like '%/job/done'), 'the site is called for nothing'; end $$;
+insert into public.jobs (user_id, session_id, title, model, hold, on_day) values ('00000000-0000-0000-0000-0000000000c1', 'sesn_z', 'z', 'lumen', 1, 'x');
+select public.ring_due_reminders();
+set role service_role;
+do $$ declare j uuid; begin
+  assert (select count(*) from public.jobs_to_check()) = 0, 'a new job is looked at too soon';
+  update public.jobs set checked_at = now() - interval '1 minute' returning id into j;
+  assert (select count(*) from public.jobs_to_check()) = 1, 'a running job is not looked at';
+  assert (select count(*) from public.jobs_to_check()) = 0, 'a job can be looked at again and again';
+  update public.jobs set checked_at = now() - interval '1 minute', check_until = null;
+  assert (select count(*) from public.jobs_to_check()) = 0, 'a known job is still looked at';
+  update public.jobs set open = false;
+  perform public.reopen_job(j, 1, 'x', 'm', 1);
+  assert (select check_until > now() + interval '5 hours' from public.jobs where id = j), 'the next round has no alert';
+  perform 1 from public.push_devices;
+end $$;
+reset role;
+do $$ begin assert (select count(*) from net.calls where url like '%/job/done') = 1, 'the site is not told to look'; end $$;
+select 'JOB_TESTS_PASSED';

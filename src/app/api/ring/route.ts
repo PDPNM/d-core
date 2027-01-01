@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { sendNotification } from "web-push";
-import { readAlerts } from "@/lib/pushAlerts";
+import { readAlerts, sendAlerts } from "@/lib/pushAlerts";
 import { checkRateLimit, getClientIp } from "@/lib/security";
 
 export const runtime = "nodejs";
@@ -16,19 +15,5 @@ export async function POST(req: NextRequest) {
   const alerts = readAlerts(text);
   if (!alerts) return NextResponse.json({ error: "Not understood." }, { status: 400 });
 
-  const results = await Promise.allSettled(
-    alerts.map((a) =>
-      sendNotification(
-        { endpoint: a.endpoint, keys: { p256dh: a.p256dh, auth: a.auth } },
-        JSON.stringify({ id: a.id, title: a.title }),
-        {
-          TTL: 3600,
-          urgency: "high",
-          timeout: 10000,
-          vapidDetails: { subject: "https://doom-core.vercel.app", publicKey: a.public_key, privateKey: a.private_key },
-        }
-      )
-    )
-  );
-  return NextResponse.json({ sent: results.filter((r) => r.status === "fulfilled").length, failed: results.filter((r) => r.status === "rejected").length });
+  return NextResponse.json(await sendAlerts(alerts));
 }

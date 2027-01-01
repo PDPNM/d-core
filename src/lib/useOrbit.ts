@@ -60,6 +60,8 @@ export function useOrbit(supabase: SupabaseClient | null, userId: string | null)
   const syncing = useRef(false);
   /** True when this device is alerted even with Leander closed. */
   const [ringsClosed, setRingsClosed] = useState(false);
+  /** True when other news, such as a finished job, can reach this device too. The phone app only rings reminders. */
+  const [newsClosed, setNewsClosed] = useState(false);
 
   /** The phone app refuses to ring until its notifications are allowed. */
   const [phoneMuted, setPhoneMuted] = useState(false);
@@ -86,6 +88,7 @@ export function useOrbit(supabase: SupabaseClient | null, userId: string | null)
     }
     const ok = supabase && userId ? await registerDevice(supabase, userId) : false;
     setRingsClosed(ok);
+    setNewsClosed(ok);
   }, [supabase, userId, tellPhone]);
 
   useEffect(() => {
@@ -251,7 +254,7 @@ export function useOrbit(supabase: SupabaseClient | null, userId: string | null)
       ? "To be alerted, allow notifications for this app in your phone's settings."
       : "I can only ring while Leander is open.";
 
-  return useMemo(() => ({ items, now, ringsClosed, ringNote, add, put, move, finish, remove, askToRing }), [items, now, ringsClosed, ringNote, add, put, move, finish, remove, askToRing]);
+  return useMemo(() => ({ items, now, ringsClosed, newsClosed, ringNote, add, put, move, finish, remove, askToRing }), [items, now, ringsClosed, newsClosed, ringNote, add, put, move, finish, remove, askToRing]);
 }
 
 export type Orbit = ReturnType<typeof useOrbit>;

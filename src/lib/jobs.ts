@@ -57,7 +57,7 @@ function ready(c: Anthropic) {
   return setup;
 }
 
-/** owner/project from a public GitHub link, or null. */
+/** owner/project from a GitHub link, or null. */
 export function readRepo(link: string): string | null {
   const m = /^(?:https?:\/\/)?(?:www\.)?github\.com\/([\w-]{1,39})\/([\w.-]{1,100}?)(?:\.git)?(?:[/?#].*)?$/i.exec(link.trim());
   return m && !/^\.+$/.test(m[2]) ? `${m[1]}/${m[2]}` : null;
@@ -77,25 +77,62 @@ export function safeNames(names: string[]): string[] {
 const say = (text: string) => ({ type: "user.message" as const, content: [{ type: "text" as const, text }] });
 const cap = (cents: number) => ({ type: "limit" as const, max_list_cost: { amount: String(cents), currency: "USD" as const } });
 
-export async function startJob(task: string, model: JobModel, files: File[], repo: string | null): Promise<{ session: string; files: string[] }> {
+/** One file, or one piece of a bigger file. */
+export const uploadPiece = async (bytes: ArrayBuffer): Promise<string> => (await client().files.upload({ file: await toFile(bytes, "piece") })).id;
+export const dropFiles = (ids: string[]) => Promise.allSettled(ids.map((id) => client().files.delete(id)));
+
+/** A file as it was sent: big ones arrive in pieces and are put together on the job's computer. */
+export interface SentFile { name: string; ids: string[] }
+export interface Project { repo: string; key: string | null }
+
+/** Asks GitHub before any money is spent. Returns what is wrong in plain words, or null. */
+export async function checkProject({ repo, key }: Project): Promise<string | null> {
+  const res = await fetch(`https://api.github.com/repos/${repo}`, {
+    redirect: "manual",
+    signal: AbortSignal.timeout(8000),
+    headers: { Accept: "application/vnd.github+json", "User-Agent": "app", ...(key ? { Authorization: `Bearer ${key}` } : {}) },
+  }).catch(() => null);
+  if (res?.status === 301) return "This project has moved. Use its new link.";
+  if (!key) return res?.status === 404 ? "Leander can't see this project. If it is private, add a GitHub key." : null;
+  if (!res || res.status >= 500 || res.status === 429) return "GitHub is not answering right now. Please try again in a minute.";
+  if (res.status === 401) return "GitHub did not accept this key. It may have expired, or a part is missing.";
+  return res.ok ? null : "This key can't open that project. Make a new one and choose this project in it.";
+}
+
+/** Only keys made for chosen projects. The older kind opens a person's whole account. */
+export const isProjectKey = (key: string) => /^github_pat_[A-Za-z0-9_]{20,300}$/.test(key);
+
+export async function startJob(task: string, model: JobModel, files: SentFile[], project: Project | null): Promise<{ session: string; files: string[] }> {
   const c = client();
-  const { agent, environment } = await ready(c);
   const names = safeNames(files.map((f) => f.name));
-  const sent: string[] = [];
+  const sent = files.flatMap((f) => f.ids);
+  const piece = (i: number, n: number) => (files[i].ids.length > 1 ? `${names[i]}.part${String(n + 1).padStart(2, "0")}` : names[i]);
   try {
-    for (const [i, f] of files.entries()) sent.push((await c.files.upload({ file: await toFile(f, names[i]) })).id);
-    const about = [task, files.length ? `\nMy files:\n${names.map((n) => `${IN}/${n}`).join("\n")}` : "", repo ? `\nThe project to work on: https://github.com/${repo} (public, clone it).` : ""].filter(Boolean).join("\n");
+    const { agent, environment } = await ready(c);
+    const list = files.map((f, i) =>
+      f.ids.length === 1 ? `${IN}/${names[i]}` : `${names[i]} came in ${f.ids.length} pieces. Before anything else run: cat ${f.ids.map((_, n) => `"${IN}/${piece(i, n)}"`).join(" ")} > "/workspace/${names[i]}"`
+    );
+    const folder = project ? `/workspace/${project.repo.split("/")[1]}` : "";
+    const about = [
+      task,
+      files.length ? `\nMy files:\n${list.join("\n")}` : "",
+      project ? `\nThe project to work on: ${project.key ? `it is already in ${folder}. It is private: never push to it or send it anywhere.` : `https://github.com/${project.repo} (public, clone it).`}` : "",
+    ].filter(Boolean).join("\n");
     const s = await c.beta.sessions.create({
       agent: { type: "agent_with_overrides", id: agent, model: ENGINE[model] },
       environment_id: environment,
       budget: cap(JOB_CAP[model]),
-      resources: sent.map((id, i) => ({ type: "file" as const, file_id: id, mount_path: `/${names[i]}` })),
+      resources: [
+        ...files.flatMap((f, i) => f.ids.map((id, n) => ({ type: "file" as const, file_id: id, mount_path: `/${piece(i, n)}` }))),
+        // The key stays with Anthropic's own gateway. Nothing on the job's computer can read it.
+        ...(project?.key ? [{ type: "github_repository" as const, url: `https://github.com/${project.repo}`, authorization_token: project.key, mount_path: folder }] : []),
+      ],
       initial_events: [say(about)],
     });
     return { session: s.id, files: sent };
   } catch (e) {
     setup = null;
-    await Promise.allSettled(sent.map((id) => c.files.delete(id)));
+    await dropFiles(sent);
     throw e;
   }
 }
@@ -187,5 +224,10 @@ export async function jobsOf(userId: string): Promise<{ session_id: string; file
   if (!claudeKey()) return [];
   const { data } = (await getSupabaseAdmin()?.from("jobs").select("session_id, files").eq("user_id", userId)) ?? { data: null };
   return data ?? [];
+}
+export async function uploadsOf(userId: string): Promise<string[]> {
+  if (!claudeKey()) return [];
+  const { data } = (await getSupabaseAdmin()?.from("job_uploads").select("file_id").eq("user_id", userId)) ?? { data: null };
+  return (data ?? []).map((r) => r.file_id as string);
 }
 export { CENT };

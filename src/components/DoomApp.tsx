@@ -31,6 +31,7 @@ import {
   Square,
   Volume2,
   X,
+  Wand2,
 } from "lucide-react";
 import DeleteAccount from "@/components/DeleteAccount";
 import { BRAND } from "@/lib/brand";
@@ -106,6 +107,7 @@ import Sidebar from "./Sidebar";
 import HomeHero, { type Starter } from "./HomeHero";
 import StudioStart from "./StudioStart";
 import JobsPanel from "./JobsPanel";
+import { isPhotoEdit, onlyPhotos, readyPhotos } from "@/lib/photoEdit";
 import { asks, pickFiles } from "@/lib/projectFiles";
 import VerifyIntro from "./VerifyIntro";
 import SpatialCanvas from "./SpatialCanvas";
@@ -190,6 +192,8 @@ export default function DoomApp() {
   const addToOrbit = orbit.add;
   const exams = useExams(supabase, user?.id ?? null);
   const [planState, setPlanState] = useState<PlanState | null>(null);
+  // Shown when any plan has it, so people can find it. The server decides who may use it.
+  const canEditPhotos = Boolean(planState && firstPlanWith(planState, "image"));
   const [plansOpen, setPlansOpen] = useState(false);
   const [jobsOpen, setJobsOpen] = useState(false);
   const closePlans = useCallback(() => setPlansOpen(false), []);
@@ -268,6 +272,7 @@ export default function DoomApp() {
   // Composer & Controls
   const [input, setInput] = useState("");
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
+  const [editPhoto, setEditPhoto] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [modelRoute, setModelRoute] = useState<ModelRoute>("auto");
   const [searchMode, setSearchMode] = useState<SearchMode>("auto");
@@ -1582,10 +1587,17 @@ export default function DoomApp() {
     overridePrompt?: string,
     baseHistory?: ChatMessage[],
     forceForge = false,
-    keepAttachments: PersistedAttachment[] = []
+    keepAttachments: PersistedAttachment[] = [],
+    editAgain = false
   ): Promise<string> => {
     const rawPrompt = (overridePrompt !== undefined ? overridePrompt : input).trim();
     if ((!rawPrompt && attachments.length === 0) || sending) return "";
+    const typed = overridePrompt === undefined;
+    const editing = canEditPhotos && !forceForge && mode !== "studio" && onlyPhotos(typed ? attachments : keepAttachments) && ((typed && editPhoto) || editAgain || isPhotoEdit(rawPrompt));
+    if (editing && !rawPrompt) {
+      setErrorBanner("Say what to change in the photo.");
+      return "";
+    }
 
     setErrorBanner("");
     userScrolledUpRef.current = false;
@@ -1595,6 +1607,7 @@ export default function DoomApp() {
     if (overridePrompt === undefined) {
       setInput("");
       setAttachments([]);
+      setEditPhoto(false);
     }
 
     let threadId = incognito ? "incognito" : activeThreadId;
@@ -1692,6 +1705,31 @@ export default function DoomApp() {
       setSending(false);
       setStatusLabel("");
       return reminder;
+    }
+
+    if (editing) {
+      setStatusLabel("Changing your photo...");
+      try {
+        const res = await fetch("/api/image", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...authHeaders },
+          body: JSON.stringify({ prompt: rawPrompt, ...(await readyPhotos(currentAttachments.map((a) => a.dataUrl!))) }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || "Could not change the photo. Please try again.");
+        const doneMsg: ChatMessage = { ...placeholder, content: "Here is the changed photo.", image_url: data.imageUrl, engine: "Leander Studio", model: "Leander Studio" };
+        setMessages((prev) => prev.map((m) => (m.id === assistantId ? doneMsg : m)));
+        persistMessage(doneMsg);
+        return doneMsg.content;
+      } catch (err) {
+        setErrorBanner(err instanceof Error ? err.message : "Could not change the photo. Please try again.");
+        setLastFailedPrompt(rawPrompt);
+        setMessages((prev) => prev.filter((m) => m.id !== assistantId));
+        return "";
+      } finally {
+        setSending(false);
+        setStatusLabel("");
+      }
     }
 
     // Natural Image / Video Generation
@@ -1993,6 +2031,38 @@ export default function DoomApp() {
     return () => { current = false; };
   }, [userId, sending, getAuthHeaders]);
 
+  /** Puts a picture from the chat back in the box, ready to be changed. */
+  const changePicture = async (url: string) => {
+    try {
+      const blob = await (await fetch(url)).blob();
+      await ingestFiles([new File([blob], "picture.jpg", { type: blob.type || "image/jpeg" })]);
+      setEditPhoto(true);
+      textareaRef.current?.focus();
+    } catch {
+      setErrorBanner("Could not open this picture here. Save it, then add it with the + button.");
+    }
+  };
+
+  // A tap on "Your job is done" opens that job.
+  const [jobToOpen, setJobToOpen] = useState<string | null>(null);
+  const jobOpened = useCallback(() => setJobToOpen(null), []);
+  useEffect(() => {
+    const open = (id: unknown) => {
+      if (typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id)) return;
+      setJobToOpen(id);
+      setJobsOpen(true);
+      setMode("studio");
+    };
+    const q = new URLSearchParams(window.location.search).get("job");
+    if (q) {
+      window.history.replaceState(null, "", window.location.pathname);
+      open(q);
+    }
+    const heard = (e: MessageEvent) => open(e.data?.openJob);
+    navigator.serviceWorker?.addEventListener?.("message", heard);
+    return () => navigator.serviceWorker?.removeEventListener?.("message", heard);
+  }, []);
+
   const closeExam = useCallback(() => setExamOpen(undefined), []);
 
   const handleRegenerate = () => {
@@ -2000,7 +2070,7 @@ export default function DoomApp() {
     const lastUserIdx = [...messages].reverse().findIndex((m) => m.role === "user");
     if (lastUserIdx === -1) return;
     const realIdx = messages.length - 1 - lastUserIdx;
-    sendMessage(messages[realIdx].content, messages.slice(0, realIdx), false, messages[realIdx].attachments);
+    sendMessage(messages[realIdx].content, messages.slice(0, realIdx), false, messages[realIdx].attachments, Boolean(messages[realIdx + 1]?.image_url));
   };
 
   const handleCommitEdit = (msgId: string) => {
@@ -2009,7 +2079,7 @@ export default function DoomApp() {
     const clean = editingText.trim();
     setEditingMsgId(null);
     if (!clean) return;
-    sendMessage(clean, messages.slice(0, idx), false, messages[idx].attachments);
+    sendMessage(clean, messages.slice(0, idx), false, messages[idx].attachments, Boolean(messages[idx + 1]?.image_url));
   };
 
   const handleUpdateArtifactCode = (artId: string, newCode: string) => {
@@ -2327,6 +2397,11 @@ export default function DoomApp() {
                                 <div className="relative inline-block rounded-2xl overflow-hidden border border-[var(--border-glass)] bg-black/40">
                                   {/* eslint-disable-next-line @next/next/no-img-element */}
                                   <img src={msg.image_url} alt="Leander Studio visual" className="max-w-full max-h-[460px] object-contain" />
+                                  {canEditPhotos && (
+                                    <button type="button" onClick={() => void changePicture(msg.image_url!)} className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-black/75 hover:bg-black text-white text-xs font-medium">
+                                      <Wand2 className="w-3.5 h-3.5" /> Change
+                                    </button>
+                                  )}
                                   <a
                                     href={msg.image_url}
                                     download={`doom-studio-${Date.now()}.jpg`}
@@ -2525,6 +2600,11 @@ export default function DoomApp() {
                         </button>
                       </div>
                     ))}
+                    {canEditPhotos && onlyPhotos(attachments) && (
+                      <button type="button" aria-pressed={editPhoto} onClick={() => setEditPhoto((v) => !v)} className={`doom-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-medium ${editPhoto ? "border-transparent bg-[var(--accent-fill)] text-[var(--on-accent)]" : "border-[var(--border-strong)] hover:bg-[var(--accent-soft)]"}`}>
+                        <Wand2 className="w-3.5 h-3.5" /> Change this photo
+                      </button>
+                    )}
                   </div>
                 )}
 
@@ -2540,7 +2620,7 @@ export default function DoomApp() {
                       sendMessage();
                     }
                   }}
-                  placeholder={incognito ? "Ask in incognito" : `Ask ${BRAND.name} anything`}
+                  placeholder={editPhoto && attachments.length ? "What should change?" : incognito ? "Ask in incognito" : `Ask ${BRAND.name} anything`}
                   className="w-full resize-none bg-transparent px-4 pt-3.5 pb-2 text-base text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:outline-none max-h-[180px]"
                 />
 
@@ -2766,7 +2846,7 @@ export default function DoomApp() {
               </div>
             )}
             {jobsOpen && planState && firstPlanWith(planState, "job") ? (
-              <JobsPanel plan={planState} authHeaders={getAuthHeaders} onPlans={() => setPlansOpen(true)} />
+              <JobsPanel plan={planState} authHeaders={getAuthHeaders} onPlans={() => setPlansOpen(true)} start={jobToOpen} onStarted={jobOpened} alerts={orbit.newsClosed} askForAlerts={orbit.askToRing} />
             ) : activeArtifact ? (
               <ArtifactPreview
                 artifact={activeArtifact}

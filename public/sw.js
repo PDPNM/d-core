@@ -28,18 +28,25 @@ self.addEventListener("fetch", (event) => {
 self.addEventListener("push", (event) => {
   let data = {};
   try { data = event.data.json(); } catch {}
+  const job = data.kind === "job" || data.kind === "job-stopped";
   event.waitUntil(
-    self.registration.showNotification("Leander reminder", {
+    self.registration.showNotification(job ? (data.kind === "job" ? "Your job is done" : "Your job has stopped") : "Leander reminder", {
       body: String(data.title || "Something is due.").slice(0, 200),
       icon: "/icon.svg",
-      tag: `orbit-${data.id || "due"}`,
+      tag: `${job ? "job" : "orbit"}-${data.id || "due"}`,
+      data: { job: job ? String(data.id) : "" },
     })
   );
 });
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
+  const job = event.notification.data?.job;
   event.waitUntil(
-    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => (list.length ? list[0].focus() : self.clients.openWindow("/")))
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+      if (!list.length) return self.clients.openWindow(job ? `/?job=${encodeURIComponent(job)}` : "/");
+      if (job) list[0].postMessage({ openJob: job });
+      return list[0].focus();
+    })
   );
 });
