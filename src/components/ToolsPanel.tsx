@@ -18,7 +18,9 @@ interface Props {
   onInsert: (text: string) => void;
   /** Puts a reminder in the orbit. Returns false when it is full. */
   onRemind: (title: string, due: Date) => boolean;
-  ringsClosed: boolean;
+  ringNote: string;
+  /** Called when Google is connected or disconnected. */
+  onCalendar: () => Promise<void>;
 }
 
 const BUILT_IN = [
@@ -36,7 +38,7 @@ function loadShortcuts(): string[] {
   }
 }
 
-export default function ToolsPanel({ onClose, onAttach, onDownloadChat, input, onInsert, onRemind, ringsClosed, countToday }: Props) {
+export default function ToolsPanel({ onClose, onAttach, onDownloadChat, input, onInsert, onRemind, ringNote, onCalendar, countToday }: Props) {
   const [connected, setConnected] = useState(googleConnected);
   const [note, setNote] = useState("");
   const [fileName, setFileName] = useState("");
@@ -81,7 +83,7 @@ export default function ToolsPanel({ onClose, onAttach, onDownloadChat, input, o
       const google = googleConnected();
       if (google) await addReminder(title.trim(), at);
       setTitle("");
-      throw new Error(google ? "Added to your orbit and Google Calendar. Your phone will notify you." : ringsClosed ? "Added to your orbit on Home. You'll be alerted even if Leander is closed." : "Added to your orbit on Home. It only rings while Leander is open.");
+      throw new Error(google ? "Added to your orbit and Google Calendar. Your phone will notify you." : `Added to your orbit on Home. ${ringNote}`);
     });
 
   const btn = "doom-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs border border-[var(--border-glass)] bg-[var(--bg-canvas)] hover:border-[var(--border-strong)] disabled:opacity-40";
@@ -102,7 +104,7 @@ export default function ToolsPanel({ onClose, onAttach, onDownloadChat, input, o
           ) : !connected ? (
             <>
               <p className="text-xs text-[var(--text-muted)]">Connect to attach your mail, calendar or Drive files to a chat.</p>
-              <button type="button" className={btn} onClick={() => run("Connecting", async () => { await connectGoogle(); setConnected(true); })}>Connect Google</button>
+              <button type="button" className={btn} onClick={() => run("Connecting", async () => { await connectGoogle(); setConnected(true); void onCalendar().catch(() => {}); })}>Connect Google</button>
             </>
           ) : (
             <>
@@ -115,7 +117,7 @@ export default function ToolsPanel({ onClose, onAttach, onDownloadChat, input, o
                 <input className={field} placeholder="Drive file name" value={fileName} maxLength={100} onChange={(e) => setFileName(e.target.value)} />
                 <button type="button" className={btn} disabled={!fileName.trim()} onClick={() => run("Searching Drive", async () => { const f = await driveFile(fileName.trim()); onAttach(`Google: ${f.name}`, f.text); onClose(); })}><HardDrive className="w-3.5 h-3.5 shrink-0" /> Attach</button>
               </div>
-              <button type="button" className={btn} onClick={() => { disconnectGoogle(); setConnected(false); }}>Disconnect</button>
+              <button type="button" className={btn} onClick={() => { disconnectGoogle(); setConnected(false); void onCalendar(); }}>Disconnect</button>
             </>
           )}
           {GOOGLE_CLIENT_ID && <p className="text-xs text-[var(--text-muted)]">Mail and files you attach are sent to the AI provider to answer you. Free AI tiers may use them for training, so don&apos;t attach anything private.</p>}

@@ -40,6 +40,7 @@ interface DoomAndroidBridge {
   openAccessibilitySettings?: () => void;
   openOverlaySettings?: () => void;
   openBatterySettings?: () => void;
+  setReminders?: (json: string) => boolean;
   startBackgroundService?: () => boolean;
   hideToBackground?: () => void;
   openApp?: (appName: string) => string;
@@ -72,6 +73,16 @@ function android<T>(name: keyof DoomAndroidBridge, ...args: unknown[]): T | unde
   if (!fn) return undefined;
   const token = window.__doomBridgeToken;
   return fn.apply(bridge, token ? [token, ...args] : args);
+}
+
+/** Hands the reminders to the phone. Returns null where the phone can't ring them: a browser, or an older app. */
+export function setPhoneReminders(items: { id: string; title: string; due: string | null }[]): boolean | null {
+  const list = items.filter((i) => i.due).map((i) => ({ id: i.id, title: i.title, due: Date.parse(i.due!) }));
+  try {
+    return android<boolean>("setReminders", JSON.stringify(list)) ?? null;
+  } catch {
+    return null;
+  }
 }
 
 function getTauriInvoke(): TauriCoreApi["invoke"] | null {

@@ -18,8 +18,8 @@ android {
         applicationId = "com.doom.apex"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "7.0.0"
+        versionCode = 3
+        versionName = "7.1.0"
         buildConfigField("String", "DOOM_URL", "\"$doomUrl\"")
     }
 

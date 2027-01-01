@@ -42,7 +42,8 @@ import {
 } from "@/lib/voices";
 import { getSupabaseClient } from "@/lib/supabase";
 import { extractMediaIntent } from "@/lib/intentRouter";
-import { agendaFor, asksForBrief, briefReply } from "@/lib/brief";
+import { agendaFor, asksForBrief, briefReply, type DayEvent } from "@/lib/brief";
+import { calendarConnected, forgetGoogle, todaysEvents } from "@/lib/google";
 import { reminderRequest, whenLabel } from "@/lib/orbit";
 import { forgetDevice } from "@/lib/push";
 import { forgetOrbit, useOrbit } from "@/lib/useOrbit";
@@ -178,7 +179,10 @@ export default function DoomApp() {
   const orbit = useOrbit(supabase, user?.id ?? null);
   const addToOrbit = orbit.add;
   const orbitItems = orbit.items;
-  const orbitRingsClosed = orbit.ringsClosed;
+  const orbitRingNote = orbit.ringNote;
+  /** Today's calendar, only after it was added on this page. Never saved. */
+  const [calendar, setCalendar] = useState<DayEvent[] | null>(null);
+  const loadCalendar = useCallback(async () => setCalendar(calendarConnected() ? await todaysEvents() : null), []);
   const [authMode, setAuthMode] = useState<"signin" | "signup">("signin");
   const [authEmail, setAuthEmail] = useState("");
   const [authPassword, setAuthPassword] = useState("");
@@ -736,6 +740,8 @@ export default function DoomApp() {
     if (!supabase) return;
     const leaving = user?.id ?? null;
     await forgetDevice(supabase);
+    forgetGoogle();
+    setCalendar(null);
     await supabase.auth.signOut();
     forgetOrbit(leaving, accountDeleted);
     // Don't leave this account's boards and instructions on a shared device.
@@ -1423,16 +1429,16 @@ export default function DoomApp() {
   /** Answers "remind me to ..." and "brief me" without an AI call. Returns null for any other message. */
   const answerReminder = useCallback(
     (text: string): string | null => {
-      if (asksForBrief(text)) return incognito ? "You're off the record, so I left your reminders closed. Leave incognito and ask me again." : briefReply(orbitItems, Date.now());
+      if (asksForBrief(text)) return incognito ? "You're off the record, so I left your reminders closed. Leave incognito and ask me again." : briefReply(orbitItems, Date.now(), calendar);
       const ask = reminderRequest(text);
       if (!ask) return null;
       if (incognito) return "You're off the record, so I didn't save that. Leave incognito and ask me again.";
       if (!addToOrbit(ask.title, ask.due)) return "Your orbit is full. Finish something on Home first, then ask me again.";
       return ask.due
-        ? `Done. **${ask.title}** is in your orbit: ${whenLabel(ask.due.toISOString(), Date.now())}. ${orbitRingsClosed ? "I'll alert you on this device, even if Leander is closed." : "I can only ring while Leander is open."}`
+        ? `Done. **${ask.title}** is in your orbit: ${whenLabel(ask.due.toISOString(), Date.now())}. ${orbitRingNote}`
         : `Done. **${ask.title}** is in your orbit with no time set. Drag it closer on Home to set one.`;
     },
-    [addToOrbit, incognito, orbitItems, orbitRingsClosed]
+    [addToOrbit, calendar, incognito, orbitItems, orbitRingNote]
   );
 
   const runFastVoiceTurn = useCallback(
@@ -1486,7 +1492,7 @@ export default function DoomApp() {
           systemPrompt: activeProject?.system_prompt || "",
           files: activeProjFiles.map((f) => ({ name: f.name, content: f.content })),
           memories: incognito ? [] : memoriesForChat(memories),
-          agenda: incognito ? [] : agendaFor(clean, orbitItems, Date.now()),
+          agenda: incognito ? [] : agendaFor(clean, orbitItems, Date.now(), calendar),
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           replicaVoice: incognito ? "" : replicaVoice,
           customInstructions,
@@ -1525,6 +1531,7 @@ export default function DoomApp() {
     [
       activeProjectId,
       answerReminder,
+      calendar,
       commitVoiceTurn,
       replicaVoice,
       customInstructions,
@@ -1785,7 +1792,7 @@ export default function DoomApp() {
           customInstructions,
           files: activeProjFiles.map((f) => ({ name: f.name, content: f.content })),
           memories: incognito ? [] : memoriesForChat(memories),
-          agenda: incognito ? [] : agendaFor(rawPrompt, orbitItems, Date.now()),
+          agenda: incognito ? [] : agendaFor(rawPrompt, orbitItems, Date.now(), calendar),
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           existingForge: currentForge
             ? {
@@ -2152,6 +2159,8 @@ export default function DoomApp() {
                   incognito={incognito}
                   starters={starters}
                   orbit={orbit}
+                  calendar={calendar}
+                  onCalendar={loadCalendar}
                   threads={threads}
                   onOpenThread={sidebarProps.onOpenThread}
                   onAsk={(prompt) => void sendMessage(prompt)}
@@ -2911,7 +2920,8 @@ export default function DoomApp() {
           input={input}
           onInsert={setInput}
           onRemind={orbit.add}
-          ringsClosed={orbit.ringsClosed}
+          ringNote={orbit.ringNote}
+          onCalendar={loadCalendar}
           countToday={async () => {
             if (!supabase || !user) return null;
             const since = new Date();

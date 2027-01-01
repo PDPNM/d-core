@@ -1,3 +1,5 @@
+import type { DayEvent } from "./brief";
+
 /**
  * Gmail and Calendar, straight from the browser to Google. The access token lives only in
  * memory (gone on reload), is never sent to Leander's server and is never saved.
@@ -5,16 +7,20 @@
  */
 export const GOOGLE_CLIENT_ID = (process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "").trim();
 
+const CALENDAR = "https://www.googleapis.com/auth/calendar.events";
 const SCOPES = [
   "https://www.googleapis.com/auth/gmail.readonly",
-  "https://www.googleapis.com/auth/calendar.events",
+  CALENDAR,
   "https://www.googleapis.com/auth/drive.readonly",
-].join(" ");
+];
 
 let token = "";
 let expires = 0;
+/** False when only the calendar was asked for. */
+let everything = false;
 
-export const googleConnected = () => Boolean(token) && Date.now() < expires;
+export const calendarConnected = () => Boolean(token) && Date.now() < expires;
+export const googleConnected = () => everything && calendarConnected();
 
 function loadScript(): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -27,17 +33,19 @@ function loadScript(): Promise<void> {
   });
 }
 
-export async function connectGoogle(): Promise<void> {
+export async function connectGoogle(calendarOnly = false): Promise<void> {
   if (!GOOGLE_CLIENT_ID) throw new Error("Google tools are not available yet.");
   await loadScript();
   await new Promise<void>((resolve, reject) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const client = (window as any).google.accounts.oauth2.initTokenClient({
       client_id: GOOGLE_CLIENT_ID,
-      scope: SCOPES,
-      callback: (r: { access_token?: string; expires_in?: number; error?: string }) => {
+      scope: calendarOnly ? CALENDAR : SCOPES.join(" "),
+      callback: (r: { access_token?: string; expires_in?: number; scope?: string; error?: string }) => {
         if (!r.access_token) return reject(new Error(r.error || "Google did not grant access."));
         token = r.access_token;
+        const given = (r.scope || "").split(" ");
+        everything = !calendarOnly || SCOPES.every((s) => given.includes(s));
         expires = Date.now() + (Number(r.expires_in) || 3000) * 1000;
         resolve();
       },
@@ -50,12 +58,18 @@ export async function connectGoogle(): Promise<void> {
 export function disconnectGoogle() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   if (token) (window as any).google?.accounts?.oauth2?.revoke(token);
+  forgetGoogle();
+}
+
+/** Drops access on this page without removing the permission from the Google account. */
+export function forgetGoogle() {
   token = "";
   expires = 0;
+  everything = false;
 }
 
 async function api<T>(url: string, init: RequestInit = {}): Promise<T> {
-  if (!googleConnected()) throw new Error("Connect Google first.");
+  if (!calendarConnected()) throw new Error("Connect Google first.");
   const res = await fetch(url, {
     ...init,
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...init.headers },
@@ -80,6 +94,23 @@ export async function upcomingEvents(days = 7): Promise<string> {
     return `- ${when}: ${e.summary || "(no title)"}${e.location ? ` @ ${e.location}` : ""}`;
   });
   return lines.join("\n") || "No events in this period.";
+}
+
+/** What is left on the calendar today. */
+export async function todaysEvents(): Promise<DayEvent[]> {
+  const now = new Date();
+  const q = new URLSearchParams({
+    timeMin: now.toISOString(),
+    timeMax: new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).toISOString(),
+    singleEvents: "true",
+    orderBy: "startTime",
+    maxResults: "20",
+    fields: "items(summary,status,start,attendees(self,responseStatus))",
+  });
+  const data = await api<{ items?: Array<{ summary?: string; status?: string; start?: { dateTime?: string; date?: string }; attendees?: Array<{ self?: boolean; responseStatus?: string }> }> }>(`${CAL}?${q}`);
+  return (data.items || [])
+    .filter((e) => e.status !== "cancelled" && !e.attendees?.some((a) => a.self && a.responseStatus === "declined"))
+    .map((e) => ({ title: (e.summary || "Busy").slice(0, 120), start: e.start?.dateTime ? new Date(e.start.dateTime).toISOString() : null }));
 }
 
 export async function unreadMail(max = 10): Promise<string> {

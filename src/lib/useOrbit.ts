@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { setPhoneReminders } from "./nativeBridge";
 import { registerDevice } from "./push";
 import { TITLE_MAX, type OrbitItem } from "./orbit";
 
@@ -54,7 +55,13 @@ export function useOrbit(supabase: SupabaseClient | null, userId: string | null)
   /** True when this device is alerted even with Leander closed. */
   const [ringsClosed, setRingsClosed] = useState(false);
 
+  /** The phone app refuses to ring until its notifications are allowed. */
+  const [phoneMuted, setPhoneMuted] = useState(false);
+
   const register = useCallback(async () => {
+    const phone = setPhoneReminders(ref.current.items);
+    setPhoneMuted(phone === false);
+    if (phone !== null) return setRingsClosed(phone);
     const ok = supabase && userId ? await registerDevice(supabase, userId) : false;
     setRingsClosed(ok);
   }, [supabase, userId]);
@@ -122,6 +129,7 @@ export function useOrbit(supabase: SupabaseClient | null, userId: string | null)
     const onBack = () => {
       if (document.hidden) return;
       setNow(Date.now());
+      void register();
       void sync();
     };
     window.addEventListener("storage", onStorage);
@@ -132,7 +140,7 @@ export function useOrbit(supabase: SupabaseClient | null, userId: string | null)
       window.removeEventListener("online", onBack);
       document.removeEventListener("visibilitychange", onBack);
     };
-  }, [userId, sync]);
+  }, [userId, sync, register]);
 
   const put = useCallback((item: OrbitItem) => {
     const s = ref.current;
@@ -168,6 +176,13 @@ export function useOrbit(supabase: SupabaseClient | null, userId: string | null)
   // Wake up when the next one is due, and at least once a minute while something has a time.
   const { items } = saved;
   useEffect(() => {
+    // Read from the ref: right after opening, the list on screen is still empty.
+    const phone = setPhoneReminders(ref.current.items);
+    if (phone === null) return;
+    setRingsClosed(phone);
+    setPhoneMuted(!phone);
+  }, [items]);
+  useEffect(() => {
     const times = items.filter((i) => i.due).map((i) => ({ i, t: Date.parse(i.due!) }));
     if (!times.length) return;
     const from = Date.now();
@@ -180,7 +195,14 @@ export function useOrbit(supabase: SupabaseClient | null, userId: string | null)
     return () => window.clearTimeout(timer);
   }, [items, now]);
 
-  return useMemo(() => ({ items, now, ringsClosed, add, put, move, remove }), [items, now, ringsClosed, add, put, move, remove]);
+  /** What to tell someone who just added a reminder with a time. */
+  const ringNote = ringsClosed
+    ? "I'll alert you on this device, even if Leander is closed."
+    : phoneMuted
+      ? "To be alerted, allow notifications for this app in your phone's settings."
+      : "I can only ring while Leander is open.";
+
+  return useMemo(() => ({ items, now, ringsClosed, ringNote, add, put, move, remove }), [items, now, ringsClosed, ringNote, add, put, move, remove]);
 }
 
 export type Orbit = ReturnType<typeof useOrbit>;

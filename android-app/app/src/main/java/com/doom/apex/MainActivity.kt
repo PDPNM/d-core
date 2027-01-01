@@ -202,6 +202,16 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun setReminders(token: String, json: String): Boolean {
+            if (token != bridgeToken) return false
+            return try {
+                ReminderAlarms.replace(applicationContext, json)
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        @JavascriptInterface
         fun startBackgroundService(token: String): Boolean {
             if (token != bridgeToken) return false
             return ensureBackgroundServiceStarted(showBubble = false)

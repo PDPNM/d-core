@@ -62,3 +62,16 @@ Preview: https://d-core-git-claude-orbit-doom1950.vercel.app
 - [ ] 32. Ask for something long, like a full one-page website. It finishes instead of stopping halfway.
 - [ ] 33. Ask an accounting question you know the answer to. Check the numbers are right.
 - [ ] 34. Ask for today's gold price. The facts carry source numbers, or it says it could not check.
+
+## 9. Android app alerts (needs the new APK)
+
+- [ ] 35. Open the app and allow notifications. Say "remind me to drink water in 3 minutes". It says it will alert you even if Leander is closed.
+- [ ] 36. Swipe the app away and lock the phone. It rings on time, once. Tap the alert and the app opens.
+- [ ] 37. Turn on airplane mode, then repeat 35 with a reminder added just before. It still rings.
+- [ ] 38. Set one for 10 minutes, restart the phone and unlock it. It still rings.
+- [ ] 39. Finish a reminder before its time. It never rings.
+
+## 10. Calendar in the brief (on a computer or phone browser, if "Add calendar" shows)
+
+- [ ] 40. Tap "Add calendar" on the brief. Google asks for calendar access only, and today's events appear.
+- [ ] 41. Tap "Plan my day". The plan works around those events.

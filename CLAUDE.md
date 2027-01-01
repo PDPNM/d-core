@@ -53,6 +53,8 @@ If `supabase/schema.sql` changes, the database tests in `.github/workflows/check
 - Alerts with Leander closed: each device makes its own push key (`push.ts`), the database timer runs `ring_due_reminders` every minute and calls `/api/ring` only when something is due. That route may only contact the push services listed in `pushAlerts.ts`. Never promise closed-app alerts unless `ringsClosed` is true.
 - Answers: `src/lib/answer.ts` carries on when a reply hits the length limit and hands over when an engine fails. Search queries are built only from what the user typed, never from replies, files or mail. Reminders go to the AI only when the message is about time or plans (`agendaFor`), never in incognito.
 - The morning brief (`src/lib/brief.ts`) is worked out on the device, shown on Home once a day.
+- Android app: the phone rings reminders itself (`ReminderAlarms.kt`, list sent by `setPhoneReminders`). It only knows what the app last showed, so a reminder added on another device rings after the app is next opened. `USE_EXACT_ALARM` needs a declaration if the app goes on Google Play.
+- Calendar in the brief asks for calendar access only, keeps events in memory, and is hidden in the apps because Google blocks its sign-in there.
 - Gemini Live waits for `setupComplete` before sending audio.
 - No `languageCode` inside `speechConfig` for `/api/tts` Gemini calls.
 - Workspace tabs stay unified: sliding cobalt indicator, click ripple, hover tooltip, per-mode opening animation.
