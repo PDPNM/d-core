@@ -16,7 +16,7 @@ const sections: Array<[string, string[]]> = [
   ["Who receives your data", [
     "Leander uses outside services to work. Only the ones the owner has set up are used.",
     "Hosting and database: Vercel and Supabase. Rate limits: Upstash. Media storage: Cloudflare.",
-    "AI answers, titles and learning: Anthropic (Claude), OpenAI (GPT), Groq, Google Gemini, DeepSeek and OpenRouter. This includes your messages, relevant memories and attached files, and your reminders when you ask about your day or plans. If you added your calendar to the day brief, today&apos;s event names and times are included then too. Exam quizzes send the exam name, the topic and the questions you missed.",
+    "AI answers, titles and learning: Anthropic (Claude), OpenAI (code questions only), Groq, Google Gemini, DeepSeek and OpenRouter. This includes your messages, relevant memories and attached files, and your reminders when you ask about your day or plans. If you added your calendar to the day brief, today&apos;s event names and times are included then too. Exam quizzes send the exam name, the topic and the questions you missed.",
     "Web search: Serper, Tavily, Firecrawl, SerpApi and DuckDuckGo receive your search queries.",
     "Jobs: your task and files go to a separate computer at Anthropic, made for that job. They stay there until you delete the job or your account.",
     "Images and video: OpenAI, Cloudflare, fal and Pollinations receive your prompts.",

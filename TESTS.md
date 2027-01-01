@@ -130,3 +130,5 @@ On the preview you can already do 42, 43 and 46.
 - [ ] 58. Delete a job. It is gone from the list, and from Managed Agents, Sessions in the Anthropic console.
 - [ ] 59. Put a long PDF in a project and ask about something near its end. The answer uses that page.
 - [ ] 60. On a paid plan, make a picture with a few words of text in it. The words are spelled right.
+- [ ] 61. Pick Prism and ask a code question, then "what is audit risk?". The first reply says Prism, the second says Lumen.
+- [ ] 62. With plans on, run one Verify, one exam quiz and one Pilot task. All work, and your plan's use goes up a little.

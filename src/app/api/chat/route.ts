@@ -1,13 +1,13 @@
 import { after, NextRequest, NextResponse } from "next/server";
-import { groqModel } from "@/lib/models";
+import { geminiKey, groqModel } from "@/lib/models";
 import { BRAND } from "@/lib/brand";
 import { CONTINUE_RULE, earlierQuestions, fitMessages, isFollowUp, needsWorking, readRewrite, REWRITE_RULE, WORKING_RULE, writeAnswer } from "@/lib/answer";
 import { readPage } from "@/lib/safeFetch";
 import { runResearch } from "@/lib/research";
 import { claudeKey, claudeStream, claudeWhole, type ClaudeAsk } from "@/lib/claude";
 import { holdFor, Meter, PAID, tokensIn } from "@/lib/cost";
-import { autoModels, modelName, readModel, type ModelId } from "@/lib/plans";
-import { countedStream, countGpt, openaiKey } from "@/lib/openai";
+import { autoModels, isCode, modelName, readModel, type ModelId } from "@/lib/plans";
+import { countedStream, countGpt, OPENAI_CHAT, openaiKey } from "@/lib/openai";
 import { FILES_LIMIT, type SentFile } from "@/lib/projectFiles";
 import { protectApiRoute } from "@/lib/security";
 import { settle, spend } from "@/lib/usage";
@@ -84,7 +84,7 @@ function buildProviderChain(
   paid: boolean
 ): ProviderCandidate[] {
   const groqKey = (process.env.GROQ_API_KEY || "").trim();
-  const geminiKey = (process.env.GEMINI_API_KEY || "").trim();
+  const google = geminiKey();
   const deepseekKey = (process.env.DEEPSEEK_API_KEY || "").trim();
   const openrouterKey = (process.env.OPENROUTER_API_KEY || "").trim();
 
@@ -110,12 +110,12 @@ function buildProviderChain(
       : null;
 
   const makeGemini = (modelName: string, tier: string): ProviderCandidate | null =>
-    geminiKey
+    google
       ? {
           id: "gemini",
           doomTier: tier,
           url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-          apiKey: geminiKey,
+          apiKey: google,
           model: modelName,
           maxTokens: fastVoice ? 240 : 8192,
           supportsVision: true,
@@ -155,12 +155,12 @@ function buildProviderChain(
   const own = `Leander ${fastVoice ? "Voice" : modelName(model)}`;
   const claude: ProviderCandidate[] = [];
   if (paid && model === "prism" && !fastVoice && openaiKey())
-    claude.push({ id: "openai", doomTier: own, url: "https://api.openai.com/v1/chat/completions", apiKey: openaiKey(), model: PAID.prism.engine, effort: PAID.prism.effort, maxTokens: PAID.prism.most, supportsVision: true });
+    claude.push({ id: "openai", doomTier: own, url: OPENAI_CHAT, apiKey: openaiKey(), model: PAID.prism.engine, effort: PAID.prism.effort, maxTokens: PAID.prism.most, supportsVision: true });
   if (paid && claudeKey()) {
     const add = (from: ModelId, tier: string) =>
       claude.push({ id: "claude", doomTier: tier, url: "", apiKey: "", model: PAID[from].engine, effort: PAID[from].effort, maxTokens: fastVoice ? 400 : PAID[from].most, supportsVision: true });
     if (model !== "prism") add(model, own);
-    if (model === "halo" || model === "zenith") add("lumen", "Leander Lumen");
+    if (model === "halo" || model === "zenith" || model === "prism") add("lumen", "Leander Lumen");
     if (model !== "spark" && model !== "beam") add("beam", "Leander Beam");
   }
   // A lighter engine that steps in must not carry the stronger name.
@@ -188,13 +188,13 @@ function buildProviderChain(
 
 /** One short non-streamed reply, used to plan searches. Quickest engines first. */
 async function quickAsk(candidates: ProviderCandidate[], system: string, user: string, meter: Meter): Promise<string> {
-  if (candidates[0]?.id === "claude") {
+  if (candidates.some((c) => c.id === "claude")) {
     const ask: ClaudeAsk = { engine: PAID.spark.engine, effort: "low", maxTokens: 400, instant: true, system, fresh: "", messages: [{ role: "user", text: user, images: [] }] };
     const text = await claudeWhole(ask, meter, AbortSignal.timeout(6000));
     if (text) return text;
   }
   const quick = (c: ProviderCandidate) => (c.id === "groq" ? 0 : c.model.includes("lite") ? 1 : 2);
-  for (const c of candidates.filter((c) => c.id !== "claude").sort((a, b) => quick(a) - quick(b)).slice(0, 3)) {
+  for (const c of candidates.filter((c) => c.id !== "claude" && c.id !== "openai").sort((a, b) => quick(a) - quick(b)).slice(0, 3)) {
     try {
       const res = await fetch(c.url, {
         method: "POST",
@@ -281,6 +281,9 @@ export async function POST(req: NextRequest) {
     const heavy = !fastVoice && (forgeMode || working || isHeavyTask(lastPromptText));
     const asked = readModel(route);
     let wanted: ModelId[] = fastVoice ? ["spark"] : asked === "auto" ? autoModels(lastPromptText, heavy || hasImages || searchMode === "research") : [asked];
+    const coding = forgeMode || isCode(recentMessages.filter((m) => m.role === "user").map((m) => m.content), [...recentMessages].reverse().find((m) => m.role === "assistant")?.content ?? "");
+    // OpenAI is only for code. Anything else asked of Prism goes to the Claude model that costs the same.
+    if (wanted[0] === "prism" && !coding) wanted = ["lumen"];
     // Building an app needs more than the quick model.
     if (forgeMode) wanted = wanted[0] === "spark" ? ["beam"] : wanted.filter((m) => m !== "spark");
 
@@ -578,6 +581,8 @@ export async function POST(req: NextRequest) {
               const rest = candidates.filter((c) => c.model !== by!.model);
               // A different company's engine is the better checker: it makes different mistakes.
               const checkers = [...rest.filter((c) => c.id !== by!.id).slice(0, 2), ...rest.filter((c) => c.id === by!.id).slice(0, 1)];
+              // For code, Claude writes and OpenAI checks. Its price is part of the same counted answer.
+              if (paid && coding && openaiKey() && by.id === "claude") checkers.unshift({ id: "openai", doomTier: by.doomTier, url: OPENAI_CHAT, apiKey: openaiKey(), model: PAID.prism.engine, effort: PAID.prism.effort, maxTokens: 6000, supportsVision: false });
               const notes = webSources.length ? `\n\nSOURCES USED:\n${webSources.slice(0, 6).map((s) => `${s.title}: ${s.snippet}`).join("\n").slice(0, 5000)}` : "";
               const question = `QUESTION:\n${lastPromptText.slice(0, 8000)}${notes}\n\nANSWER:\n${draft.slice(0, 14000)}`;
               for (const c of checkers) {

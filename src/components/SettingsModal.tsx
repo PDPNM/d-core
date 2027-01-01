@@ -355,8 +355,8 @@ export default function SettingsModal({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                   {[
                     ["Fast answers", health.providers.groq || health.providers.deepseek],
-                    ["Pro answers and Studio", health.providers.gemini || health.providers.deepseek],
-                    ["Reading images", health.providers.gemini || health.providers.openrouter],
+                    ["Pro answers and Studio", health.providers.claude || health.providers.gemini || health.providers.deepseek],
+                    ["Reading images", health.providers.claude || health.providers.gemini || health.providers.openrouter],
                     ["Live voice", health.voice.geminiLive || health.voice.groqVoice],
                     ["Web search", health.search.serper || health.search.tavily || health.search.firecrawl],
                     ["Creating images", health.media.cloudflareFlux || health.media.fal || health.media.pollinations],

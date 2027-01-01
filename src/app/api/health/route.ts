@@ -1,3 +1,6 @@
+import { claudeKey } from "@/lib/claude";
+import { geminiKey } from "@/lib/models";
+import { plansOn } from "@/lib/usage";
 import { NextResponse } from "next/server";
 import { isR2Configured } from "@/lib/r2Storage";
 import type { CloudHealth } from "@/lib/types";
@@ -10,7 +13,8 @@ export async function GET() {
     ok: true,
     providers: {
       deepseek: Boolean(process.env.DEEPSEEK_API_KEY),
-      gemini: Boolean(process.env.GEMINI_API_KEY),
+      gemini: Boolean(geminiKey()),
+      claude: plansOn() && Boolean(claudeKey()),
       groq: Boolean(process.env.GROQ_API_KEY),
       openrouter: Boolean(process.env.OPENROUTER_API_KEY),
     },

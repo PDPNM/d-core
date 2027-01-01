@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { groqModel } from "@/lib/models";
+import { geminiKey, groqModel } from "@/lib/models";
+import { askClaude } from "@/lib/ownAi";
 import { protectApiRoute } from "@/lib/security";
 
 export const runtime = "nodejs";
-export const maxDuration = 45;
+export const maxDuration = 90;
 
 interface PilotActionStep {
   action:
@@ -121,25 +122,25 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const geminiKey = (process.env.GEMINI_API_KEY || "").trim();
+    const google = geminiKey();
     const groqKey = (process.env.GROQ_API_KEY || "").trim();
     const openrouterKey = (process.env.OPENROUTER_API_KEY || "").trim();
 
     const hasImage = Boolean(screenshotDataUrl && screenshotDataUrl.startsWith("data:image/"));
 
     const candidates = [
-      geminiKey
+      google
         ? {
             url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-            key: geminiKey,
+            key: google,
             model: process.env.GEMINI_PRO_MODEL || "gemini-3.8-flash",
             supportsVision: true,
           }
         : null,
-      geminiKey
+      google
         ? {
             url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-            key: geminiKey,
+            key: google,
             model: process.env.GEMINI_FAST_MODEL || "gemini-3.5-flash-lite",
             supportsVision: true,
           }
@@ -161,13 +162,6 @@ export async function POST(req: NextRequest) {
           }
         : null,
     ].filter((c): c is { url: string; key: string; model: string; supportsVision: boolean } => c !== null);
-
-    if (candidates.length === 0) {
-      return NextResponse.json(
-        { error: "Leander Pilot Vision engine is not configured on the server." },
-        { status: 400 }
-      );
-    }
 
     const histText =
       history.length > 0
@@ -193,6 +187,24 @@ export async function POST(req: NextRequest) {
         type: "image_url",
         image_url: { url: screenshotDataUrl },
       });
+    }
+
+    const planned = (parsed: ReturnType<typeof parsePilotJson>) => {
+      if (!parsed || !parsed.action) return null;
+      // Clamp coordinates safely into 0..1000
+      if (typeof parsed.x === "number") parsed.x = Math.max(0, Math.min(1000, Math.round(parsed.x)));
+      if (typeof parsed.y === "number") parsed.y = Math.max(0, Math.min(1000, Math.round(parsed.y)));
+      return NextResponse.json({ step: parsed, model: "Leander Pilot" });
+    };
+
+    const own = planned(parsePilotJson(await askClaude(guard.userId, ["spark"], { system: PILOT_SYSTEM_PROMPT, user: userParts[0].text, image: hasImage ? screenshotDataUrl : undefined, maxTokens: 3000 }, 20000)));
+    if (own) return own;
+
+    if (candidates.length === 0) {
+      return NextResponse.json(
+        { error: "Leander Pilot Vision engine is not configured on the server." },
+        { status: 400 }
+      );
     }
 
     for (const c of candidates) {
@@ -223,12 +235,8 @@ export async function POST(req: NextRequest) {
         const raw = String(data?.choices?.[0]?.message?.content || "").trim();
         const parsed = parsePilotJson(raw);
 
-        if (parsed && parsed.action) {
-          // Clamp coordinates safely into 0..1000
-          if (typeof parsed.x === "number") parsed.x = Math.max(0, Math.min(1000, Math.round(parsed.x)));
-          if (typeof parsed.y === "number") parsed.y = Math.max(0, Math.min(1000, Math.round(parsed.y)));
-          return NextResponse.json({ step: parsed, model: "Leander Pilot" });
-        }
+        const done = planned(parsed);
+        if (done) return done;
       } catch {
         clearTimeout(timer);
       }

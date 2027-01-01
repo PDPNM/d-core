@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { askJson, jsonEngines } from "@/lib/askJson";
+import { askJson, jsonEngines, readJson } from "@/lib/askJson";
 import { readQuestions, shuffle } from "@/lib/exam";
+import { askClaude } from "@/lib/ownAi";
 import { protectApiRoute } from "@/lib/security";
 
 export const runtime = "nodejs";
@@ -32,7 +33,9 @@ export async function POST(req: NextRequest) {
 
   const until = Date.now() + 54000;
   const engines = jsonEngines(true);
-  const made = await askJson(engines, WRITE, JSON.stringify({ exam: text(body?.exam, 80), topic, askedBefore }), 6000, until - 15000);
+  const about = JSON.stringify({ exam: text(body?.exam, 80), topic, askedBefore });
+  const own = readJson(await askClaude(guard.userId, ["beam", "spark"], { system: WRITE, user: about, maxTokens: 9000 }, 32000));
+  const made = readQuestions(own).length ? { data: own, engine: { name: "claude" } } : await askJson(engines, WRITE, about, 6000, until - 15000);
   const written = readQuestions(made?.data).map((q) => shuffle(q));
   if (!made || !written.length) return NextResponse.json({ error: "Questions could not be made right now. Try again in a minute." }, { status: 503 });
 

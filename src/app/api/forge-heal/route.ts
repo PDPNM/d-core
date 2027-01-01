@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { groqModel } from "@/lib/models";
+import { geminiKey, groqModel } from "@/lib/models";
+import { askClaude } from "@/lib/ownAi";
 import { protectApiRoute } from "@/lib/security";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 180;
 
 export async function POST(req: NextRequest) {
   const guard = await protectApiRoute(req, "forge-heal", 15);
@@ -24,10 +25,10 @@ export async function POST(req: NextRequest) {
     }
 
     const providers = [
-      process.env.GEMINI_API_KEY
+      geminiKey()
         ? {
             url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-            key: process.env.GEMINI_API_KEY.trim(),
+            key: geminiKey(),
             model: process.env.GEMINI_PRO_MODEL || "gemini-3.8-flash",
           }
         : null,
@@ -54,10 +55,7 @@ export async function POST(req: NextRequest) {
         : null,
     ].filter((p): p is { url: string; key: string; model: string } => p !== null);
 
-    if (providers.length === 0) {
-      return NextResponse.json({ error: "Auto-Heal engine is not configured." }, { status: 400 });
-    }
-
+    const clean = (text: string) => text.trim().replace(/^```[a-zA-Z]*\s*\n?/, "").replace(/\n?```\s*$/, "").trim();
     const systemPrompt =
       "You are an expert frontend & Three.js WebGL debugger. Fix the exact runtime error in the provided code. Return ONLY the complete, runnable, fixed code with NO markdown fences and NO commentary.";
 
@@ -65,6 +63,13 @@ export async function POST(req: NextRequest) {
       0,
       1200
     )}\n\nBroken Code:\n${code.slice(0, 28000)}\n\nReturn the complete fixed code only:`;
+
+    const own = clean(await askClaude(guard.userId, ["lumen", "beam"], { system: systemPrompt, user: userPrompt, maxTokens: 16000 }, 110000));
+    if (own.length > 20) return NextResponse.json({ fixedCode: own, model: "Leander Studio" });
+
+    if (providers.length === 0) {
+      return NextResponse.json({ error: "Auto-Heal engine is not configured." }, { status: 400 });
+    }
 
     for (const p of providers) {
       try {
@@ -87,8 +92,7 @@ export async function POST(req: NextRequest) {
 
         if (!res.ok) continue;
         const data = await res.json();
-        let fixed = String(data?.choices?.[0]?.message?.content || "").trim();
-        fixed = fixed.replace(/^```[a-zA-Z]*\s*\n?/, "").replace(/\n?```\s*$/, "").trim();
+        const fixed = clean(String(data?.choices?.[0]?.message?.content || ""));
 
         if (fixed.length > 20) {
           return NextResponse.json({ fixedCode: fixed, model: "Leander Studio" });

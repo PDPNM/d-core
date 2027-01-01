@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { groqModel } from "@/lib/models";
+import { geminiKey, groqModel } from "@/lib/models";
 import { protectApiRoute } from "@/lib/security";
 
 export const runtime = "nodejs";
@@ -22,10 +22,10 @@ export async function POST(req: NextRequest) {
           key: process.env.GROQ_API_KEY.trim(),
           model: groqModel(),
         }
-      : process.env.GEMINI_API_KEY
+      : geminiKey()
       ? {
           url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-          key: process.env.GEMINI_API_KEY.trim(),
+          key: geminiKey(),
           model: process.env.GEMINI_FAST_MODEL || "gemini-3.5-flash-lite",
         }
       : process.env.DEEPSEEK_API_KEY

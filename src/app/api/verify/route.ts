@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { groqModel } from "@/lib/models";
+import { geminiKey, groqModel } from "@/lib/models";
+import { askClaude } from "@/lib/ownAi";
 import { BRAND } from "@/lib/brand";
 import { protectApiRoute } from "@/lib/security";
 import { runLiveWebSearch } from "@/lib/webSearch";
 
 export const runtime = "nodejs";
-export const maxDuration = 45;
+export const maxDuration = 90;
 
 function parseJsonLoose(raw: string): Record<string, unknown> | null {
   const cleaned = raw.replace(/^```json\s*|\s*```$/gi, "").trim();
@@ -55,10 +56,10 @@ export async function POST(req: NextRequest) {
             model: groqModel(),
           }
         : null,
-      process.env.GEMINI_API_KEY
+      geminiKey()
         ? {
             url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-            key: process.env.GEMINI_API_KEY.trim(),
+            key: geminiKey(),
             model: process.env.GEMINI_FAST_MODEL || "gemini-3.5-flash-lite",
           }
         : null,
@@ -78,10 +79,6 @@ export async function POST(req: NextRequest) {
         : null,
     ].filter((p): p is { url: string; key: string; model: string } => p !== null);
 
-    if (providers.length === 0) {
-      return NextResponse.json({ error: "Leander Verify engine is not configured." }, { status: 400 });
-    }
-
     const sysPrompt = `${BRAND.assistantIdentity}
 You are running Leander VERIFY — a 3-stage fact-check council.
 Return ONLY a valid JSON object (no markdown fences) with these exact keys:
@@ -94,6 +91,32 @@ Return ONLY a valid JSON object (no markdown fences) with these exact keys:
 Set confidence between 55 and 99 based on how well the live web sources corroborate the answer (lower if no sources were available).`;
 
     const userPrompt = `Question / Claim to Verify:\n${cleanQuery}\n\nLive Web Sources:\n${sourcesBlock}`;
+
+    const report = (parsed: ReturnType<typeof parseJsonLoose>) => {
+      if (!parsed || typeof parsed.verdict !== "string") return null;
+      const conf = Math.max(
+        45,
+        Math.min(99, Math.round(Number(parsed.confidence) || (sources.length > 0 ? 92 : 72)))
+      );
+      return NextResponse.json({
+        report: {
+          query: cleanQuery,
+          architect: String(parsed.architect || "Structured primary analysis completed."),
+          skeptic: String(parsed.skeptic || "Cross-checked claims against available evidence."),
+          verdict: String(parsed.verdict),
+          confidence: conf,
+          sources,
+          timestamp: new Date().toISOString(),
+        },
+      });
+    };
+
+    const own = report(parseJsonLoose(await askClaude(guard.userId, ["beam", "spark"], { system: sysPrompt, user: userPrompt, maxTokens: 6000 }, 35000)));
+    if (own) return own;
+
+    if (providers.length === 0) {
+      return NextResponse.json({ error: "Leander Verify engine is not configured." }, { status: 400 });
+    }
 
     for (const p of providers) {
       const ctrl = new AbortController();
@@ -123,23 +146,8 @@ Set confidence between 55 and 99 based on how well the live web sources corrobor
         const raw = String(data?.choices?.[0]?.message?.content || "").trim();
         const parsed = parseJsonLoose(raw);
 
-        if (parsed && typeof parsed.verdict === "string") {
-          const conf = Math.max(
-            45,
-            Math.min(99, Math.round(Number(parsed.confidence) || (sources.length > 0 ? 92 : 72)))
-          );
-          return NextResponse.json({
-            report: {
-              query: cleanQuery,
-              architect: String(parsed.architect || "Structured primary analysis completed."),
-              skeptic: String(parsed.skeptic || "Cross-checked claims against available evidence."),
-              verdict: String(parsed.verdict),
-              confidence: conf,
-              sources,
-              timestamp: new Date().toISOString(),
-            },
-          });
-        }
+        const done = report(parsed);
+        if (done) return done;
       } catch {
         clearTimeout(timer);
       }

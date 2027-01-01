@@ -1,6 +1,7 @@
 import type { Meter } from "./cost";
 
-/** The second paid engine: the Prism model and better pictures. Like Claude, only for answers counted against a plan. */
+/** OpenAI writes and checks code, and makes pictures. It never answers normal chat. Only for what is counted against a plan. */
+export const OPENAI_CHAT = "https://api.openai.com/v1/chat/completions";
 export const openaiKey = () => (process.env.OPENAI_API_KEY || "").trim();
 export const gptModel = () => process.env.OPENAI_MODEL || "gpt-6.2-sol";
 const imageModel = () => process.env.OPENAI_IMAGE_MODEL || "gpt-image-2.6-flare";

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { groqModel } from "@/lib/models";
+import { geminiKey, groqModel } from "@/lib/models";
 import { protectApiRoute } from "@/lib/security";
 import { cleanMediaPrompt } from "@/lib/intentRouter";
 import { IMAGE_HOLD, openaiKey, paintPicture } from "@/lib/openai";
@@ -11,17 +11,17 @@ export const maxDuration = 60;
 
 async function translateToVisualPrompt(rawPrompt: string): Promise<string> {
   const groqKey = (process.env.GROQ_API_KEY || "").trim();
-  const geminiKey = (process.env.GEMINI_API_KEY || "").trim();
+  const google = geminiKey();
   const endpoint = groqKey
     ? {
         url: "https://api.groq.com/openai/v1/chat/completions",
         key: groqKey,
         model: groqModel(),
       }
-    : geminiKey
+    : google
     ? {
         url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-        key: geminiKey,
+        key: google,
         model: process.env.GEMINI_FAST_MODEL || "gemini-3.5-flash-lite",
       }
     : null;

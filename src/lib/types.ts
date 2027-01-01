@@ -116,6 +116,7 @@ export interface CloudHealth {
   providers: {
     deepseek: boolean;
     gemini: boolean;
+    claude: boolean;
     groq: boolean;
     openrouter: boolean;
   };
