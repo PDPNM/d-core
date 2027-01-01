@@ -12,9 +12,11 @@ const sections: Array<[string, string[]]> = [
     "What Auto-learn picks up about how you talk and facts you state. You can edit it, delete it or turn it off in Settings. Incognito chats are not saved or learned from.",
     "Some preferences in your browser's local storage on your device.",
     "Your user ID and IP address for short periods, to limit abuse.",
+    "How many requests you made and what they cost. The owner can see this next to your email and plan, and can block an account that breaks the terms.",
   ]],
   ["Who receives your data", [
     "Leander uses outside services to work. Only the ones the owner has set up are used.",
+    "Sign-in: Cloudflare may check that you are human, and sees your IP address and browser details for it.",
     "Hosting and database: Vercel and Supabase. Rate limits: Upstash. Media storage: Cloudflare.",
     "AI answers, titles and learning: Anthropic (Claude), OpenAI (code questions only), Groq, Google Gemini, DeepSeek and OpenRouter. This includes your messages, relevant memories and attached files, and your reminders when you ask about your day or plans. If you added your calendar to the day brief, today&apos;s event names and times are included then too. Exam quizzes send the exam name, the topic and the questions you missed.",
     "Web search: Serper, Tavily, Firecrawl, SerpApi and DuckDuckGo receive your search queries.",

@@ -459,6 +459,14 @@ alter table public.api_turns enable row level security;
 alter table public.api_days enable row level security;
 revoke all on public.api_turns, public.api_days from public, anon, authenticated;
 
+-- People who run Leander, and accounts they have blocked. Nobody can add themselves: an owner is added by hand in the
+-- SQL editor, with: insert into public.owners select id from auth.users where email = 'the owner''s email';
+create table if not exists public.owners (user_id uuid primary key references auth.users(id) on delete cascade);
+create table if not exists public.blocked (user_id uuid primary key references auth.users(id) on delete cascade, since timestamptz not null default now());
+alter table public.owners enable row level security;
+alter table public.blocked enable row level security;
+revoke all on public.owners, public.blocked from public, anon, authenticated;
+
 -- Counts one request by the signed-in person and says where they stand. Calling it directly only uses up your own limit:
 -- after 1,000 in a day a person no longer adds to the count for everyone.
 create or replace function public.take_turn(kind text) returns jsonb
@@ -466,6 +474,7 @@ language plpgsql security definer set search_path = '' as $$
 declare who uuid := auth.uid(); t public.api_turns; a public.api_turns; now_day date := (now() at time zone 'utc')::date; everyone bigint;
 begin
   if who is null or not kind = any (array['chat','title','learn','search','verify','quiz','image','video','audio','tts','stt','live-token','pilot','forge-heal','report','job-post','job-delete']) then return null; end if;
+  if exists (select 1 from public.blocked b where b.user_id = who) then return jsonb_build_object('blocked', true); end if;
   insert into public.api_turns as r values (who, kind, now_day, 1, date_trunc('minute', now()), 1)
   on conflict (user_id, tag) do update set
     today = case when r.day = excluded.day then r.today else 0 end + 1, day = excluded.day,
@@ -484,6 +493,59 @@ begin
 end $$;
 revoke all on function public.take_turn(text) from public, anon;
 grant execute on function public.take_turn(text) to authenticated;
+
+-- The owner's page. Every function checks for itself that an owner is asking.
+create or replace function public.is_owner() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.owners where user_id = auth.uid())
+$$;
+revoke all on function public.is_owner() from public, anon;
+grant execute on function public.is_owner() to authenticated;
+
+-- How many people, how much use and what it costs. Emails and counts only: never what anyone wrote.
+create or replace function public.owner_report(find text default '') returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare this_day date := (now() at time zone 'utc')::date; month_from date := public.plan_day() - 29; looked text := lower(left(coalesce(find, ''), 100));
+begin
+  if not public.is_owner() then raise insufficient_privilege using message = 'Only the owner can see this.'; end if;
+  return jsonb_build_object(
+    'people', (select count(*) from auth.users),
+    'joined_today', (select count(*) from auth.users where created_at > now() - interval '1 day'),
+    'active_today', (select count(*) from public.api_turns where tag = 'all' and day = this_day),
+    'active_week', (select count(*) from public.api_turns where tag = 'all' and day > this_day - 7),
+    'asked_today', (select coalesce(sum(turns), 0) from public.api_days where day = this_day),
+    'ai_today', (select coalesce(sum(spent), 0) from public.ai_use where day = public.plan_day()),
+    'ai_month', (select coalesce(sum(spent), 0) from public.ai_use where day >= month_from),
+    'blocked', (select count(*) from public.blocked),
+    'reports', (select count(*) from public.content_reports where created_at > now() - interval '30 days'),
+    'plans', (select jsonb_agg(jsonb_build_object('plan', p.plan, 'price', p.price, 'people',
+      (select count(*) from public.subscriptions s where s.plan = p.plan and s.until > now())) order by p.price) from public.plans p where p.price > 0),
+    'list', coalesce((select jsonb_agg(to_jsonb(l) order by l.asked desc, l.spent desc, l.joined desc) from (
+      select u.id, u.email, u.created_at as joined, public.plan_of(u.id) as plan,
+        coalesce(t.today, 0) as asked, t.day as last_day, coalesce(a.spent, 0) as spent,
+        exists (select 1 from public.blocked b where b.user_id = u.id) as blocked,
+        exists (select 1 from public.owners o where o.user_id = u.id) as owner
+      from auth.users u
+      left join lateral (select case when r.day = this_day then r.today else 0 end as today, r.day from public.api_turns r where r.user_id = u.id and r.tag = 'all') t on true
+      left join lateral (select sum(x.spent) as spent from public.ai_use x where x.user_id = u.id and x.day >= month_from) a on true
+      where looked = '' or strpos(lower(u.email), looked) > 0
+      order by 5 desc, 7 desc, 3 desc limit 50) l), '[]'::jsonb)
+  );
+end $$;
+revoke all on function public.owner_report(text) from public, anon;
+grant execute on function public.owner_report(text) to authenticated;
+
+-- A blocked person gets no more answers. They can still open, export and delete what is theirs.
+create or replace function public.owner_block(who uuid, block boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_owner() then raise insufficient_privilege using message = 'Only the owner can do this.'; end if;
+  if exists (select 1 from public.owners where user_id = who) then raise exception 'An owner can''t be blocked.'; end if;
+  if block then insert into public.blocked (user_id) values (who) on conflict do nothing;
+  else delete from public.blocked where user_id = who; end if;
+end $$;
+revoke all on function public.owner_block(uuid, boolean) from public, anon;
+grant execute on function public.owner_block(uuid, boolean) to authenticated;
 
 -- Nobody can use this database as free storage: a cap on rows for each person, on the size of a row, and on what is added in a day.
 create index if not exists idx_messages_user on public.messages(user_id);

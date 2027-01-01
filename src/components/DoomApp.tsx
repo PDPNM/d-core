@@ -203,6 +203,8 @@ export default function DoomApp() {
   const [authMode, setAuthMode] = useState<"signin" | "signup">("signin");
   const [authEmail, setAuthEmail] = useState("");
   const [authPassword, setAuthPassword] = useState("");
+  const [botPass, setBotPass] = useState("");
+  const [authTries, setAuthTries] = useState(0);
   const [authError, setAuthError] = useState("");
   const [authSubmitting, setAuthSubmitting] = useState(false);
 
@@ -730,11 +732,12 @@ export default function DoomApp() {
     if (!supabase) return;
     setAuthError("");
     setAuthSubmitting(true);
+    const options = botPass ? { captchaToken: botPass } : undefined;
     try {
       const res =
         authMode === "signin"
-          ? await supabase.auth.signInWithPassword({ email: authEmail, password: authPassword })
-          : await supabase.auth.signUp({ email: authEmail, password: authPassword });
+          ? await supabase.auth.signInWithPassword({ email: authEmail, password: authPassword, options })
+          : await supabase.auth.signUp({ email: authEmail, password: authPassword, options });
 
       if (res.error) setAuthError(res.error.message);
       else if (authMode === "signup" && !res.data.session) {
@@ -742,6 +745,9 @@ export default function DoomApp() {
       }
     } finally {
       setAuthSubmitting(false);
+      // A pass works once.
+      setBotPass("");
+      setAuthTries((n) => n + 1);
     }
   };
 
@@ -2060,6 +2066,9 @@ export default function DoomApp() {
           authEmail={authEmail}
           setAuthEmail={setAuthEmail}
           authPassword={authPassword}
+          botPass={botPass}
+          setBotPass={setBotPass}
+          tries={authTries}
           setAuthPassword={setAuthPassword}
           authError={authError}
           authSubmitting={authSubmitting}

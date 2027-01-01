@@ -257,3 +257,43 @@ set test.uid = '00000000-0000-0000-0000-0000000000c2';
 do $$ begin assert (public.take_turn('chat')->>'day')::int = 1, 'limits are shared between people'; end $$;
 reset role;
 select 'LIMIT_TESTS_PASSED';
+
+-- The owner's page: only for an owner, and nobody can become one from the app.
+set role anon;
+do $$ begin
+  begin perform public.owner_report(); raise exception 'anonymous can open the owner page'; exception when insufficient_privilege then null; end;
+  begin perform public.is_owner(); raise exception 'anonymous can ask who is owner'; exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+set role authenticated;
+set test.uid = '00000000-0000-0000-0000-0000000000c2';
+do $$ declare one constant uuid := '00000000-0000-0000-0000-0000000000c1'; begin
+  assert not public.is_owner(), 'everyone is an owner';
+  begin perform public.owner_report(); raise exception 'any user can open the owner page'; exception when insufficient_privilege then null; end;
+  begin perform public.owner_block(one, true); raise exception 'any user can block'; exception when insufficient_privilege then null; end;
+  begin insert into public.owners values (auth.uid()); raise exception 'a user can become owner'; exception when insufficient_privilege then null; end;
+  begin perform 1 from public.blocked; raise exception 'a user can read the block list'; exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+insert into public.owners values ('00000000-0000-0000-0000-0000000000c2');
+update auth.users set email = 'One@x.test' where id = '00000000-0000-0000-0000-0000000000c1';
+set role authenticated;
+do $$ declare r jsonb; one constant uuid := '00000000-0000-0000-0000-0000000000c1'; begin
+  r := public.owner_report();
+  assert (r->>'active_today')::int = 2 and (r->>'asked_today')::int = 1001, 'wrong totals: ' || r;
+  assert r->'list'->0->>'id' = one::text and (r->'list'->0->>'asked')::int = 1103, 'heaviest user is not first: ' || (r->'list'->0);
+  assert jsonb_array_length(r->'plans') = 3, 'plans missing';
+  assert jsonb_array_length(public.owner_report('one@X')->'list') = 1, 'search does not work';
+  assert jsonb_array_length(public.owner_report('%')->'list') = 0, 'search signs are not plain text';
+  begin perform public.owner_block(auth.uid(), true); raise exception 'owner can block an owner'; exception when raise_exception then assert sqlerrm like 'An owner%', sqlerrm; end;
+  perform public.owner_block(one, true);
+  assert (public.owner_report('one')->'list'->0->>'blocked')::boolean, 'block not shown';
+end $$;
+set test.uid = '00000000-0000-0000-0000-0000000000c1';
+do $$ begin assert (public.take_turn('chat')->>'blocked')::boolean, 'blocked person still gets answers'; end $$;
+set test.uid = '00000000-0000-0000-0000-0000000000c2';
+select public.owner_block('00000000-0000-0000-0000-0000000000c1', false);
+set test.uid = '00000000-0000-0000-0000-0000000000c1';
+do $$ begin assert public.take_turn('chat')->>'day' is not null, 'unblocking does not work'; end $$;
+reset role;
+select 'OWNER_TESTS_PASSED';

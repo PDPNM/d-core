@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { Download, FolderPlus, LogOut, Radio, Trash2, Volume2, X } from "lucide-react";
 import DeleteAccount from "@/components/DeleteAccount";
@@ -95,6 +96,19 @@ export default function SettingsModal({
   health,
   handleExportBackup,
 }: Props) {
+  const [owner, setOwner] = useState(false);
+  useEffect(() => {
+    setOwner(false);
+    if (!supabase || !user) return;
+    let gone = false;
+    void supabase.rpc("is_owner").then(({ data }) => {
+      if (!gone) setOwner(data === true);
+    });
+    return () => {
+      gone = true;
+    };
+  }, [supabase, user]);
+
   return (
     <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65"
@@ -344,6 +358,7 @@ export default function SettingsModal({
                     </div>
                   </div>
                   {supabase && user && <DeleteAccount supabase={supabase} onDeleted={() => handleSignOut(true)} />}
+                  {owner && <a href="/owner" className="block text-sm text-[var(--accent)] underline">Open the owner page</a>}
                   <a href="/privacy" className="block text-xs text-[var(--text-muted)] underline">Privacy policy</a>
                   <a href="/terms" className="block text-xs text-[var(--text-muted)] underline">Terms of use</a>
                 </div>

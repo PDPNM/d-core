@@ -2,6 +2,7 @@
 
 import { BRAND } from "@/lib/brand";
 import { type ThemeMode } from "@/lib/types";
+import BotCheck, { BOT_KEY } from "./BotCheck";
 import DoomLogo from "./DoomLogo";
 import OrbitalCoreBackdrop from "./OrbitalCoreBackdrop";
 
@@ -18,6 +19,9 @@ interface Props {
   authMode: "signin" | "signup";
   setAuthMode: React.Dispatch<React.SetStateAction<"signin" | "signup">>;
   setAuthError: React.Dispatch<React.SetStateAction<string>>;
+  botPass: string;
+  setBotPass: React.Dispatch<React.SetStateAction<string>>;
+  tries: number;
 }
 
 export default function AuthScreen({
@@ -33,6 +37,9 @@ export default function AuthScreen({
   authMode,
   setAuthMode,
   setAuthError,
+  botPass,
+  setBotPass,
+  tries,
 }: Props) {
   const signingIn = authMode === "signin";
   return (
@@ -81,8 +88,9 @@ export default function AuthScreen({
               />
               {!signingIn && <span className="block mt-1.5 text-xs font-normal text-[var(--text-muted)]">At least 10 characters</span>}
             </label>
+            {BOT_KEY && <BotCheck key={tries} theme={theme} onPass={setBotPass} onFail={() => setAuthError("The check that you are human could not load. Turn off any ad blocker for this page, or continue with Google.")} />}
             {authError && <p role="alert" className={`text-sm ${theme === "dark" ? "text-amber-300" : "text-amber-800"}`}>{authError}</p>}
-            <button type="submit" disabled={authSubmitting} className="doom-btn w-full h-11 rounded-[10px] bg-[var(--accent-fill)] text-[var(--on-accent)] font-semibold text-sm disabled:opacity-50">
+            <button type="submit" disabled={authSubmitting || Boolean(BOT_KEY && !botPass)} className="doom-btn w-full h-11 rounded-[10px] bg-[var(--accent-fill)] text-[var(--on-accent)] font-semibold text-sm disabled:opacity-50">
               {authSubmitting ? "One moment..." : signingIn ? "Sign in" : "Create account"}
             </button>
           </form>

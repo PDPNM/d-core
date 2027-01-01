@@ -48,7 +48,7 @@ export function fromOwnPage(req: NextRequest): boolean {
 /** The most one person may ask of the costlier tools in a day. */
 const DAY_MOST: Record<string, number> = { "live-token": 40, video: 10, image: 80, audio: 40, verify: 100, quiz: 60, "forge-heal": 60, search: 150, pilot: 300 };
 
-interface Turn { minute: number; kind: number; day: number; everyone: number }
+interface Turn { minute: number; kind: number; day: number; everyone: number; blocked?: boolean }
 
 /** Counted in the database, as the signed-in person, so every server sees the same numbers. Null when it is not set up. */
 async function takeTurn(req: NextRequest, kind: string): Promise<Turn | null> {
@@ -58,7 +58,7 @@ async function takeTurn(req: NextRequest, kind: string): Promise<Turn | null> {
   try {
     const client = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false }, global: { headers: { Authorization: req.headers.get("authorization") || "" } } });
     const { data, error } = await client.rpc("take_turn", { kind }).abortSignal(AbortSignal.timeout(3000));
-    return error || typeof data?.day !== "number" ? null : (data as Turn);
+    return error || (typeof data?.day !== "number" && !data?.blocked) ? null : (data as Turn);
   } catch {
     return null;
   }
@@ -207,6 +207,7 @@ export async function protectApiRoute(
     return { ok: false, status: 429, error: "Daily limit reached. Please try again tomorrow." };
   }
   const turn = countsToday ? await takeTurn(req, routeTag) : null;
+  if (turn?.blocked) return { ok: false, status: 403, error: "This account has been paused. Contact the owner if you think this is a mistake." };
   if (turn) {
     if (turn.day > dailyMax || turn.kind > (DAY_MOST[routeTag] ?? Infinity)) return { ok: false, status: 429, error: "Daily limit reached. Please try again tomorrow." };
     if (turn.minute > maxPerMinute) return { ok: false, status: 429, error: "Too many requests in a short window. Please wait a few seconds." };

@@ -30,7 +30,9 @@ Saved for when you say you are free. No rush; nothing here blocks the building w
 - [ ] K. Open a payment account (Razorpay or similar) in the owner's name and finish its identity check. Ask them whether an individual can take subscriptions. Then the checkout gets built.
 - [ ] L. Ask a CA about tax registration, and write refund and terms pages.
 - [ ] M. Run the questions in `AI-TESTS.md` on all six models, then check the real cost in the Anthropic and OpenAI consoles against what Leander counted.
-- [ ] N. Supabase, Authentication: keep "Confirm email" on, keep anonymous sign-ins off, set passwords to at least 10 characters, and turn on the bot check (CAPTCHA). Tell Claude before the bot check goes on: the sign-in page needs a small change first.
+- [ ] N. Supabase, Authentication: keep "Confirm email" on, keep anonymous sign-ins off, and set passwords to at least 10 characters.
+- [ ] Q. Bot check, free, in this order so nobody is locked out: (1) in Cloudflare open Turnstile, add a widget for `doom-core.vercel.app`; (2) put its site key in Vercel as `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and deploy again; (3) only when the box shows on the sign-in page, paste the secret key in Supabase, Authentication, Attack Protection, and turn CAPTCHA on.
+- [ ] R. Become owner: after step D, run this in the Supabase SQL editor with your sign-in email: `insert into public.owners select id from auth.users where email = 'YOUR EMAIL';` Then Settings, Memory & Learning shows "Open the owner page".
 - [ ] O. Turn on two-step sign-in for GitHub, Vercel, Supabase, Anthropic, OpenAI and the email behind them. Whoever gets into one of these gets into Leander.
 
 ## 1. Orbit, on a phone (about 5 minutes)
@@ -137,3 +139,6 @@ On the preview you can already do 42, 43 and 46.
 - [ ] 62. With plans on, run one Verify, one exam quiz and one Pilot task. All work, and your plan's use goes up a little.
 - [ ] 63. Make a new account with an email. Before you tap the link in the inbox, Leander does not answer.
 - [ ] 64. Settings, Status shows every line as before, and the Windows and Android apps still chat, talk and sign in.
+- [ ] 65. Open the owner page on your phone. The numbers look right and your own row says Owner.
+- [ ] 66. Block a test account. It gets "This account has been paused" in chat. Unblock it and it works again.
+- [ ] 67. After step Q, sign in on the website, the Windows app and the Android app. The "are you human" box passes each time.
