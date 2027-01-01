@@ -30,7 +30,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
 
-    // Only the hosted DOOM page gets this secret, so sandboxed frames (AI-built previews)
+    // Only the hosted Leander page gets this secret, so sandboxed frames (AI-built previews)
     // cannot use the phone-control bridge.
     private val bridgeToken = UUID.randomUUID().toString()
     private val doomUri: Uri by lazy { Uri.parse(BuildConfig.DOOM_URL) }
@@ -84,7 +84,7 @@ class MainActivity : AppCompatActivity() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val uri = request?.url ?: return false
                 if (!request.isForMainFrame || isDoomUrl(uri)) return false
-                // Every other site opens in the phone's browser, never inside DOOM.
+                // Every other site opens in the phone's browser, never inside Leander.
                 if (uri.scheme in setOf("https", "http", "mailto", "tel")) {
                     try {
                         startActivity(Intent(Intent.ACTION_VIEW, uri))
@@ -127,7 +127,7 @@ class MainActivity : AppCompatActivity() {
                 if (webView.canGoBack()) {
                     webView.goBack()
                 } else {
-                    // Move to background like a pedometer instead of killing DOOM!
+                    // Move to background like a pedometer instead of killing Leander!
                     ensureBackgroundServiceStarted(showBubble = true)
                     moveTaskToBack(true)
                 }
@@ -202,13 +202,29 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun setReminders(token: String, json: String): Boolean {
+        fun setReminders(token: String, json: String, synced: Boolean): Boolean {
             if (token != bridgeToken) return false
             return try {
-                ReminderAlarms.replace(applicationContext, json)
+                // Off first, so a check that is still loading can't undo this list.
+                ReminderSync.set(applicationContext, false)
+                val rings = ReminderAlarms.replace(applicationContext, json)
+                ReminderSync.set(applicationContext, synced)
+                rings
             } catch (_: Exception) {
                 false
             }
+        }
+
+        @JavascriptInterface
+        fun linkReminders(token: String, url: String, publicKey: String): String {
+            if (token != bridgeToken) return ""
+            return ReminderSync.link(applicationContext, url, publicKey)
+        }
+
+        @JavascriptInterface
+        fun unlinkReminders(token: String) {
+            if (token != bridgeToken) return
+            ReminderSync.unlink(applicationContext)
         }
 
         @JavascriptInterface

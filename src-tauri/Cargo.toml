@@ -1,7 +1,7 @@
 [package]
 name = "doom-os"
 version = "7.0.0"
-description = "DOOM — Sovereign Windows AI OS with Hardened Cursor Pilot, Boot Auto-Wake, Tray & Settings Deep-Links"
+description = "Leander for Windows"
 authors = ["Deepsi Mehta"]
 edition = "2021"
 

@@ -1,12 +1,13 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { MessageSquare, Plus } from "lucide-react";
-import { parseWhen, RING_TARGETS, TITLE_MAX, whenLabel, type OrbitItem } from "@/lib/orbit";
+import { MessageSquare, Plus, Repeat } from "lucide-react";
+import { fullLabel, parseWhen, RING_TARGETS, TITLE_MAX, whenLabel, type OrbitItem } from "@/lib/orbit";
+import { repeatChoices, repeatLabel } from "@/lib/repeat";
 
 const chip = "doom-btn h-9 px-3 rounded-[10px] border border-[var(--border-strong)] text-sm hover:bg-[var(--accent-soft)]";
 
-export function OrbitAdd({ now, onAdd }: { now: number; onAdd: (title: string, due: Date | null) => boolean }) {
+export function OrbitAdd({ now, onAdd }: { now: number; onAdd: (title: string, due: Date | null, threadId: null, repeat: string | null) => boolean }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [full, setFull] = useState(false);
@@ -25,7 +26,7 @@ export function OrbitAdd({ now, onAdd }: { now: number; onAdd: (title: string, d
       onSubmit={(e) => {
         e.preventDefault();
         if (!got?.title) return;
-        if (onAdd(got.title, got.due)) {
+        if (onAdd(got.title, got.due, null, got.repeat)) {
           setText("");
           setOpen(false);
         } else setFull(true);
@@ -39,13 +40,13 @@ export function OrbitAdd({ now, onAdd }: { now: number; onAdd: (title: string, d
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}
           aria-label="What to remember, and when"
-          placeholder="Pay rent tomorrow at 5pm"
+          placeholder="Gym every Monday at 7am"
           className="min-w-0 flex-1 h-11 px-3 rounded-[10px] bg-[var(--bg-panel)] border border-[var(--border-strong)] focus:border-[var(--accent)] outline-none text-base"
         />
         <button type="submit" disabled={!got?.title} className="doom-btn h-11 px-4 rounded-[10px] bg-[var(--accent-fill)] text-[var(--on-accent)] text-sm font-semibold disabled:opacity-40">Add</button>
       </div>
       <p role="status" className="mt-1.5 h-5 text-sm text-[var(--text-muted)] truncate">
-        {full ? "Your orbit is full. Finish something first." : got ? (got.title ? `${got.title}: ${whenLabel(got.due?.toISOString() ?? null, now)}` : "Say what to remember too.") : "Type it the way you would say it."}
+        {full ? "Your orbit is full. Finish something first." : got ? (got.title ? `${got.title}: ${fullLabel({ due: got.due?.toISOString() ?? null, repeat: got.repeat }, now)}` : "Say what to remember too.") : "Type it the way you would say it."}
       </p>
     </form>
   );
@@ -59,13 +60,16 @@ interface Props {
   onSelect: (id: string | null) => void;
   onStart: (item: OrbitItem) => void;
   onMove: (item: OrbitItem, due: Date) => void;
-  onDone: (item: OrbitItem) => void;
+  /** Returns what is left when it repeats, or null when it is finished. */
+  onDone: (item: OrbitItem) => OrbitItem | null;
+  onRemove: (item: OrbitItem) => void;
+  onRepeat: (item: OrbitItem, repeat: string | null) => void;
   onUndo: (item: OrbitItem) => void;
 }
 
 /** The same things as the planets, in words. Every planet action also works from here by keyboard. */
-export default function OrbitPanel({ items, now, selected, onSelect, onStart, onMove, onDone, onUndo }: Props) {
-  const [gone, setGone] = useState<OrbitItem | null>(null);
+export default function OrbitPanel({ items, now, selected, onSelect, onStart, onMove, onDone, onRemove, onRepeat, onUndo }: Props) {
+  const [gone, setGone] = useState<{ item: OrbitItem; note: string } | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
 
   useEffect(() => {
@@ -79,8 +83,14 @@ export default function OrbitPanel({ items, now, selected, onSelect, onStart, on
   }, [selected]);
 
   const finish = (item: OrbitItem) => {
-    onDone(item);
-    if (!item.id.startsWith("chat:")) setGone(item);
+    const left = onDone(item);
+    if (!item.id.startsWith("chat:")) setGone({ item, note: left ? `Done. Next: ${whenLabel(left.due, now)}` : `Removed ${item.title}` });
+    onSelect(null);
+  };
+  const remove = (item: OrbitItem) => {
+    if (item.id.startsWith("chat:")) return finish(item);
+    onRemove(item);
+    setGone({ item, note: `Removed ${item.title}` });
     onSelect(null);
   };
 
@@ -103,7 +113,7 @@ export default function OrbitPanel({ items, now, selected, onSelect, onStart, on
                 )}
                 <button type="button" aria-expanded={open} onClick={() => onSelect(open ? null : item.id)} className="doom-btn min-w-0 flex-1 min-h-11 pr-3 flex items-center justify-between gap-3 text-left rounded-[10px]">
                   <span className="truncate text-base">{item.title}</span>
-                  <span className={`shrink-0 text-sm ${late ? "font-semibold text-[var(--accent)]" : "text-[var(--text-muted)]"}`}>{pinned ? "Pinned chat" : whenLabel(item.due, now)}</span>
+                  <span className={`shrink-0 text-sm inline-flex items-center gap-1.5 ${late ? "font-semibold text-[var(--accent)]" : "text-[var(--text-muted)]"}`}>{item.repeat && <Repeat role="img" aria-label={repeatLabel(item.repeat)} className="w-3.5 h-3.5" />}{pinned ? "Pinned chat" : whenLabel(item.due, now)}</span>
                 </button>
               </div>
               {open && (
@@ -112,7 +122,14 @@ export default function OrbitPanel({ items, now, selected, onSelect, onStart, on
                   {RING_TARGETS.slice(1).map((r) => (
                     <button key={r.label} type="button" className={chip} onClick={() => { onMove(item, r.due(new Date())); onSelect(null); }}>{r.label}</button>
                   ))}
-                  <button type="button" className={chip} onClick={() => finish(item)}>{pinned ? "Unpin" : "Remove"}</button>
+                  {item.due && !pinned && (
+                    <select aria-label="Repeat" value={item.repeat ?? ""} onChange={(e) => onRepeat(item, e.target.value || null)} className={`${chip} max-w-full bg-[var(--bg-panel)]`}>
+                      <option value="">{item.repeat ? "Stop repeating" : "Does not repeat"}</option>
+                      {item.repeat && !repeatChoices(item.due).some((c) => c.value === item.repeat) && <option value={item.repeat}>{repeatLabel(item.repeat)}</option>}
+                      {repeatChoices(item.due).map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+                    </select>
+                  )}
+                  <button type="button" className={chip} onClick={() => remove(item)}>{pinned ? "Unpin" : "Remove"}</button>
                 </div>
               )}
             </li>
@@ -121,8 +138,8 @@ export default function OrbitPanel({ items, now, selected, onSelect, onStart, on
       </ul>
       {gone && (
         <p role="status" className="px-3 h-9 flex items-center gap-3 text-sm text-[var(--text-muted)]">
-          <span className="truncate">Removed {gone.title}</span>
-          <button type="button" onClick={() => { onUndo(gone); setGone(null); }} className="shrink-0 font-semibold text-[var(--accent)]">Undo</button>
+          <span className="truncate">{gone.note}</span>
+          <button type="button" onClick={() => { onUndo(gone.item); setGone(null); }} className="shrink-0 font-semibold text-[var(--accent)]">Undo</button>
         </p>
       )}
     </>

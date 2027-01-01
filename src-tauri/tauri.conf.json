@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "DOOM",
-  "version": "7.0.0",
+  "productName": "Leander",
+  "version": "7.2.0",
   "identifier": "com.doom.sovereign.os",
   "build": {
     "frontendDist": "../desktop-shell"
@@ -11,7 +11,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "DOOM — Sovereign AI OS",
+        "title": "Leander",
         "width": 1280,
         "height": 840,
         "minWidth": 900,

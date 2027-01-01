@@ -121,7 +121,7 @@ fn native_open_app(app_name: String) -> Result<String, String> {
         "whatsapp" => "whatsapp:",
         "youtube" => "https://www.youtube.com",
         "gmail" | "mail" => "https://mail.google.com",
-        _ => return Err(format!("{} is not on DOOM's list of apps it may open", clean)),
+        _ => return Err(format!("{} is not on Leander's list of apps it may open", clean)),
     };
 
     #[cfg(target_os = "windows")]
@@ -441,15 +441,15 @@ pub fn run() {
             // Enable Windows Boot Autostart on startup
             let _ = app.autolaunch().enable();
 
-            let show_item = MenuItem::with_id(app, "show", "Open DOOM", true, None::<&str>)?;
+            let show_item = MenuItem::with_id(app, "show", "Open Leander", true, None::<&str>)?;
             let wake_item =
-                MenuItem::with_id(app, "wake", "DOOM Voice (Alt+Space)", true, None::<&str>)?;
-            let quit_item = MenuItem::with_id(app, "quit", "Quit DOOM", true, None::<&str>)?;
+                MenuItem::with_id(app, "wake", "Leander Voice (Alt+Space)", true, None::<&str>)?;
+            let quit_item = MenuItem::with_id(app, "quit", "Quit Leander", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show_item, &wake_item, &quit_item])?;
 
             let mut tray_builder = TrayIconBuilder::new()
                 .menu(&menu)
-                .tooltip("DOOM — Running in Background (Alt+Space to wake)")
+                .tooltip("Leander is running (Alt+Space to wake)")
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show" => reveal_main_window(app, false),
                     "wake" => reveal_main_window(app, true),
@@ -493,12 +493,12 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            // Closing window minimizes DOOM to System Tray so it stays alive in background like a pedometer
+            // Closing window minimizes Leander to System Tray so it stays alive in background like a pedometer
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let _ = window.hide();
                 api.prevent_close();
             }
         })
         .run(tauri::generate_context!())
-        .expect("error while running DOOM native application");
+        .expect("error while running Leander native application");
 }

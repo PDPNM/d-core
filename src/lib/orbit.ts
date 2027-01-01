@@ -1,9 +1,13 @@
+import { clockOf, nextTime, readRepeat, repeatLabel } from "./repeat";
+
 /** Things in the orbit: reminders and pinned chats. The closer the ring, the sooner it needs you. */
 export interface OrbitItem {
   id: string;
   title: string;
   /** ISO time, or null when no time is set. */
   due: string | null;
+  /** How it repeats (see repeat.ts), or missing when it happens once. */
+  repeat?: string | null;
   /** The chat this belongs to, if it came from one. */
   thread_id: string | null;
   created_at: string;
@@ -56,8 +60,25 @@ const MONTH = "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?
 const UNITS: Record<string, number> = { min: 60000, hour: HOUR, hr: HOUR, day: DAY, week: 7 * DAY };
 const PARTS: Record<string, number> = { morning: 9, noon: 12, afternoon: 15, evening: 18, tonight: 20, night: 20 };
 
-/** Reads "pay rent tomorrow at 5pm" into a title and a time. Runs on the device; nothing is sent. */
-export function parseWhen(text: string, now = new Date()): { title: string; due: Date | null } {
+export interface Parsed { title: string; due: Date | null; repeat: string | null }
+
+/** Reads "gym every Monday at 7am" or "pay rent tomorrow at 5pm". Runs on the device; nothing is sent. */
+export function parseWhen(text: string, now = new Date()): Parsed {
+  const found = readRepeat(text.replace(/\s+/g, " ").trim(), now);
+  if (!found) return { ...parseOnce(text, now), repeat: null };
+  let once = parseOnce(found.rest, now);
+  if (!once.due) once = parseOnce(`${found.rest} ${found.dated ? "today at 9am" : ""}`, now);
+  const day = once.due ?? now;
+  const rule = found.dated ? `year:${day.getMonth() + 1}-${day.getDate()}` : found.rule;
+  const repeat = `${rule}@${once.due ? clockOf(once.due) : "09:00"}`;
+  return { title: once.title, due: nextTime(repeat, now.getTime()), repeat };
+}
+
+/** "Every Mon, next Tomorrow, 7:00 am" */
+export const fullLabel = (item: { due: string | null; repeat?: string | null }, now: number) =>
+  item.repeat ? `${repeatLabel(item.repeat)}, next ${whenLabel(item.due, now).replace(/^(Today|Tomorrow|In)/, (w) => w.toLowerCase())}` : whenLabel(item.due, now);
+
+function parseOnce(text: string, now: Date): { title: string; due: Date | null } {
   let rest = ` ${text.replace(/\s+/g, " ").trim()} `;
   const take = (re: RegExp): RegExpMatchArray | null => {
     const m = rest.match(re);
@@ -154,7 +175,7 @@ export function parseWhen(text: string, now = new Date()): { title: string; due:
 const ASK = /^(?:(?:hey\s+)?leander[,\s]+)?(?:please\s+|plz\s+|(?:can|could|will)\s+you\s+(?:please\s+)?)?/i;
 
 /** A request the orbit can handle by itself, or null when it is an ordinary message. */
-export function reminderRequest(text: string, now = new Date()): { title: string; due: Date | null } | null {
+export function reminderRequest(text: string, now = new Date()): Parsed | null {
   const t = text.trim().replace(ASK, "");
   if (!t || t.length > 240 || t.includes("\n")) return null;
   const put = t.match(/^(?:add|put)\s+(.+?)\s+(?:(?:to|in|into|on)\s+(?:my|the)|to)\s+orbit[.!]*$/i);

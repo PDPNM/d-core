@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "DOOM"
+rootProject.name = "Leander"
 include(":app")

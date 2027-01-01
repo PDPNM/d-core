@@ -109,6 +109,29 @@ create index if not exists idx_memories_user on public.memories(user_id, created
 -- When the alert went out. Moving a reminder clears it, so it rings again.
 alter table public.orbit_items add column if not exists rang_at timestamptz;
 
+-- How it repeats, and its coming times worked out by the app (see src/lib/repeat.ts).
+alter table public.orbit_items add column if not exists repeat text
+  check (repeat is null or (char_length(repeat) <= 60 and repeat ~ '^(day|week:[0-6](,[0-6])*|month:[0-9]{1,2}|year:[0-9]{1,2}-[0-9]{1,2})@[0-9]{2}:[0-9]{2}(/[0-9]{4}-[0-9]{2}-[0-9]{2})?$'));
+alter table public.orbit_items add column if not exists later timestamptz[] not null default '{}' check (cardinality(later) <= 100);
+
+-- Android apps that may read their owner's reminders, and nothing else. Only a fingerprint of the phone's key is kept.
+create table if not exists public.phone_links (
+  fingerprint text primary key check (fingerprint ~ '^[0-9a-f]{64}$'),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  seen_at timestamptz not null default now()
+);
+
+-- Exams being prepared for: topics, and how well each one is known.
+create table if not exists public.exams (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  name text not null check (char_length(name) between 1 and 80),
+  day date not null,
+  topics jsonb not null default '[]' check (jsonb_typeof(topics) = 'array' and pg_column_size(topics) < 200000),
+  items uuid[] not null default '{}' check (cardinality(items) <= 4),
+  updated_at timestamptz not null default now()
+);
+
 -- Devices that want alerts while Leander is closed. Each one brings its own signing key.
 create table if not exists public.push_devices (
   endpoint text primary key check (endpoint like 'https://%' and char_length(endpoint) <= 1000),
@@ -122,6 +145,9 @@ create table if not exists public.push_devices (
 
 create index if not exists idx_push_devices_user on public.push_devices(user_id, seen_at desc);
 create index if not exists idx_orbit_items_due on public.orbit_items(due) where rang_at is null;
+create index if not exists idx_orbit_items_later on public.orbit_items((later[1])) where cardinality(later) > 0;
+create index if not exists idx_phone_links_user on public.phone_links(user_id);
+create index if not exists idx_exams_user on public.exams(user_id);
 create index if not exists idx_orbit_items_user on public.orbit_items(user_id, created_at);
 
 alter table public.nodes enable row level security;
@@ -133,6 +159,16 @@ alter table public.user_profiles enable row level security;
 alter table public.content_reports enable row level security;
 alter table public.orbit_items enable row level security;
 alter table public.push_devices enable row level security;
+alter table public.phone_links enable row level security;
+alter table public.exams enable row level security;
+
+drop policy if exists "phone_links_owner_all" on public.phone_links;
+create policy "phone_links_owner_all" on public.phone_links
+  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+drop policy if exists "exams_owner_all" on public.exams;
+create policy "exams_owner_all" on public.exams
+  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
 drop policy if exists "push_devices_owner_all" on public.push_devices;
 create policy "push_devices_owner_all" on public.push_devices
@@ -219,25 +255,53 @@ language plpgsql security definer set search_path = '' as $$
 declare alerts jsonb;
 begin
   delete from public.push_devices where seen_at < now() - interval '60 days';
-  with claimed as (
-    update public.orbit_items set rang_at = now()
-    where id in (
-      select id from public.orbit_items
-      where rang_at is null and due <= now() and due > now() - interval '1 hour'
-      order by due limit 100 for update skip locked
-    )
-    returning id, user_id, title
+  delete from public.phone_links where seen_at < now() - interval '90 days';
+  with picked as (
+    select i.id,
+      (i.rang_at is null and i.due <= now() and i.due > now() - interval '1 hour')
+        or exists (select 1 from unnest(i.later) t where t <= now() and t > now() - interval '1 hour') as fresh
+    from public.orbit_items i
+    where (i.rang_at is null and i.due <= now() and i.due > now() - interval '1 hour')
+      or (cardinality(i.later) > 0 and i.later[1] <= now())
+    order by i.due limit 100 for update skip locked
+  ), claimed as (
+    update public.orbit_items o
+    set rang_at = now(), later = array(select t from unnest(o.later) t where t > now() order by t)
+    from picked p where o.id = p.id
+    returning o.id, o.user_id, o.title, p.fresh
   )
   select jsonb_agg(jsonb_build_object('id', c.id, 'title', c.title, 'endpoint', d.endpoint, 'p256dh', d.p256dh,
     'auth', d.auth, 'public_key', d.public_key, 'private_key', d.private_key))
   into alerts
   from claimed c
-  cross join lateral (select * from public.push_devices p where p.user_id = c.user_id order by p.seen_at desc limit 5) d;
+  cross join lateral (select * from public.push_devices p where p.user_id = c.user_id order by p.seen_at desc limit 5) d
+  where c.fresh;
   if alerts is not null then
     perform net.http_post(url := 'https://doom-core.vercel.app/api/ring', body := jsonb_build_object('alerts', alerts), timeout_milliseconds := 30000);
   end if;
 end $$;
 revoke all on function public.ring_due_reminders() from public, anon, authenticated;
+
+-- Called by the Android app in the background. The phone's key only ever gives back its owner's reminders.
+-- Null means the key is no longer accepted, and the phone then forgets everything.
+create or replace function public.phone_reminders(phone_key text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare owner uuid;
+begin
+  if phone_key is null or char_length(phone_key) <> 64 then return null; end if;
+  update public.phone_links set seen_at = now()
+  where fingerprint = encode(sha256(convert_to(phone_key, 'UTF8')), 'hex')
+  returning user_id into owner;
+  if owner is null then return null; end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('id', i.id, 'title', i.title, 'times', (
+      select jsonb_agg(floor(extract(epoch from t) * 1000)::bigint order by t) from unnest(array[i.due] || i.later) t
+    )))
+    from (select * from public.orbit_items where user_id = owner and due is not null order by due limit 60) i
+  ), '[]'::jsonb);
+end $$;
+revoke all on function public.phone_reminders(text) from public;
+grant execute on function public.phone_reminders(text) to anon, authenticated;
 
 -- Lets the app promise closed-app alerts only when the timer is really running.
 create or replace function public.reminder_alerts_ready() returns boolean

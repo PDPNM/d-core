@@ -5,6 +5,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { setPhoneReminders } from "./nativeBridge";
 import { registerDevice } from "./push";
 import { TITLE_MAX, type OrbitItem } from "./orbit";
+import { linkPhone } from "./phoneLink";
+import { AHEAD, comingTimes, isRepeat, nextTime } from "./repeat";
 
 const MAX_ITEMS = 60;
 interface Saved { items: OrbitItem[]; /** Not yet saved to the account. */ dirty: string[]; gone: string[] }
@@ -16,12 +18,14 @@ const isItem = (x: unknown): x is OrbitItem => {
   return Boolean(i) && typeof i.id === "string" && typeof i.title === "string" && (i.due === null || !Number.isNaN(Date.parse(i.due)));
 };
 
+const clean = (i: OrbitItem): OrbitItem => ({ ...i, repeat: i.due && isRepeat(i.repeat) ? i.repeat : null });
+
 function read(key: string): Saved {
   try {
     const v = JSON.parse(localStorage.getItem(key) || "null");
     if (!v) return EMPTY;
     const list = (x: unknown) => (Array.isArray(x) ? x : []);
-    return { items: list(v.items).filter(isItem), dirty: list(v.dirty).map(String), gone: list(v.gone).map(String) };
+    return { items: list(v.items).filter(isItem).map(clean), dirty: list(v.dirty).map(String), gone: list(v.gone).map(String) };
   } catch {
     return EMPTY;
   }
@@ -32,6 +36,8 @@ export function forgetOrbit(userId: string | null, force = false) {
   const s = read(keyFor(userId));
   if (force || (!s.dirty.length && !s.gone.length)) localStorage.removeItem(keyFor(userId));
 }
+
+const later = (i: OrbitItem) => comingTimes(i, Date.now()).map((t) => new Date(t).toISOString());
 
 async function notify({ id, title }: OrbitItem) {
   if (!("Notification" in window) || Notification.permission !== "granted") return;
@@ -58,13 +64,29 @@ export function useOrbit(supabase: SupabaseClient | null, userId: string | null)
   /** The phone app refuses to ring until its notifications are allowed. */
   const [phoneMuted, setPhoneMuted] = useState(false);
 
+  const linked = useRef(false);
+
+  /** The phone may fetch the account's list by itself only when nothing here is still waiting to be saved. */
+  const tellPhone = useCallback(() => {
+    const { items, dirty, gone } = ref.current;
+    return setPhoneReminders(items, linked.current && !dirty.length && !gone.length);
+  }, []);
+
   const register = useCallback(async () => {
-    const phone = setPhoneReminders(ref.current.items);
+    const phone = tellPhone();
     setPhoneMuted(phone === false);
-    if (phone !== null) return setRingsClosed(phone);
+    if (phone !== null) {
+      setRingsClosed(phone);
+      const key = keyRef.current;
+      const done = supabase && userId ? await linkPhone(supabase, userId) : false;
+      // Someone may have signed out meanwhile.
+      linked.current = done && keyRef.current === key;
+      tellPhone();
+      return;
+    }
     const ok = supabase && userId ? await registerDevice(supabase, userId) : false;
     setRingsClosed(ok);
-  }, [supabase, userId]);
+  }, [supabase, userId, tellPhone]);
 
   useEffect(() => {
     // The service worker is still being set up right after opening.
@@ -91,21 +113,31 @@ export function useOrbit(supabase: SupabaseClient | null, userId: string | null)
         const { items, dirty, gone } = ref.current;
         const rows = items.filter((i) => dirty.includes(i.id));
         if (rows.length) {
-          const { error } = await supabase.from("orbit_items").upsert(rows.map(({ id, title, due, thread_id, created_at }) => ({ id, title, due, thread_id, created_at, user_id: userId })));
+          const { error } = await supabase.from("orbit_items").upsert(rows.map((i) => ({ id: i.id, title: i.title, due: i.due, repeat: i.repeat ?? null, later: later(i), thread_id: i.thread_id, created_at: i.created_at, user_id: userId })));
           if (error) return;
         }
         if (gone.length) {
           const { error } = await supabase.from("orbit_items").delete().in("id", gone);
           if (error) return;
         }
-        const { data, error } = await supabase.from("orbit_items").select("id,title,due,thread_id,created_at").order("created_at").limit(MAX_ITEMS);
+        const { data, error } = await supabase.from("orbit_items").select("id,title,due,repeat,later,thread_id,created_at").order("created_at").limit(MAX_ITEMS);
         if (error || !data || keyRef.current !== key) return;
         // Changes made while this was running are kept and sent in the next round.
         const cur = ref.current;
         const stillDirty = cur.dirty.filter((id) => !dirty.includes(id) || cur.items.find((i) => i.id === id) !== items.find((i) => i.id === id));
         const stillGone = cur.gone.filter((id) => !gone.includes(id));
         const mine = cur.items.filter((i) => stillDirty.includes(i.id));
-        const theirs = (data as OrbitItem[]).filter((i) => isItem(i) && !stillGone.includes(i.id) && !stillDirty.includes(i.id));
+        const rowsNow = data as (OrbitItem & { later?: string[] })[];
+        // The database only knows the times it was given: top them up long before they run out.
+        for (const r of rowsNow) {
+          if (isItem(r) && isRepeat(r.repeat) && (r.later?.length ?? 0) < AHEAD / 2) {
+            const times = later(r);
+            if (times.length > (r.later?.length ?? 0)) await supabase.from("orbit_items").update({ later: times }).eq("id", r.id);
+          }
+        }
+        const theirs = rowsNow
+          .filter((i) => isItem(i) && !stillGone.includes(i.id) && !stillDirty.includes(i.id))
+          .map(({ id, title, due, repeat, thread_id, created_at }) => clean({ id, title, due, repeat, thread_id, created_at }));
         write({ items: [...theirs, ...mine], dirty: stillDirty, gone: stillGone });
         if (!stillDirty.length && !stillGone.length) return;
       }
@@ -118,6 +150,7 @@ export function useOrbit(supabase: SupabaseClient | null, userId: string | null)
 
   useEffect(() => {
     keyRef.current = keyFor(userId);
+    linked.current = false;
     ref.current = read(keyRef.current);
     setSaved(ref.current);
     void sync();
@@ -153,14 +186,18 @@ export function useOrbit(supabase: SupabaseClient | null, userId: string | null)
     void sync();
   }, [sync, write]);
 
+  const askToRing = useCallback(() => {
+    if ("Notification" in window && Notification.permission === "default") Notification.requestPermission().then(register).catch(() => {});
+  }, [register]);
+
   /** Returns false when the orbit is full. */
-  const add = useCallback((title: string, due: Date | null, threadId: string | null = null): boolean => {
-    const clean = title.trim().slice(0, TITLE_MAX);
-    if (!clean || ref.current.items.length >= MAX_ITEMS) return false;
-    put({ id: crypto.randomUUID(), title: clean, due: due?.toISOString() ?? null, thread_id: threadId, created_at: new Date().toISOString() });
-    if (due && "Notification" in window && Notification.permission === "default") Notification.requestPermission().then(register).catch(() => {});
+  const add = useCallback((title: string, due: Date | null, threadId: string | null = null, repeat: string | null = null): boolean => {
+    const name = title.trim().slice(0, TITLE_MAX);
+    if (!name || ref.current.items.length >= MAX_ITEMS) return false;
+    put({ id: crypto.randomUUID(), title: name, due: due?.toISOString() ?? null, repeat: due ? repeat : null, thread_id: threadId, created_at: new Date().toISOString() });
+    if (due) askToRing();
     return true;
-  }, [put, register]);
+  }, [put, askToRing]);
 
   const move = useCallback((id: string, due: Date) => {
     const item = ref.current.items.find((i) => i.id === id);
@@ -173,17 +210,29 @@ export function useOrbit(supabase: SupabaseClient | null, userId: string | null)
     void sync();
   }, [sync, write]);
 
+  /** Ticks one off. Something that repeats moves to its next time instead. Returns what is left of it. */
+  const finish = useCallback((item: OrbitItem): OrbitItem | null => {
+    const next = item.repeat ? nextTime(item.repeat, Math.max(Date.now(), item.due ? Date.parse(item.due) : 0)) : null;
+    if (!next) {
+      remove(item.id);
+      return null;
+    }
+    const moved = { ...item, due: next.toISOString() };
+    put(moved);
+    return moved;
+  }, [put, remove]);
+
   // Wake up when the next one is due, and at least once a minute while something has a time.
   const { items } = saved;
   useEffect(() => {
     // Read from the ref: right after opening, the list on screen is still empty.
-    const phone = setPhoneReminders(ref.current.items);
+    const phone = tellPhone();
     if (phone === null) return;
     setRingsClosed(phone);
     setPhoneMuted(!phone);
-  }, [items]);
+  }, [saved, tellPhone]);
   useEffect(() => {
-    const times = items.filter((i) => i.due).map((i) => ({ i, t: Date.parse(i.due!) }));
+    const times = items.filter((i) => i.due).flatMap((i) => [Date.parse(i.due!), ...comingTimes(i, Date.now() - 1000, 1)].map((t) => ({ i, t })));
     if (!times.length) return;
     const from = Date.now();
     const next = Math.min(...times.map((x) => x.t).filter((t) => t > from), from + 60000);
@@ -202,7 +251,7 @@ export function useOrbit(supabase: SupabaseClient | null, userId: string | null)
       ? "To be alerted, allow notifications for this app in your phone's settings."
       : "I can only ring while Leander is open.";
 
-  return useMemo(() => ({ items, now, ringsClosed, ringNote, add, put, move, remove }), [items, now, ringsClosed, ringNote, add, put, move, remove]);
+  return useMemo(() => ({ items, now, ringsClosed, ringNote, add, put, move, finish, remove, askToRing }), [items, now, ringsClosed, ringNote, add, put, move, finish, remove, askToRing]);
 }
 
 export type Orbit = ReturnType<typeof useOrbit>;

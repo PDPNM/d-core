@@ -1,11 +1,14 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import { GraduationCap } from "lucide-react";
 import { DoomLogo } from "./DoomLogo";
 import OrbitField from "./OrbitField";
 import OrbitPanel, { OrbitAdd } from "./OrbitPanel";
 import { briefText, dayOf, type DayEvent } from "@/lib/brief";
 import { connectGoogle, GOOGLE_CLIENT_ID } from "@/lib/google";
+import { dayKey as today, daysLeft, topicsToday } from "@/lib/exam";
+import type { Exams } from "@/lib/useExams";
 import { detectNativePlatform } from "@/lib/nativeBridge";
 import type { OrbitItem } from "@/lib/orbit";
 import type { ChatThread, ThemeMode } from "@/lib/types";
@@ -36,6 +39,9 @@ interface Props {
   onOpenThread: (id: string) => void;
   onAsk: (prompt: string) => void;
   onUnpin: (thread: ChatThread) => void;
+  exams: Exams;
+  /** Opens exam mode on one exam, or on the list. */
+  onExam: (id: string | null) => void;
 }
 
 const SHOWN = 6;
@@ -43,7 +49,7 @@ const BRIEF_KEY = "doom_brief_day";
 /** A day starts at 4am, so a late night still counts as the day before. */
 const dayKey = () => new Date(Date.now() - 4 * 3600000).toDateString();
 
-export default function HomeHero({ theme, incognito, starters, orbit, calendar, onCalendar, threads, onOpenThread, onAsk, onUnpin }: Props) {
+export default function HomeHero({ theme, incognito, starters, orbit, calendar, onCalendar, threads, onOpenThread, onAsk, onUnpin, exams, onExam }: Props) {
   // Set after mount: the server does not know the visitor's local time.
   const [hello, setHello] = useState("Hello.");
   useEffect(() => setHello(greeting()), []);
@@ -96,19 +102,25 @@ export default function HomeHero({ theme, incognito, starters, orbit, calendar, 
 
   const threadOf = (item: OrbitItem) => threads.find((t) => t.id === item.thread_id);
   const start = (item: OrbitItem) => {
-    if (item.thread_id) onOpenThread(item.thread_id);
+    const exam = exams.exams.find((e) => e.items.includes(item.id));
+    if (exam) onExam(exam.id);
+    else if (item.thread_id) onOpenThread(item.thread_id);
     else onAsk(`Help me do this now: ${item.title}`);
   };
   const move = (item: OrbitItem, due: Date) => {
     if (item.id.startsWith("chat:")) orbit.add(item.title, due, item.thread_id);
     else orbit.move(item.id, due);
   };
-  const done = (item: OrbitItem) => {
+  const done = (item: OrbitItem): OrbitItem | null => {
+    if (!item.id.startsWith("chat:")) return orbit.finish(item);
     const t = threadOf(item);
-    if (item.id.startsWith("chat:")) {
-      if (t) onUnpin(t);
-    } else orbit.remove(item.id);
+    if (t) onUnpin(t);
+    return null;
   };
+  const coming = exams.exams.find((e) => daysLeft(e, today(new Date(now))) >= 0);
+  const examLabel = coming
+    ? `${coming.name}: ${[`${daysLeft(coming, today(new Date(now)))} days left`, topicsToday(coming, today(new Date(now))).length ? `${topicsToday(coming, today(new Date(now))).length} for today` : "done for today"].join(", ")}`.replace(/: 0 days left.*/, ": today").replace(": 1 days", ": 1 day")
+    : "Prepare for an exam";
 
   const open = items.length > 0 && !incognito;
   const brief = !incognito && briefOpen && (open || calendar) ? briefText(saved, now, calendar) : null;
@@ -164,7 +176,7 @@ export default function HomeHero({ theme, incognito, starters, orbit, calendar, 
         )}
         <div className={`mt-4 [@media(max-height:700px)]:mt-2 -ml-3 ${open ? "lg:mt-5 lg:max-w-lg" : "lg:mt-8 max-w-sm"}`}>
           {open ? (
-            <OrbitPanel items={items} now={now} selected={selected} onSelect={setSelected} onStart={start} onMove={move} onDone={done} onUndo={orbit.put} />
+            <OrbitPanel items={items} now={now} selected={selected} onSelect={setSelected} onStart={start} onMove={move} onDone={done} onRemove={(i) => orbit.remove(i.id)} onRepeat={(i, repeat) => orbit.put({ ...i, repeat })} onUndo={orbit.put} />
           ) : (
             <ul>
               {starters.map(({ label, Icon, run }, i) => (
@@ -177,6 +189,11 @@ export default function HomeHero({ theme, incognito, starters, orbit, calendar, 
             </ul>
           )}
           {!incognito && <OrbitAdd now={now} onAdd={orbit.add} />}
+          {!incognito && (
+            <button type="button" onClick={() => onExam(coming?.id ?? null)} className="doom-btn w-full flex items-center gap-3 h-11 px-3 rounded-[10px] text-left text-base text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--accent-soft)]">
+              <GraduationCap className="w-[18px] h-[18px] shrink-0 text-[var(--accent)]" /> <span className="truncate">{examLabel}</span>
+            </button>
+          )}
         </div>
       </div>
     </div>

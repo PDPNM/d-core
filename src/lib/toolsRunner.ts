@@ -32,7 +32,7 @@ export async function runBuiltInTools(userMessage: string): Promise<string> {
       const timer = setTimeout(() => controller.abort(), 4500);
       const res = await fetch(urlMatch[0], {
         signal: controller.signal,
-        headers: { "User-Agent": "DOOM-Cloud-Core/1.0" },
+        headers: { "User-Agent": "Leander/1.0" },
       });
       clearTimeout(timer);
       if (res.ok) {

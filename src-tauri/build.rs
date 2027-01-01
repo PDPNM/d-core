@@ -1,6 +1,6 @@
 fn main() {
     // Declaring the commands creates an "allow-..." permission for each one. Without this,
-    // the hosted DOOM page is refused every native command.
+    // the hosted Leander page is refused every native command.
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
             "native_get_status",

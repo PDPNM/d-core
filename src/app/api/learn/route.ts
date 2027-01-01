@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { groqModel } from "@/lib/models";
+import { askJson, jsonEngines } from "@/lib/askJson";
 import { protectApiRoute } from "@/lib/security";
 
 export const runtime = "nodejs";
@@ -29,48 +29,15 @@ export async function POST(req: NextRequest) {
     .map((f: unknown) => String(f).slice(0, 200));
   const prompt = JSON.stringify({ oldStyle: String(body?.style || "").slice(0, 2500), knownFacts: known, newMessages: samples });
 
-  const groqKey = (process.env.GROQ_API_KEY || "").trim();
-  const geminiKey = (process.env.GEMINI_API_KEY || "").trim();
-  const orKey = (process.env.OPENROUTER_API_KEY || "").trim();
-  const engines = [
-    groqKey && { url: "https://api.groq.com/openai/v1/chat/completions", key: groqKey, model: groqModel() },
-    geminiKey && {
-      url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-      key: geminiKey,
-      model: process.env.GEMINI_FAST_MODEL || "gemini-3.5-flash-lite",
-    },
-    orKey && {
-      url: "https://openrouter.ai/api/v1/chat/completions",
-      key: orKey,
-      model: process.env.OPENROUTER_FAST_MODEL || "openrouter/free",
-    },
-  ].filter(Boolean) as Array<{ url: string; key: string; model: string }>;
-
-  for (const e of engines) {
-    try {
-      const res = await fetch(e.url, {
-        method: "POST",
-        signal: AbortSignal.timeout(15000),
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${e.key}` },
-        body: JSON.stringify({
-          model: e.model,
-          max_tokens: 1500,
-          temperature: 0.2,
-          messages: [{ role: "system", content: SYSTEM }, { role: "user", content: prompt }],
-        }),
-      });
-      if (!res.ok) continue;
-      const text = String((await res.json())?.choices?.[0]?.message?.content || "");
-      const data = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
-      const style = typeof data.style === "string" ? data.style.slice(0, 1200) : "";
-      const facts = (Array.isArray(data.facts) ? data.facts : [])
-        .filter((f: unknown): f is string => typeof f === "string" && f.trim().length > 3 && !SENSITIVE.test(f))
-        .slice(0, 4)
-        .map((f: string) => f.trim().slice(0, 200));
-      return NextResponse.json({ style: SENSITIVE.test(style) ? "" : style, facts });
-    } catch {
-      // try the next engine
-    }
+  const got = await askJson(jsonEngines(), SYSTEM, prompt, 1500, Date.now() + 45000);
+  if (got) {
+    const data = got.data as { style?: unknown; facts?: unknown };
+    const style = typeof data.style === "string" ? data.style.slice(0, 1200) : "";
+    const facts = (Array.isArray(data.facts) ? data.facts : [])
+      .filter((f: unknown): f is string => typeof f === "string" && f.trim().length > 3 && !SENSITIVE.test(f))
+      .slice(0, 4)
+      .map((f: string) => f.trim().slice(0, 200));
+    return NextResponse.json({ style: SENSITIVE.test(style) ? "" : style, facts });
   }
   return NextResponse.json({ error: "Learning engines are busy." }, { status: 503 });
 }

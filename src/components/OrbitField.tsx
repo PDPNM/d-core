@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { DoomLogo } from "./DoomLogo";
 import { CORE_Y, OPEN_FLATTEN, RINGS, TILT } from "./OrbitalCoreBackdrop";
-import { RING_TARGETS, ringOf, whenLabel, type OrbitItem } from "@/lib/orbit";
+import { fullLabel, RING_TARGETS, ringOf, whenLabel, type OrbitItem } from "@/lib/orbit";
 import type { ThemeMode } from "@/lib/types";
 
 interface Props {
@@ -231,7 +231,7 @@ export default function OrbitField({ theme, items, now, selected, onSelect, onSt
             onPointerUp={release}
             onPointerCancel={release}
             onClick={() => { if (!justDragged.current) onSelect(item.id); justDragged.current = false; }}
-            aria-label={`${item.title}, ${whenLabel(item.due, now)}`}
+            aria-label={`${item.title}, ${fullLabel(item, now)}`}
             className={`orbit-planet ${late ? "is-late" : ""} ${selected === item.id ? "is-selected" : ""} ${isHeld ? "is-held" : ""}`}
             style={{ visibility: "hidden", "--dot": `${SIZES[ring]}px` } as React.CSSProperties}
           >

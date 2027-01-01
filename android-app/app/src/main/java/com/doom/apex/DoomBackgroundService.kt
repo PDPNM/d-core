@@ -72,10 +72,10 @@ class DoomBackgroundService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val ch = NotificationChannel(
                 CHANNEL_ID,
-                "DOOM Background Core",
+                "Leander in the background",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Keeps DOOM ready in the background so you can wake it anytime."
+                description = "Keeps Leander ready in the background so you can wake it anytime."
             }
             val nm = getSystemService(NotificationManager::class.java)
             nm?.createNotificationChannel(ch)
@@ -94,8 +94,8 @@ class DoomBackgroundService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("DOOM · Running in Background")
-            .setContentText("Tap anytime to summon DOOM Voice & Pilot")
+            .setContentTitle("Leander is ready")
+            .setContentText("Tap to open it")
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(pi)
@@ -121,7 +121,7 @@ class DoomBackgroundService : Service() {
             }
 
             val label = TextView(this).apply {
-                text = "● DOOM"
+                text = "● Leander"
                 setTextColor(Color.parseColor("#38BDF8"))
                 textSize = 13f
                 setOnClickListener {

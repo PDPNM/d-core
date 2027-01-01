@@ -13,7 +13,7 @@ Leander is a zero-cost AI OS (web, Windows, Android). Created and owned by Deeps
 
 ## Tests by hand
 
-`TESTS.md` lists what needs a real phone, account or microphone. When the user asks for their tests, show the ones not ticked. Tick them when the user says they passed, and add new ones with each feature.
+`TESTS.md` lists what needs a real phone, account or microphone. When the user asks for their tests, show the ones not ticked. Tick them when the user says they passed, and add new ones with each feature. `AI-TESTS.md` has questions with known answers for checking real replies.
 
 ## Check before pushing
 ```
@@ -47,13 +47,15 @@ If `supabase/schema.sql` changes, the database tests in `.github/workflows/check
 - Keep `RichMessageBody` and `SyntaxCodeBlock` in `React.memo`.
 - Tailwind v3: no `/96` opacity (use `/95` or solid), no `xs:` breakpoints.
 - Leander mentions Deepsi Mehta only when asked who it is or who built it.
-- The name people see is Leander. Storage keys, `doom-*` classes, file names and the native apps still say `doom`; renaming storage keys would wipe saved settings.
+- The name people see is Leander. Storage keys, `doom-*` classes, file names, app ids (`com.doom.apex`, `com.doom.sovereign.os`) and `DOOM_*` secrets still say `doom`; renaming those would wipe saved settings or break app updates.
 - The logo is an L holding a light (`DoomLogo.tsx`, `public/icon.svg`). `useLogoLight.ts` moves the light and must stop its loop at rest.
 - The orbit on Home shows reminders and pinned chats: closer ring means sooner. `src/lib/orbit.ts` reads dates and sets the rings, `useOrbit.ts` saves on the device and then to `orbit_items`. Planets sit on the rings drawn by the backdrop, so change ring sizes in one place only. Every drag action must also work from the list.
 - Alerts with Leander closed: each device makes its own push key (`push.ts`), the database timer runs `ring_due_reminders` every minute and calls `/api/ring` only when something is due. That route may only contact the push services listed in `pushAlerts.ts`. Never promise closed-app alerts unless `ringsClosed` is true.
 - Answers: `src/lib/answer.ts` carries on when a reply hits the length limit and hands over when an engine fails. Search queries are built only from what the user typed, never from replies, files or mail. Reminders go to the AI only when the message is about time or plans (`agendaFor`), never in incognito.
 - The morning brief (`src/lib/brief.ts`) is worked out on the device, shown on Home once a day.
-- Android app: the phone rings reminders itself (`ReminderAlarms.kt`, list sent by `setPhoneReminders`). It only knows what the app last showed, so a reminder added on another device rings after the app is next opened. `USE_EXACT_ALARM` needs a declaration if the app goes on Google Play.
+- Android app: the phone rings reminders itself (`ReminderAlarms.kt`, list sent by `setPhoneReminders`). When signed in it also checks the account every 30 minutes and just before ringing (`ReminderSync.kt`): its own key, made on the phone, can only call `phone_reminders`, and the account stores only the fingerprint (`phoneLink.ts`, `phone_links`). Never give the phone the account's login. The check is off while the page holds unsaved changes. `USE_EXACT_ALARM` needs a declaration if the app goes on Google Play.
+- Repeats: `src/lib/repeat.ts` holds the rule as text that the database also checks. The app works out the next 60 times and hands them to the phone and to `orbit_items.later`, so neither needs to know time zones. Done moves a repeat to its next time.
+- Exam mode: `src/lib/exam.ts` decides what to study on the device; `/api/quiz` writes questions and a second engine solves them without seeing the answers, dropping any it disagrees with. Always tell people to check with their book.
 - Calendar in the brief asks for calendar access only, keeps events in memory, and is hidden in the apps because Google blocks its sign-in there.
 - Gemini Live waits for `setupComplete` before sending audio.
 - No `languageCode` inside `speechConfig` for `/api/tts` Gemini calls.

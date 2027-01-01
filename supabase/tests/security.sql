@@ -60,6 +60,17 @@ begin
     raise exception 'user can run the reminder timer';
   exception when insufficient_privilege then null;
   end;
+  begin
+    insert into public.phone_links(fingerprint, user_id) values (repeat('a', 64), other);
+    raise exception 'user can link a phone to another account';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.exams(name, day, user_id) values ('x', current_date, other);
+    raise exception 'user can add an exam to another account';
+  exception when insufficient_privilege then null;
+  end;
+  assert (select count(*) from public.exams) = 0 and (select count(*) from public.phone_links) = 0, 'user can see other exams or phones';
   assert public.reminder_alerts_ready() = false, 'alerts promised without a timer';
   delete from public.threads where user_id = other;
   get diagnostics n = row_count;
@@ -79,6 +90,25 @@ do $$ begin
   assert (select title from public.orbit_items) = 'secret', 'deletion did not cascade to own reminders only';
   assert (select content from public.memories) = 'secret', 'other user''s data changed';
 end $$;
+
+-- A phone's key reads its owner's reminders and nothing else.
+insert into public.phone_links(fingerprint, user_id) select encode(sha256(convert_to(repeat('k', 64), 'UTF8')), 'hex'), id from auth.users;
+insert into public.orbit_items(user_id, title, due, repeat, later) select id, 'gym', now() + interval '1 day', 'week:1,4@07:00', array[now() + interval '3 days'] from auth.users;
+set role anon;
+do $$ declare got jsonb; begin
+  got := public.phone_reminders(repeat('k', 64));
+  assert jsonb_array_length(got) = 1 and got->0->>'title' = 'gym' and jsonb_array_length(got->0->'times') = 2, 'phone did not get its reminders';
+  assert public.phone_reminders(repeat('x', 64)) is null and public.phone_reminders('') is null and public.phone_reminders(null) is null, 'wrong key accepted';
+  assert public.phone_reminders(encode(sha256(convert_to(repeat('k', 64), 'UTF8')), 'hex')) is null, 'the stored fingerprint works as a key';
+  assert (select count(*) from public.phone_links) = 0 and (select count(*) from public.exams) = 0, 'anonymous can read phones or exams';
+end $$;
+reset role;
+do $$ begin
+  insert into public.orbit_items(user_id, title, repeat) select id, 'bad', 'day@9; drop' from auth.users;
+  raise exception 'bad repeat accepted';
+exception when check_violation then null;
+end $$;
+delete from public.orbit_items where title = 'gym';
 
 -- Reminder alerts: only due ones, only to their owner's devices, and only once.
 do $$
@@ -105,5 +135,21 @@ begin
   update public.orbit_items set due = now() - interval '1 second' where id = due_id;
   perform public.ring_due_reminders();
   assert (select count(*) from net.calls) = 2, 'moving it did not ring again';
+  -- Repeats ring each time even when nobody ticks them, once each, and missed old ones stay quiet.
+  insert into public.orbit_items(user_id, title, due, repeat, later) values (me, 'pill', now() - interval '1 day', 'day@09:00', array[now() - interval '1 minute', now() + interval '1 day']) returning id into due_id;
+  perform public.ring_due_reminders();
+  perform public.ring_due_reminders();
+  assert (select count(*) from net.calls) = 3, 'repeat did not ring exactly once';
+  assert (select cardinality(later) from public.orbit_items where id = due_id) = 1, 'old times were kept';
+  update public.orbit_items set later = array[now() - interval '3 hours', now() + interval '1 day'] where id = due_id;
+  perform public.ring_due_reminders();
+  assert (select count(*) from net.calls) = 3 and (select cardinality(later) from public.orbit_items where id = due_id) = 1, 'a long-missed time rang';
+  update public.orbit_items set due = now(), later = array[now(), now() + interval '1 day'] where id = due_id;
+  perform public.ring_due_reminders();
+  assert (select count(*) from net.calls) = 4 and (select jsonb_array_length(body->'alerts') from net.calls offset 3) = 1, 'rang twice at once';
+  perform public.phone_reminders('x');
+  insert into public.phone_links(fingerprint, user_id, seen_at) values (repeat('b', 64), me, now() - interval '91 days');
+  perform public.ring_due_reminders();
+  assert not exists (select 1 from public.phone_links where fingerprint = repeat('b', 64)), 'old phones are kept';
 end $$;
 \echo SECURITY_TESTS_PASSED

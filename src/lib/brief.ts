@@ -1,4 +1,5 @@
 import { whenLabel, type OrbitItem } from "./orbit";
+import { repeatLabel } from "./repeat";
 
 /** One thing on today's calendar. No start means all day. */
 export interface DayEvent { title: string; start: string | null }
@@ -75,5 +76,5 @@ const ABOUT_TIME = /\b(today|tonight|tomorrow|week|weekend|day|month|morning|eve
 export function agendaFor(text: string, items: OrbitItem[], now: number, events: DayEvent[] | null = null): string[] {
   if (!ABOUT_TIME.test(text)) return [];
   const time = (i: OrbitItem) => (i.due ? Date.parse(i.due) : Infinity);
-  return [...items].sort((a, b) => (time(a) === time(b) ? 0 : time(a) - time(b))).slice(0, 20).map((i) => `${i.title}: ${whenLabel(i.due, now)}`).concat(eventsLeft(events, items, now).slice(0, 10).map((e) => `Calendar event, ${e.title}: ${e.start ? whenLabel(e.start, now) : "Today, all day"}`));
+  return [...items].sort((a, b) => (time(a) === time(b) ? 0 : time(a) - time(b))).slice(0, 20).map((i) => `${i.title}: ${whenLabel(i.due, now)}${i.repeat ? ` (${repeatLabel(i.repeat).toLowerCase()})` : ""}`).concat(eventsLeft(events, items, now).slice(0, 10).map((e) => `Calendar event, ${e.title}: ${e.start ? whenLabel(e.start, now) : "Today, all day"}`));
 }

@@ -78,3 +78,20 @@ On the preview you can do 1, 2, 4 to 9, 11, 13 and 26 to 28.
 
 - [ ] 40. Tap "Add calendar" on the brief. Google asks for calendar access only, and today's events appear.
 - [ ] 41. Tap "Plan my day". The plan works around those events.
+
+## 11. Repeats and exam mode (after going live, 10 minutes)
+
+On the preview you can already do 42, 43 and 46.
+
+- [ ] 42. Add "gym every Monday at 7am". It shows the repeat sign and the right day. Tick it: it moves to the next Monday. Undo brings it back.
+- [ ] 43. In chat, say "remind me daily at 9pm to take medicine". It says "Every day" and the right time.
+- [ ] 44. Set a daily one for 3 minutes from now, close Leander and wait. It rings. Leave it unticked: it rings again the next day.
+- [ ] 45. Make a reminder on the computer while the Android app is closed. Within about 30 to 60 minutes the phone knows it and rings on time. Finish one on the computer: the phone stays quiet.
+- [ ] 46. Tap "Prepare for an exam", add a real exam and your topics. The plan and the daily study time look sensible.
+- [ ] 47. Take a quiz. The questions fit the topic and the marked answers are right. Get some wrong: the topic is back the next day.
+- [ ] 48. Open the same exam on another device. Your progress is there.
+
+## 12. The new apps (with newly built files)
+
+- [ ] 49. Install the APK over the old app. It updates, says Leander and shows the L logo.
+- [ ] 50. Install the Windows app. It says Leander. Uninstall the old DOOM app in Windows Settings if it is still listed.

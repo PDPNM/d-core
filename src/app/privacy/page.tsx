@@ -8,7 +8,7 @@ const contact = (process.env.NEXT_PUBLIC_CONTACT_EMAIL || "").trim();
 const sections: Array<[string, string[]]> = [
   ["What Leander stores", [
     "Your email and sign-in details (handled by Supabase).",
-    "Your chats, projects, uploaded file text, canvas boards, memories, reminders and any reports you send.",
+    "Your chats, projects, uploaded file text, canvas boards, memories, reminders, exam plans and any reports you send.",
     "What Auto-learn picks up about how you talk and facts you state. You can edit it, delete it or turn it off in Settings. Incognito chats are not saved or learned from.",
     "Some preferences in your browser's local storage on your device.",
     "Your user ID and IP address for short periods, to limit abuse.",
@@ -16,11 +16,12 @@ const sections: Array<[string, string[]]> = [
   ["Who receives your data", [
     "Leander uses outside services to work. Only the ones the owner has set up are used.",
     "Hosting and database: Vercel and Supabase. Rate limits: Upstash. Media storage: Cloudflare.",
-    "AI answers, titles and learning: Groq, Google Gemini, DeepSeek and OpenRouter. This includes your messages, relevant memories and attached files, and your reminders when you ask about your day or plans. If you added your calendar to the day brief, today&apos;s event names and times are included then too.",
+    "AI answers, titles and learning: Groq, Google Gemini, DeepSeek and OpenRouter. This includes your messages, relevant memories and attached files, and your reminders when you ask about your day or plans. If you added your calendar to the day brief, today&apos;s event names and times are included then too. Exam quizzes send the exam name, the topic and the questions you missed.",
     "Web search: Serper, Tavily, Firecrawl, SerpApi and DuckDuckGo receive your search queries.",
     "Images and video: Cloudflare, fal and Pollinations receive your prompts.",
     "Voice: Google Gemini, Groq and ElevenLabs receive audio or text. Your browser's own speech recognition may also send audio to its maker.",
     "Reminder alerts: if you allow notifications, Google, Apple, Mozilla or Microsoft deliver them to your device. The text is encrypted, so they cannot read it.",
+    "The Android app checks your reminders in the background, so it knows what you finished elsewhere. Its key can only read reminders and stops working when you sign out.",
     "Screen Pilot: when you run it, screenshots or on-screen text are sent to an AI service.",
     "Free AI tiers may use what they receive to train their models. Do not share anything sensitive.",
   ]],

@@ -1,3 +1,5 @@
+import { comingTimes } from "./repeat";
+
 export type NativePlatform = "windows" | "android" | "web";
 
 export interface NativePermissions {
@@ -40,7 +42,9 @@ interface DoomAndroidBridge {
   openAccessibilitySettings?: () => void;
   openOverlaySettings?: () => void;
   openBatterySettings?: () => void;
-  setReminders?: (json: string) => boolean;
+  setReminders?: (json: string, synced: boolean) => boolean;
+  linkReminders?: (url: string, key: string) => string;
+  unlinkReminders?: () => void;
   startBackgroundService?: () => boolean;
   hideToBackground?: () => void;
   openApp?: (appName: string) => string;
@@ -76,14 +80,20 @@ function android<T>(name: keyof DoomAndroidBridge, ...args: unknown[]): T | unde
 }
 
 /** Hands the reminders to the phone. Returns null where the phone can't ring them: a browser, or an older app. */
-export function setPhoneReminders(items: { id: string; title: string; due: string | null }[]): boolean | null {
-  const list = items.filter((i) => i.due).map((i) => ({ id: i.id, title: i.title, due: Date.parse(i.due!) }));
+export function setPhoneReminders(items: { id: string; title: string; due: string | null; repeat?: string | null }[], synced: boolean): boolean | null {
+  const list = items
+    .filter((i) => i.due)
+    .map((i) => ({ id: i.id, title: i.title, times: [Date.parse(i.due!), ...comingTimes(i, Date.now())] }));
   try {
-    return android<boolean>("setReminders", JSON.stringify(list)) ?? null;
+    return android<boolean>("setReminders", JSON.stringify(list), synced) ?? null;
   } catch {
     return null;
   }
 }
+
+/** Makes the phone a key of its own. Only the key's fingerprint comes back, so the page never holds the key. */
+export const linkReminders = (url: string, key: string): string => android<string>("linkReminders", url, key) || "";
+export const unlinkReminders = () => void android("unlinkReminders");
 
 function getTauriInvoke(): TauriCoreApi["invoke"] | null {
   if (typeof window === "undefined") return null;
@@ -265,7 +275,7 @@ export async function nativeSystemAction(action: string): Promise<{ ok: boolean;
     const ok = Boolean(android<boolean>("pilotGlobalAction", mapped));
     return {
       ok,
-      message: ok ? `Executed Android ${mapped}` : "Enable DOOM Screen Pilot in Android Accessibility Settings first.",
+      message: ok ? `Executed Android ${mapped}` : "Turn on Leander Screen Pilot in Android Accessibility Settings first.",
     };
   }
   return { ok: false, message: "System actions require the native Leander app." };

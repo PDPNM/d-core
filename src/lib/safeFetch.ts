@@ -59,7 +59,7 @@ function once(url: URL, ms: number): Promise<{ location?: string; body: string }
     const lib = url.protocol === "https:" ? https : http;
     const req = lib.get(
       url,
-      { lookup: safeLookup, headers: { "User-Agent": "DOOM-Research/1.0", Accept: "text/html,text/plain" } },
+      { lookup: safeLookup, headers: { "User-Agent": "Leander-Research/1.0", Accept: "text/html,text/plain" } },
       (res) => {
         const status = res.statusCode || 0;
         if (status >= 300 && status < 400 && res.headers.location) {

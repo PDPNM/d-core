@@ -44,13 +44,16 @@ import { getSupabaseClient } from "@/lib/supabase";
 import { extractMediaIntent } from "@/lib/intentRouter";
 import { agendaFor, asksForBrief, briefReply, type DayEvent } from "@/lib/brief";
 import { calendarConnected, forgetGoogle, todaysEvents } from "@/lib/google";
-import { reminderRequest, whenLabel } from "@/lib/orbit";
+import { fullLabel, reminderRequest } from "@/lib/orbit";
+import { forgetPhone } from "@/lib/phoneLink";
+import { forgetExams, useExams } from "@/lib/useExams";
 import { forgetDevice } from "@/lib/push";
 import { forgetOrbit, useOrbit } from "@/lib/useOrbit";
 import { extractTextFromPdfFile, resizeImageToDataUrl } from "@/lib/pdfExtract";
 import { extractArtifactFromContent } from "@/lib/artifactParser";
 import { OFFICE_EXT, extractOfficeText } from "@/lib/officeExtract";
 import { downloadChatPage, downloadDocx, downloadPptx, downloadXlsx, printAsPdf } from "@/lib/exportReply";
+import ExamPanel from "./ExamPanel";
 import ToolsPanel from "./ToolsPanel";
 import {
   getNativeStatus,
@@ -178,6 +181,9 @@ export default function DoomApp() {
   const [user, setUser] = useState<User | null>(null);
   const orbit = useOrbit(supabase, user?.id ?? null);
   const addToOrbit = orbit.add;
+  const exams = useExams(supabase, user?.id ?? null);
+  /** Undefined is closed; null opens the list. */
+  const [examOpen, setExamOpen] = useState<string | null | undefined>(undefined);
   const orbitItems = orbit.items;
   const orbitRingNote = orbit.ringNote;
   /** Today's calendar, only after it was added on this page. Never saved. */
@@ -740,10 +746,13 @@ export default function DoomApp() {
     if (!supabase) return;
     const leaving = user?.id ?? null;
     await forgetDevice(supabase);
+    await forgetPhone(supabase);
     forgetGoogle();
     setCalendar(null);
     await supabase.auth.signOut();
     forgetOrbit(leaving, accountDeleted);
+    forgetExams(leaving, accountDeleted);
+    setExamOpen(undefined);
     // Don't leave this account's boards and instructions on a shared device.
     Object.keys(localStorage)
       .filter((k) => k.startsWith("doom_canvas_") || k === "doom_custom_instructions")
@@ -1131,7 +1140,7 @@ export default function DoomApp() {
       const instant = matchInstantOsCommand(clean);
       if (instant.matched && instant.target) {
         if (nativeStatus.platform === "web") {
-          const msg = `Browser preview detected. Install DOOM-Windows-Setup.exe or DOOM-Android.apk to execute "${clean}" natively on your OS.`;
+          const msg = `This needs the Leander app for Windows or Android. A browser cannot do "${clean}" on your device.`;
           appendLog(msg);
           return msg;
         }
@@ -1154,7 +1163,7 @@ export default function DoomApp() {
       }
 
       if (nativeStatus.platform === "android" && !nativeStatus.permissions.accessibilityPilot) {
-        const msg = "Please enable DOOM Screen Pilot in Android Accessibility Settings first.";
+        const msg = "Please turn on Leander Screen Pilot in Android Accessibility Settings first.";
         appendLog(msg);
         await nativeOpenSettings("accessibility");
         return msg;
@@ -1433,9 +1442,9 @@ export default function DoomApp() {
       const ask = reminderRequest(text);
       if (!ask) return null;
       if (incognito) return "You're off the record, so I didn't save that. Leave incognito and ask me again.";
-      if (!addToOrbit(ask.title, ask.due)) return "Your orbit is full. Finish something on Home first, then ask me again.";
+      if (!addToOrbit(ask.title, ask.due, null, ask.repeat)) return "Your orbit is full. Finish something on Home first, then ask me again.";
       return ask.due
-        ? `Done. **${ask.title}** is in your orbit: ${whenLabel(ask.due.toISOString(), Date.now())}. ${orbitRingNote}`
+        ? `Done. **${ask.title}** is in your orbit: ${fullLabel({ due: ask.due.toISOString(), repeat: ask.repeat }, Date.now())}. ${orbitRingNote}`
         : `Done. **${ask.title}** is in your orbit with no time set. Drag it closer on Home to set one.`;
     },
     [addToOrbit, calendar, incognito, orbitItems, orbitRingNote]
@@ -1947,6 +1956,8 @@ export default function DoomApp() {
     }
   };
 
+  const closeExam = useCallback(() => setExamOpen(undefined), []);
+
   const handleRegenerate = () => {
     if (sending || messages.length === 0) return;
     const lastUserIdx = [...messages].reverse().findIndex((m) => m.role === "user");
@@ -2159,6 +2170,8 @@ export default function DoomApp() {
                   incognito={incognito}
                   starters={starters}
                   orbit={orbit}
+                  exams={exams}
+                  onExam={setExamOpen}
                   calendar={calendar}
                   onCalendar={loadCalendar}
                   threads={threads}
@@ -2913,6 +2926,9 @@ export default function DoomApp() {
             </div>
           </div>
         </div>
+      )}
+      {examOpen !== undefined && (
+        <ExamPanel key={String(examOpen)} exams={exams} orbit={orbit} openId={examOpen} authHeaders={getAuthHeaders} onAsk={(p) => void sendMessage(p)} onClose={closeExam} />
       )}
       {toolsOpen && (
         <ToolsPanel
