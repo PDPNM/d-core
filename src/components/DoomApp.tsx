@@ -57,7 +57,7 @@ import { downloadChatPage, downloadDocx, downloadPptx, downloadXlsx, printAsPdf 
 import ExamPanel from "./ExamPanel";
 import ModelPicker from "./ModelPicker";
 import PlanPanel from "./PlanPanel";
-import type { PlanState } from "@/lib/plans";
+import { firstPlanWith, type PlanState } from "@/lib/plans";
 import ToolsPanel from "./ToolsPanel";
 import {
   getNativeStatus,
@@ -105,6 +105,8 @@ import NavTabs from "./NavTabs";
 import Sidebar from "./Sidebar";
 import HomeHero, { type Starter } from "./HomeHero";
 import StudioStart from "./StudioStart";
+import JobsPanel from "./JobsPanel";
+import { asks, pickFiles } from "@/lib/projectFiles";
 import VerifyIntro from "./VerifyIntro";
 import SpatialCanvas from "./SpatialCanvas";
 import PilotWorkspace from "./PilotWorkspace";
@@ -129,7 +131,7 @@ function toSovereignEngineLabel(raw?: string): string {
   ) {
     return "Leander Studio";
   }
-  if (/\b(spark|beam|zenith)\b/.test(low)) return raw;
+  if (/\b(spark|beam|lumen|prism|halo|zenith)\b/.test(low)) return raw;
   if (low.includes("pro") || low.includes("reasoner")) return "Leander Pro";
   if (low.includes("vision")) return "Leander Vision";
   if (low.includes("flash") || low.includes("lpu") || low.includes("fast")) return "Leander Flash";
@@ -189,6 +191,7 @@ export default function DoomApp() {
   const exams = useExams(supabase, user?.id ?? null);
   const [planState, setPlanState] = useState<PlanState | null>(null);
   const [plansOpen, setPlansOpen] = useState(false);
+  const [jobsOpen, setJobsOpen] = useState(false);
   const closePlans = useCallback(() => setPlansOpen(false), []);
   /** Undefined is closed; null opens the list. */
   const [examOpen, setExamOpen] = useState<string | null | undefined>(undefined);
@@ -867,7 +870,7 @@ export default function DoomApp() {
         ? (await extractTextFromPdfFile(file)).text
         : OFFICE_EXT.test(file.name)
           ? await extractOfficeText(await file.arrayBuffer(), file.name)
-          : (await file.text()).slice(0, 120000);
+          : (await file.text()).slice(0, 400000);
 
       const pf: ProjectFile = {
         id: crypto.randomUUID(),
@@ -1509,7 +1512,7 @@ export default function DoomApp() {
           fastVoice: true,
           voiceLanguageRule,
           systemPrompt: activeProject?.system_prompt || "",
-          files: activeProjFiles.map((f) => ({ name: f.name, content: f.content })),
+          files: pickFiles(activeProjFiles, asks(wireMessages)),
           memories: incognito ? [] : memoriesForChat(memories),
           agenda: incognito ? [] : agendaFor(clean, orbitItems, Date.now(), calendar),
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -1809,7 +1812,7 @@ export default function DoomApp() {
           systemPrompt: activeProject?.system_prompt || "",
           replicaVoice: incognito ? "" : replicaVoice,
           customInstructions,
-          files: activeProjFiles.map((f) => ({ name: f.name, content: f.content })),
+          files: pickFiles(activeProjFiles, asks(wireMessages)),
           memories: incognito ? [] : memoriesForChat(memories),
           agenda: incognito ? [] : agendaFor(rawPrompt, orbitItems, Date.now(), calendar),
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -2744,7 +2747,16 @@ export default function DoomApp() {
         {/* MODE 4: AUTO-HEALING 3D & CODE STUDIO */}
         {mode === "studio" && (
           <div className="enter-studio flex-1 flex flex-col min-h-0">
-            {activeArtifact ? (
+            {planState && firstPlanWith(planState, "job") && (
+              <div role="tablist" aria-label="Studio" className="flex gap-1 px-4 sm:px-8 pt-2">
+                {[["Build", false], ["Jobs", true]].map(([name, jobs]) => (
+                  <button key={String(name)} type="button" role="tab" aria-selected={jobsOpen === jobs} onClick={() => setJobsOpen(Boolean(jobs))} className={`doom-btn h-9 rounded-[10px] px-3.5 text-sm font-medium ${jobsOpen === jobs ? "bg-[var(--accent-soft)] text-[var(--accent)]" : "text-[var(--text-muted)] hover:text-[var(--text-main)]"}`}>{name}</button>
+                ))}
+              </div>
+            )}
+            {jobsOpen && planState && firstPlanWith(planState, "job") ? (
+              <JobsPanel plan={planState} authHeaders={getAuthHeaders} onPlans={() => setPlansOpen(true)} />
+            ) : activeArtifact ? (
               <ArtifactPreview
                 artifact={activeArtifact}
                 artifacts={artifacts}

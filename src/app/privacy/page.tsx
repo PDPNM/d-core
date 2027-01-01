@@ -16,9 +16,10 @@ const sections: Array<[string, string[]]> = [
   ["Who receives your data", [
     "Leander uses outside services to work. Only the ones the owner has set up are used.",
     "Hosting and database: Vercel and Supabase. Rate limits: Upstash. Media storage: Cloudflare.",
-    "AI answers, titles and learning: Anthropic (Claude), Groq, Google Gemini, DeepSeek and OpenRouter. This includes your messages, relevant memories and attached files, and your reminders when you ask about your day or plans. If you added your calendar to the day brief, today&apos;s event names and times are included then too. Exam quizzes send the exam name, the topic and the questions you missed.",
+    "AI answers, titles and learning: Anthropic (Claude), OpenAI (GPT), Groq, Google Gemini, DeepSeek and OpenRouter. This includes your messages, relevant memories and attached files, and your reminders when you ask about your day or plans. If you added your calendar to the day brief, today&apos;s event names and times are included then too. Exam quizzes send the exam name, the topic and the questions you missed.",
     "Web search: Serper, Tavily, Firecrawl, SerpApi and DuckDuckGo receive your search queries.",
-    "Images and video: Cloudflare, fal and Pollinations receive your prompts.",
+    "Jobs: your task and files go to a separate computer at Anthropic, made for that job. They stay there until you delete the job or your account.",
+    "Images and video: OpenAI, Cloudflare, fal and Pollinations receive your prompts.",
     "Voice: Google Gemini, Groq and ElevenLabs receive audio or text. Your browser's own speech recognition may also send audio to its maker.",
     "Reminder alerts: if you allow notifications, Google, Apple, Mozilla or Microsoft deliver them to your device. The text is encrypted, so they cannot read it.",
     "The Android app checks your reminders in the background, so it knows what you finished elsewhere. Its key can only read reminders and stops working when you sign out.",
@@ -42,7 +43,7 @@ export default function PrivacyPage() {
       <div className="max-w-2xl mx-auto px-5 py-10 space-y-6 text-sm">
         <a href="/" className="underline">← Back to {BRAND.name}</a>
         <h1 className="text-2xl font-display font-semibold">{BRAND.name} Privacy Policy</h1>
-        <p>Last updated 31 December 2026. {BRAND.name} is run by {BRAND.creator}.</p>
+        <p>Last updated 1 January 2027. {BRAND.name} is run by {BRAND.creator}.</p>
         {sections.map(([title, items]) => (
           <section key={title} className="space-y-2">
             <h2 className="text-base font-semibold">{title}</h2>

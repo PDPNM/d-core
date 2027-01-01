@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { groqModel } from "@/lib/models";
 import { protectApiRoute } from "@/lib/security";
 import { cleanMediaPrompt } from "@/lib/intentRouter";
+import { IMAGE_HOLD, openaiKey, paintPicture } from "@/lib/openai";
+import { plansOn, settle, spend } from "@/lib/usage";
 import { uploadMediaToR2 } from "@/lib/r2Storage";
 
 export const runtime = "nodejs";
@@ -74,18 +76,29 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Image prompt is empty." }, { status: 400 });
     }
 
-    const visualPrompt = await translateToVisualPrompt(cleanPrompt);
+    let imageBuffer: Buffer | null = null;
+    let contentType = "image/jpeg";
+    if (plansOn() && openaiKey()) {
+      // Plans with better pictures use them until the allowance runs out. After that the free ones still work.
+      const spent = await spend(guard.userId, "image", IMAGE_HOLD);
+      if (spent.ok) {
+        const made = await paintPicture(cleanPrompt);
+        await settle(guard.userId, spent, made && "image" in made ? made.cost : 0);
+        if (made && "declined" in made) return NextResponse.json({ error: "Leander can't make that picture." }, { status: 400 });
+        if (made) imageBuffer = made.image;
+      }
+    }
+
+    const visualPrompt = imageBuffer ? cleanPrompt : await translateToVisualPrompt(cleanPrompt);
 
     const cfAccount = (process.env.CLOUDFLARE_ACCOUNT_ID || "").trim();
     const cfToken = (process.env.CLOUDFLARE_API_TOKEN || "").trim();
     const falKey = (process.env.FAL_KEY || "").trim();
     const pollKey = (process.env.POLLINATIONS_API_KEY || "").trim();
 
-    let imageBuffer: Buffer | null = null;
-    let contentType = "image/jpeg";
     const engineLabel = "Leander Studio";
 
-    if (cfAccount && cfToken) {
+    if (!imageBuffer && cfAccount && cfToken) {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), 18000);
       try {

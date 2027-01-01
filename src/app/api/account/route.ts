@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { deleteUserMedia } from "@/lib/r2Storage";
+import { jobsOf, removeJob } from "@/lib/jobs";
 import { checkRateLimit, getClientIp } from "@/lib/security";
 
 export const runtime = "nodejs";
@@ -33,10 +34,12 @@ export async function DELETE(req: NextRequest) {
   const { data, error: userError } = await client.auth.getUser(token);
   if (userError || !data?.user) return fail("Session expired. Please sign in again.", 401);
 
+  const jobs = await jobsOf(data.user.id).catch(() => []);
   const { error } = await client.rpc("delete_my_account");
   if (error) return fail("Account deletion is not available yet. Please contact the owner.", 500);
 
   try {
+    for (const j of jobs) await removeJob(j.session_id, j.files);
     await deleteUserMedia(data.user.id);
   } catch (e) {
     console.error("Media cleanup failed after account deletion", data.user.id, e);

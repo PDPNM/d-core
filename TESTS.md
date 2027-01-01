@@ -22,12 +22,13 @@ Saved for when you say you are free. No rush; nothing here blocks the building w
 ### Before selling subscriptions
 
 - [ ] G. Make an Anthropic API account, add credit, and set a monthly spend limit there as a second safety net. Put the key in Vercel as `ANTHROPIC_API_KEY`.
+- [ ] G2. Make an OpenAI API account the same way, with its own spend limit. Put the key in Vercel as `OPENAI_API_KEY`. Optional: without it, Prism and the better pictures stay hidden.
 - [ ] H. Put `SUPABASE_SERVICE_ROLE_KEY` in Vercel. Plans stay off without it.
 - [ ] I. Move Vercel from Hobby to Pro. Hobby does not allow commercial use.
 - [ ] J. Empty `ALLOWED_EMAILS` in Vercel on launch day, or customers can't sign in.
 - [ ] K. Open a payment account (Razorpay or similar) in the owner's name and finish its identity check. Ask them whether an individual can take subscriptions. Then the checkout gets built.
 - [ ] L. Ask a CA about tax registration, and write refund and terms pages.
-- [ ] M. Run the questions in `AI-TESTS.md` on all five models, then check the real cost in the Anthropic console against what Leander counted.
+- [ ] M. Run the questions in `AI-TESTS.md` on all six models, then check the real cost in the Anthropic and OpenAI consoles against what Leander counted.
 
 ## 1. Orbit, on a phone (about 5 minutes)
 
@@ -122,3 +123,10 @@ On the preview you can already do 42, 43 and 46.
 - [ ] 51. Ask the same hard question with each model. Zenith shows "Checking the answer...", and Halo is clearly better than Spark.
 - [ ] 52. With plans on, the percentage used goes up after replies and stays after a reload and on another device.
 - [ ] 53. On Free, tapping Lumen, Halo or Zenith opens the plans and does not pick the model.
+- [ ] 54. Studio, Jobs: give it a real Excel file with a wrong total. It finds the mistake, and the file you get back opens in Excel.
+- [ ] 55. Start a job, close Leander, come back after a few minutes. The result is there.
+- [ ] 56. Ask for a change on a finished job. It keeps what it made before.
+- [ ] 57. Give Jobs a small public GitHub project and ask for a fix with tests run.
+- [ ] 58. Delete a job. It is gone from the list, and from Managed Agents, Sessions in the Anthropic console.
+- [ ] 59. Put a long PDF in a project and ask about something near its end. The answer uses that page.
+- [ ] 60. On a paid plan, make a picture with a few words of text in it. The words are spelled right.

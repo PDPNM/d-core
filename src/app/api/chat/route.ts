@@ -7,6 +7,8 @@ import { runResearch } from "@/lib/research";
 import { claudeKey, claudeStream, claudeWhole, type ClaudeAsk } from "@/lib/claude";
 import { holdFor, Meter, PAID, tokensIn } from "@/lib/cost";
 import { autoModels, modelName, readModel, type ModelId } from "@/lib/plans";
+import { countedStream, countGpt, openaiKey } from "@/lib/openai";
+import { FILES_LIMIT, type SentFile } from "@/lib/projectFiles";
 import { protectApiRoute } from "@/lib/security";
 import { settle, spend } from "@/lib/usage";
 import { CHECK_RULE, fixRule, passed } from "@/lib/zenith";
@@ -152,15 +154,17 @@ function buildProviderChain(
 
   const own = `Leander ${fastVoice ? "Voice" : modelName(model)}`;
   const claude: ProviderCandidate[] = [];
+  if (paid && model === "prism" && !fastVoice && openaiKey())
+    claude.push({ id: "openai", doomTier: own, url: "https://api.openai.com/v1/chat/completions", apiKey: openaiKey(), model: PAID.prism.engine, effort: PAID.prism.effort, maxTokens: PAID.prism.most, supportsVision: true });
   if (paid && claudeKey()) {
     const add = (from: ModelId, tier: string) =>
       claude.push({ id: "claude", doomTier: tier, url: "", apiKey: "", model: PAID[from].engine, effort: PAID[from].effort, maxTokens: fastVoice ? 400 : PAID[from].most, supportsVision: true });
-    add(model, own);
+    if (model !== "prism") add(model, own);
     if (model === "halo" || model === "zenith") add("lumen", "Leander Lumen");
     if (model !== "spark" && model !== "beam") add("beam", "Leander Beam");
   }
   // A lighter engine that steps in must not carry the stronger name.
-  const label = claude.length && model !== "spark" && !fastVoice ? "Leander Beam" : own;
+  const label = (claude.length || model === "prism") && model !== "spark" && !fastVoice ? "Leander Beam" : own;
   const list: Array<ProviderCandidate | null> =
     fastVoice || model === "spark"
       ? hasImages
@@ -248,7 +252,7 @@ export async function POST(req: NextRequest) {
       systemPrompt?: string;
       replicaVoice?: string;
       customInstructions?: string;
-      files?: Array<{ name: string; content: string }>;
+      files?: SentFile[];
       memories?: string[];
       agenda?: string[];
       timeZone?: string;
@@ -280,7 +284,14 @@ export async function POST(req: NextRequest) {
     // Building an app needs more than the quick model.
     if (forgeMode) wanted = wanted[0] === "spark" ? ["beam"] : wanted.filter((m) => m !== "spark");
 
-    const letters = [systemPrompt, customInstructions, replicaVoice, ...files.slice(0, 8).map((f) => String(f?.content || "").slice(0, 14000)), existingForge?.content?.slice(0, 16000), ...recentMessages.flatMap((m) => [m.content, ...(m.attachments || []).map((a) => String(a.textContent || "").slice(0, 90000))])]
+    // The page already picked the parts that matter. This only holds the limit.
+    let room = FILES_LIMIT;
+    const projectText = (Array.isArray(files) ? files : []).slice(0, 40).flatMap((f) => {
+      const content = String(f?.content || "").slice(0, room);
+      room -= content.length;
+      return content ? [{ name: String(f?.name || "file").slice(0, 200), content, part: f?.part === true }] : [];
+    });
+    const letters = [systemPrompt, customInstructions, replicaVoice, ...projectText.map((f) => f.content), existingForge?.content?.slice(0, 16000), ...recentMessages.flatMap((m) => [m.content, ...(m.attachments || []).map((a) => String(a.textContent || "").slice(0, 90000))])]
       .reduce((n, t) => n + String(t || "").length, 0);
     let model = wanted[0];
     let spent = await spend(guard.userId, model, holdFor(model, letters));
@@ -294,7 +305,7 @@ export async function POST(req: NextRequest) {
     const held = spent;
     const paid = held.hold !== null;
     // Without plans there is no paid engine behind these two, so they must not be used as names.
-    if (!paid && (model === "lumen" || model === "halo")) model = "beam";
+    if (!paid && (model === "lumen" || model === "halo" || model === "prism")) model = "beam";
     const meter = new Meter();
     let settled = false;
     const settleUp = async (real: number) => {
@@ -409,12 +420,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (Array.isArray(files) && files.length > 0) {
-      const blocks = files
-        .slice(0, 8)
-        .map((f) => `--- PROJECT FILE: ${f.name} ---\n${String(f.content || "").slice(0, 14000)}`)
-        .join("\n\n");
-      sysParts.push(`PROJECT KNOWLEDGE VAULT:\n${blocks}`);
+    if (projectText.length > 0) {
+      const blocks = projectText.map((f) => `--- PROJECT FILE: ${f.name} ---\n${f.content}`).join("\n\n");
+      // Whole files stay the same between messages and are cheap to repeat. Picked parts change with each question.
+      if (projectText.some((f) => f.part)) fresh.push(`FROM THE PROJECT FILES. They were too long to include whole, so these are the parts closest to the question, and [...] marks what was left out. If the answer is not here, say you did not find it in these parts:\n${blocks}`);
+      else sysParts.push(`PROJECT KNOWLEDGE VAULT:\n${blocks}`);
     }
 
     if (existingForge?.content && !fastVoice) {
@@ -515,7 +525,7 @@ export async function POST(req: NextRequest) {
             carryOn: soFar ? [soFar, CONTINUE_RULE] : undefined,
           });
 
-          const settings = (candidate: ProviderCandidate): Record<string, unknown> => ({
+          const settings = (candidate: ProviderCandidate): Record<string, unknown> => candidate.id === "openai" ? { model: candidate.model, max_completion_tokens: candidate.maxTokens, reasoning_effort: candidate.effort } : ({
             model: candidate.model,
             max_tokens: candidate.maxTokens,
             ...(candidate.model.includes("reasoner") ? {} : { temperature: working ? 0.2 : 0.6 }),
@@ -536,8 +546,10 @@ export async function POST(req: NextRequest) {
                 headers: { "Content-Type": "application/json", Authorization: `Bearer ${candidate.apiKey}`, ...(candidate.extraHeaders || {}) },
                 body: JSON.stringify({ ...settings(candidate), messages }),
               });
-              if (res.ok) meter.add(candidate.model, { in: tokensIn(JSON.stringify(messages)), out: 2000 });
-              const choice = res.ok ? (await res.json())?.choices?.[0] : null;
+              const data = res.ok ? await res.json() : null;
+              if (data?.usage && candidate.id === "openai") countGpt(meter, candidate.model, data.usage);
+              else if (res.ok) meter.add(candidate.model, { in: tokensIn(JSON.stringify(messages)), out: 2000 });
+              const choice = data?.choices?.[0];
               if (!choice || choice.finish_reason === "length") return "";
               return String(choice.message?.content || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
             } catch {
@@ -598,9 +610,10 @@ export async function POST(req: NextRequest) {
               return body;
             }
             const upCtrl = new AbortController();
-            const timer = setTimeout(() => upCtrl.abort(), fastVoice ? 7500 : 18000);
+            const timer = setTimeout(() => upCtrl.abort(), fastVoice ? 7500 : candidate.id === "openai" ? 60000 : 18000);
             try {
-              const payload = { ...settings(candidate), messages: buildWireMessages(candidate, soFar), stream: true };
+              const gpt = candidate.id === "openai";
+              const payload = { ...settings(candidate), messages: buildWireMessages(candidate, soFar), stream: true, ...(gpt ? { stream_options: { include_usage: true } } : {}) };
 
               const res = await fetch(candidate.url, {
                 method: "POST",
@@ -613,7 +626,9 @@ export async function POST(req: NextRequest) {
                 body: JSON.stringify(payload),
               });
               if (res.ok && res.body) {
-                meter.add(candidate.model, { in: tokensIn(JSON.stringify(payload.messages)), out: 1500 });
+                const asked = tokensIn(JSON.stringify(payload.messages));
+                if (gpt) return countedStream(res.body, meter, candidate.model, asked);
+                meter.add(candidate.model, { in: asked, out: 1500 });
                 return res.body;
               }
               lastError = `Engine tier busy (${res.status})`;

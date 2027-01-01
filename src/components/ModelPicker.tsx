@@ -36,7 +36,7 @@ export default function ModelPicker({ value, onChange, plan, onPlans }: Props) {
     items[(at + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
   };
 
-  const rows = [{ id: "auto" as ModelRoute, name: "Auto", line: plan && has(plan, "lumen") ? "Picks Spark, Beam or Lumen for you." : "Picks Spark or Beam for you." }, ...MODELS.filter((m) => plan || FREE_MODELS.includes(m.id))];
+  const rows = [{ id: "auto" as ModelRoute, name: "Auto", line: plan && has(plan, "lumen") ? "Picks Spark, Beam or Lumen for you." : "Picks Spark or Beam for you." }, ...MODELS.filter((m) => (plan ? firstPlanWith(plan, m.id) : FREE_MODELS.includes(m.id)))];
   return (
     <div ref={box} className="relative" onKeyDown={open ? onKey : undefined}>
       <button ref={button} type="button" aria-haspopup="menu" aria-expanded={open} aria-label={`Model: ${value === "auto" ? "Auto" : modelName(value)}`} onClick={() => setOpen(!open)}

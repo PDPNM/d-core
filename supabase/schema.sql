@@ -154,9 +154,9 @@ create table if not exists public.plans (
 );
 insert into public.plans values
   ('free', 0, 60000, 12000, 200000, '{spark,beam}'),
-  ('lite', 199, 800000, 140000, null, '{spark,beam,lumen}'),
-  ('plus', 1499, 6500000, 1200000, null, '{spark,beam,lumen,halo,zenith}'),
-  ('pro', 3999, 16000000, 3000000, null, '{spark,beam,lumen,halo,zenith}')
+  ('lite', 199, 800000, 140000, null, '{spark,beam,lumen,image}'),
+  ('plus', 1499, 6500000, 1200000, null, '{spark,beam,lumen,prism,halo,zenith,image,job}'),
+  ('pro', 3999, 16000000, 3000000, null, '{spark,beam,lumen,prism,halo,zenith,image,job}')
 on conflict (plan) do update set price = excluded.price, month = excluded.month, day = excluded.day, everyone_day = excluded.everyone_day, models = excluded.models;
 
 create table if not exists public.ai_use (
@@ -167,6 +167,24 @@ create table if not exists public.ai_use (
   primary key (user_id, day, plan)
 );
 create index if not exists ai_use_day on public.ai_use (day, plan);
+
+-- Bigger jobs on files and code. The work itself runs at Anthropic; this says whose it is and what was set aside.
+-- hold is in millionths of a dollar, base is what earlier rounds cost in cents, open means not settled yet.
+create table if not exists public.jobs (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  session_id text not null unique check (char_length(session_id) <= 100),
+  title text not null check (char_length(title) <= 80),
+  model text not null check (model in ('lumen', 'halo')),
+  message text check (char_length(message) <= 100),
+  hold bigint not null check (hold > 0),
+  on_day text not null,
+  base numeric not null default 0,
+  open boolean not null default true,
+  files text[] not null default '{}' check (cardinality(files) <= 10),
+  created_at timestamptz not null default now()
+);
+create index if not exists jobs_user on public.jobs (user_id, created_at desc);
 
 -- Devices that want alerts while Leander is closed. Each one brings its own signing key.
 create table if not exists public.push_devices (
@@ -201,7 +219,8 @@ alter table public.exams enable row level security;
 alter table public.subscriptions enable row level security;
 alter table public.plans enable row level security;
 alter table public.ai_use enable row level security;
-revoke all on public.subscriptions, public.plans, public.ai_use from public, anon, authenticated;
+alter table public.jobs enable row level security;
+revoke all on public.subscriptions, public.plans, public.ai_use, public.jobs from public, anon, authenticated;
 
 drop policy if exists "phone_links_owner_all" on public.phone_links;
 create policy "phone_links_owner_all" on public.phone_links
@@ -385,6 +404,26 @@ language sql security definer set search_path = '' as $$
   update public.ai_use set spent = greatest(0, spent + change)
   where user_id = who and day = split_part(on_day, ' ', 1)::date and plan = split_part(on_day, ' ', 2)
 $$;
+
+-- Gives back the unused part of a job, once.
+create or replace function public.close_job(job uuid, cost bigint) returns void
+language plpgsql security definer set search_path = '' as $$
+declare j public.jobs;
+begin
+  update public.jobs set open = false where id = job and open returning * into j;
+  if found then perform public.settle_ai(j.user_id, j.on_day, greatest(0, cost) - j.hold); end if;
+end $$;
+
+-- The next round of the same job.
+create or replace function public.reopen_job(job uuid, held bigint, day text, msg text, so_far numeric) returns boolean
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.jobs set open = true, hold = held, on_day = day, message = nullif(msg, ''), base = so_far where id = job and not open;
+  return found;
+end $$;
+revoke all on function public.close_job(uuid, bigint), public.reopen_job(uuid, bigint, text, text, numeric) from public, anon, authenticated;
+grant execute on function public.close_job(uuid, bigint), public.reopen_job(uuid, bigint, text, text, numeric) to service_role;
+grant select, insert, update, delete on public.jobs to service_role;
 
 create or replace function public.plan_state(who uuid) returns jsonb
 language sql stable security definer set search_path = '' as $$

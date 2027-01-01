@@ -161,7 +161,9 @@ do $$ declare t text; begin
     'insert into public.subscriptions values (auth.uid(), ''pro'', now() + interval ''9 years'')',
     'update public.ai_use set spent = 0', 'delete from public.ai_use', 'update public.plans set month = 999999999',
     'select * from public.subscriptions', 'select * from public.ai_use', 'select public.plan_of(auth.uid())', 'select public.plan_state(auth.uid())',
-    'select public.spend_ai(auth.uid(), ''beam'', 1)', 'select public.settle_ai(auth.uid(), ''2027-01-01 free'', -999999)'] loop
+    'select public.spend_ai(auth.uid(), ''beam'', 1)', 'select public.settle_ai(auth.uid(), ''2027-01-01 free'', -999999)',
+    'select * from public.jobs', 'insert into public.jobs (user_id, session_id, title, model, hold, on_day) values (auth.uid(), ''s'', ''t'', ''halo'', 1, ''x'')',
+    'select public.close_job(gen_random_uuid(), 0)', 'select public.reopen_job(gen_random_uuid(), 1, ''x'', '''', 0)'] loop
     begin execute t; raise exception 'allowed: %', t; exception when insufficient_privilege then null; end;
   end loop;
 end $$;
@@ -184,6 +186,21 @@ do $$ declare b uuid := '00000000-0000-0000-0000-00000000000b'; c uuid := '00000
   assert (public.spend_ai(b, 'halo', 400000)->>'ok')::boolean, 'paid plan not used';
 end $$;
 reset role;
+-- A job gives back what it did not use, once, and can go on for another round.
+do $$ declare b uuid := '00000000-0000-0000-0000-00000000000b'; r jsonb; j uuid; before bigint; begin
+  select sum(spent) into before from public.ai_use where user_id = b and plan = 'plus';
+  r := public.spend_ai(b, 'job', 800000);
+  insert into public.jobs (user_id, session_id, title, model, hold, on_day) values (b, 's1', 't', 'halo', 800000, r->>'day') returning id into j;
+  assert public.spend_ai(b, 'job', 400000)->>'why' = 'today', 'jobs pass the daily limit';
+  perform public.close_job(j, 300000);
+  perform public.close_job(j, 0);
+  assert (select sum(spent) from public.ai_use where user_id = b and plan = 'plus') = before + 300000, 'job settled wrong or twice';
+  assert public.reopen_job(j, 400000, r->>'day', 'm', 30) and not public.reopen_job(j, 400000, r->>'day', 'm', 30), 'job opened twice';
+  perform public.close_job(j, 0);
+  update public.ai_use set spent = before where user_id = b and plan = 'plus';
+  delete from public.jobs where id = j;
+  assert public.spend_ai('00000000-0000-0000-0000-00000000000c', 'job', 1)->>'needs' = 'plus', 'free can start jobs';
+end $$;
 insert into public.ai_use select '00000000-0000-0000-0000-00000000000b', public.plan_day() - n, 'plus', 1220000 from generate_series(1, 5) n;
 do $$ declare b uuid := '00000000-0000-0000-0000-00000000000b'; begin
   assert public.spend_ai(b, 'spark', 40000)->>'why' = 'month', '30 day limit does not hold';

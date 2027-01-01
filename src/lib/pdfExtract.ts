@@ -35,7 +35,7 @@ export async function extractTextFromPdfFile(file: File): Promise<ExtractedPdfRe
       }
     }
 
-    const combined = pageTexts.join("\n\n").slice(0, 120000);
+    const combined = pageTexts.join("\n\n").slice(0, 400000);
     if (combined.length > 20) {
       return {
         text: combined,

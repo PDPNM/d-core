@@ -2,7 +2,7 @@ import JSZip from "jszip";
 
 export const OFFICE_EXT = /\.(docx|xlsx|pptx)$/i;
 
-const MAX_CHARS = 120000;
+const MAX_CHARS = 400000;
 const MAX_PART_BYTES = 8_000_000;
 
 function decodeXml(s: string): string {

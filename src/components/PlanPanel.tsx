@@ -2,9 +2,10 @@
 
 import React, { useEffect } from "react";
 import { X } from "lucide-react";
-import { MODELS, modelName, planName, type PlanState } from "@/lib/plans";
+import { firstPlanWith, MODELS, modelName, planName, type PlanState } from "@/lib/plans";
 
 export default function PlanPanel({ plan, onClose }: { plan: PlanState; onClose: () => void }) {
+  const models = MODELS.filter((m) => firstPlanWith(plan, m.id));
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", onKey);
@@ -44,7 +45,9 @@ export default function PlanPanel({ plan, onClose }: { plan: PlanState; onClose:
               </div>
               <p className="mt-0.5 text-sm text-[var(--text-muted)]">
                 {p.times > 1 ? `${p.times} times the use of Free. ` : "For trying it out. "}
-                {p.models.length === MODELS.length ? "All models." : `${p.models.map(modelName).join(", ").replace(/, ([^,]+)$/, " and $1")}.`}
+                {models.every((m) => p.models.includes(m.id)) ? "All models" : models.filter((m) => p.models.includes(m.id)).map((m) => modelName(m.id)).join(", ")}
+                {p.models.includes("image") && ", better pictures"}
+                {p.models.includes("job") && ", and whole jobs on files and code"}.
               </p>
             </li>
           ))}
@@ -53,7 +56,7 @@ export default function PlanPanel({ plan, onClose }: { plan: PlanState; onClose:
 
         <h3 className="mt-5 text-base font-semibold">What each model is for</h3>
         <dl className="mt-2 space-y-1.5 text-sm">
-          {MODELS.map((m) => (
+          {models.map((m) => (
             <div key={m.id} className="flex gap-3">
               <dt className="w-16 shrink-0 font-semibold">{m.name}</dt>
               <dd className="text-[var(--text-muted)]">{m.line}</dd>

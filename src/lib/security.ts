@@ -151,7 +151,9 @@ export async function checkRateLimit(
 export async function protectApiRoute(
   req: NextRequest,
   routeTag: string,
-  maxPerMinute = 26
+  maxPerMinute = 26,
+  /** False for a page that only looks something up every few seconds: it must not use up the day. */
+  countsToday = true
 ): Promise<
   | { ok: true; userId: string; ip: string }
   | { ok: false; status: number; error: string }
@@ -161,8 +163,8 @@ export async function protectApiRoute(
 
   const ip = getClientIp(req);
   const dailyMax = Number(process.env.DAILY_LIMIT_PER_USER) || 500;
-  const day = await checkRateLimit(`rl:day:${auth.userId}`, dailyMax, 86400);
-  if (!day.allowed) {
+  const day = countsToday ? await checkRateLimit(`rl:day:${auth.userId}`, dailyMax, 86400) : null;
+  if (day && !day.allowed) {
     return { ok: false, status: 429, error: "Daily limit reached. Please try again tomorrow." };
   }
   const [userRl, ipRl] = await Promise.all([

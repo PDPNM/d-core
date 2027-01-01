@@ -1,11 +1,14 @@
 /** Leander's own models. They differ in how they work, not only in name: see buildProviderChain and /api/chat. */
-export type ModelId = "spark" | "beam" | "lumen" | "halo" | "zenith";
+export type ModelId = "spark" | "beam" | "lumen" | "prism" | "halo" | "zenith";
+/** Things a plan can include besides models: bigger work on files and code, and better pictures. */
+export type Extra = "job" | "image";
 export type PlanId = "free" | "lite" | "plus" | "pro";
 
 export const MODELS: { id: ModelId; name: string; line: string }[] = [
   { id: "spark", name: "Spark", line: "Quickest. Short questions and everyday chat." },
   { id: "beam", name: "Beam", line: "Thinks first. Study, writing and planning." },
   { id: "lumen", name: "Lumen", line: "Strong at code, long files and hard homework." },
+  { id: "prism", name: "Prism", line: "Runs on GPT. A second view on anything." },
   { id: "halo", name: "Halo", line: "Strongest. Big projects and tricky problems." },
   { id: "zenith", name: "Zenith", line: "Most careful. A second AI checks the answer." },
 ];
@@ -28,7 +31,7 @@ export interface PlanState {
   /** Share of the allowance used, 0 to 100. */
   today: number;
   month: number;
-  plans: { plan: PlanId; price: number; times: number; models: ModelId[] }[];
+  plans: { plan: PlanId; price: number; times: number; models: (ModelId | Extra)[] }[];
 }
 
 /** "fast" and "pro" come from pages that were opened before the models had names. */
@@ -45,6 +48,6 @@ export function autoModels(text: string, serious: boolean): ModelId[] {
   return casual ? ["spark"] : ["beam", "spark"];
 }
 
-export const has = (state: PlanState, model: ModelId) => Boolean(state.plans.find((p) => p.plan === state.plan)?.models.includes(model));
+export const has = (state: PlanState, model: ModelId | Extra) => Boolean(state.plans.find((p) => p.plan === state.plan)?.models.includes(model));
 /** The cheapest plan that includes a model. */
-export const firstPlanWith = (state: PlanState, model: ModelId) => state.plans.find((p) => p.models.includes(model))?.plan;
+export const firstPlanWith = (state: PlanState, model: ModelId | Extra) => state.plans.find((p) => p.models.includes(model))?.plan;
