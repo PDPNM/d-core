@@ -11,6 +11,10 @@ Leander is a zero-cost AI OS (web, Windows, Android). Created and owned by Deeps
 - The repo is public: never commit keys, tokens, `.env` files or personal data.
 - Upload finished changes to GitHub directly; no zips.
 
+## Tests by hand
+
+`TESTS.md` lists what needs a real phone, account or microphone. When the user asks for their tests, show the ones not ticked. Tick them when the user says they passed, and add new ones with each feature.
+
 ## Check before pushing
 ```
 npm ci
