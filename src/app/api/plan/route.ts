@@ -8,5 +8,5 @@ export async function GET(req: NextRequest) {
   if (!plansOn()) return NextResponse.json({ state: null });
   const auth = await verifyRequestAuth(req);
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
-  return NextResponse.json({ state: await planState(req) }, { headers: { "Cache-Control": "private, no-store" } });
+  return NextResponse.json({ state: await planState(auth.userId) }, { headers: { "Cache-Control": "private, no-store" } });
 }

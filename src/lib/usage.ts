@@ -1,43 +1,36 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import type { NextRequest } from "next/server";
-import { modelName, type ModelId, type PlanState } from "./plans";
+import { modelName, planName, type ModelId, type PlanId, type PlanState } from "./plans";
 import { getSupabaseAdmin } from "./security";
 
-/** Off until subscriptions open: everyone then keeps the one shared daily limit. */
-export const plansOn = () => process.env.PLANS_ENABLED === "true" && Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL);
+/** Off until subscriptions open: everyone then keeps the one shared daily limit and the free engines. */
+export const plansOn = () => process.env.PLANS_ENABLED === "true" && Boolean(getSupabaseAdmin());
 
-/** Speaks to the database as the signed-in person, so nobody can spend or see another account's answers. */
-function asUser(req: NextRequest): SupabaseClient | null {
-  const url = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").trim();
-  const key = (process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "").trim();
-  const auth = req.headers.get("authorization") || "";
-  if (!url || !key || !auth) return null;
-  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false }, global: { headers: { Authorization: auth } } });
-}
-
-export async function planState(req: NextRequest): Promise<PlanState | null> {
-  const { data, error } = (await asUser(req)?.rpc("my_plan")) ?? { data: null, error: true };
+export async function planState(userId: string): Promise<PlanState | null> {
+  const { data, error } = (await getSupabaseAdmin()?.rpc("plan_state", { who: userId })) ?? { data: null, error: true };
   return error ? null : (data as PlanState);
 }
 
-export type Spent = { ok: true; counted: boolean } | { ok: false; error: string };
+/** hold is what was set aside, in millionths of a dollar. Null hold means this answer is not counted. */
+export type Spent = { ok: true; hold: number | null; day: string } | { ok: false; error: string };
 
-/** Counts one answer. The database decides, in one step, so many requests at once can't slip past the limit. */
-export async function spend(req: NextRequest, model: ModelId): Promise<Spent> {
-  if (!plansOn()) return { ok: true, counted: false };
-  const { data, error } = (await asUser(req)?.rpc("use_model", { which: model })) ?? { data: null, error: true };
-  // If counting breaks, everyday answers still work under the shared daily limit. Zenith costs the most, so it waits.
-  if (error || !data) return model === "zenith" ? { ok: false, error: "Zenith is not available right now. Try Beam." } : { ok: true, counted: false };
-  if (data.ok) return { ok: true, counted: true };
-  const name = modelName(model);
-  return { ok: false, error: data.limit ? `You have used today's ${data.limit} ${name} ${data.limit === 1 ? "answer" : "answers"}. More tomorrow, or pick another model.` : `${name} is not part of your plan.` };
+/** Sets money aside for one answer. The database decides, in one step, so many requests at once can't slip past the limit. */
+export async function spend(userId: string, model: ModelId, cost: number): Promise<Spent> {
+  if (!plansOn()) return { ok: true, hold: null, day: "" };
+  const { data, error } = (await getSupabaseAdmin()?.rpc("spend_ai", { who: userId, which: model, cost })) ?? { data: null, error: true };
+  // If counting breaks, quick answers still work on the free engines. Nothing that costs money does.
+  if (error || !data) return model === "spark" ? { ok: true, hold: null, day: "" } : { ok: false, error: `${modelName(model)} is not available right now. Try Spark.` };
+  if (data.ok) return { ok: true, hold: cost, day: data.day };
+  const why: Record<string, string> = {
+    plan: `${modelName(model)} comes with the ${planName((data.needs as PlanId) || "pro")} plan.`,
+    today: "You have used today's allowance. More tomorrow, or pick a lighter model.",
+    month: "You have used your allowance for these 30 days. A lighter model may still work.",
+    busy: "Free answers have run out for today. They come back at midnight, India time.",
+  };
+  return { ok: false, error: why[data.why as string] || "This model is not available right now." };
 }
 
-/** Returns an answer that never arrived. Only the server may do this. */
-export async function giveBack(userId: string, model: ModelId): Promise<void> {
-  try {
-    await getSupabaseAdmin()?.rpc("give_back", { who: userId, which: model });
-  } catch {
-    // Losing one count is better than failing the reply.
-  }
+/** Swaps what was set aside for what the answer really cost. */
+export async function settle(userId: string, spent: { hold: number | null; day: string }, real: number): Promise<void> {
+  if (spent.hold === null || spent.hold === real) return;
+  const { error } = (await getSupabaseAdmin()?.rpc("settle_ai", { who: userId, on_day: spent.day, change: Math.ceil(real) - spent.hold })) ?? { error: true };
+  if (error) console.error("Could not settle the cost of an answer");
 }

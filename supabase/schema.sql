@@ -135,31 +135,38 @@ create table if not exists public.exams (
 -- Plans. Nobody can write these tables from the app: a plan is only ever set by the server.
 create table if not exists public.subscriptions (
   user_id uuid primary key references auth.users(id) on delete cascade,
-  plan text not null check (plan in ('plus', 'pro')),
+  plan text not null check (plan in ('lite', 'plus', 'pro')),
   until timestamptz not null,
   updated_at timestamptz not null default now()
 );
 
--- Answers per day for each plan and model. This is the only place these numbers are kept.
-create table if not exists public.plan_limits (
-  plan text not null check (plan in ('free', 'plus', 'pro')),
-  model text not null check (model in ('spark', 'beam', 'zenith')),
-  per_day integer not null check (per_day >= 0),
-  primary key (plan, model)
+-- What each plan costs and may use. This is the only place these numbers are kept.
+-- month and day are AI spending for one person, in millionths of a dollar. month covers any 30 days.
+-- everyone_day is the most a whole plan may spend in a day, so free accounts made by the hundred can't run up a bill.
+-- Keep month below half of what is left of the price after GST and the payment fee.
+create table if not exists public.plans (
+  plan text primary key check (plan in ('free', 'lite', 'plus', 'pro')),
+  price integer not null check (price >= 0),
+  month bigint not null check (month > 0),
+  day bigint not null check (day > 0),
+  everyone_day bigint,
+  models text[] not null
 );
-insert into public.plan_limits values
-  ('free', 'spark', 20), ('free', 'beam', 10), ('free', 'zenith', 1),
-  ('plus', 'spark', 100), ('plus', 'beam', 40), ('plus', 'zenith', 3),
-  ('pro', 'spark', 300), ('pro', 'beam', 120), ('pro', 'zenith', 10)
-on conflict (plan, model) do update set per_day = excluded.per_day;
+insert into public.plans values
+  ('free', 0, 60000, 12000, 200000, '{spark,beam}'),
+  ('lite', 199, 800000, 140000, null, '{spark,beam,lumen}'),
+  ('plus', 599, 2500000, 450000, null, '{spark,beam,lumen,halo,zenith}'),
+  ('pro', 1499, 6500000, 1200000, null, '{spark,beam,lumen,halo,zenith}')
+on conflict (plan) do update set price = excluded.price, month = excluded.month, day = excluded.day, everyone_day = excluded.everyone_day, models = excluded.models;
 
-create table if not exists public.model_use (
+create table if not exists public.ai_use (
   user_id uuid not null references auth.users(id) on delete cascade,
   day date not null,
-  model text not null,
-  used integer not null default 0 check (used >= 0),
-  primary key (user_id, day, model)
+  plan text not null,
+  spent bigint not null default 0 check (spent >= 0),
+  primary key (user_id, day, plan)
 );
+create index if not exists ai_use_day on public.ai_use (day, plan);
 
 -- Devices that want alerts while Leander is closed. Each one brings its own signing key.
 create table if not exists public.push_devices (
@@ -192,9 +199,9 @@ alter table public.phone_links enable row level security;
 alter table public.exams enable row level security;
 
 alter table public.subscriptions enable row level security;
-alter table public.plan_limits enable row level security;
-alter table public.model_use enable row level security;
-revoke all on public.subscriptions, public.plan_limits, public.model_use from public, anon, authenticated;
+alter table public.plans enable row level security;
+alter table public.ai_use enable row level security;
+revoke all on public.subscriptions, public.plans, public.ai_use from public, anon, authenticated;
 
 drop policy if exists "phone_links_owner_all" on public.phone_links;
 create policy "phone_links_owner_all" on public.phone_links
@@ -337,57 +344,63 @@ end $$;
 revoke all on function public.phone_reminders(text) from public;
 grant execute on function public.phone_reminders(text) to anon, authenticated;
 
--- Plans: every count and check happens here, so the app can't talk its way past a limit.
+-- Plans: every count and check happens here. Only the server may call these.
 create or replace function public.plan_of(who uuid) returns text
 language sql stable security definer set search_path = '' as $$
   select coalesce((select plan from public.subscriptions where user_id = who and until > now()), 'free')
 $$;
-revoke all on function public.plan_of(uuid) from public, anon, authenticated;
 
 -- The day changes at midnight in India.
 create or replace function public.plan_day() returns date
 language sql stable set search_path = '' as $$ select (now() at time zone 'Asia/Kolkata')::date $$;
 
-create or replace function public.use_model(which text) returns jsonb
+-- Sets money aside for one answer, or says why not.
+create or replace function public.spend_ai(who uuid, which text, cost bigint) returns jsonb
 language plpgsql security definer set search_path = '' as $$
-declare me constant uuid := auth.uid(); most integer; n integer;
+declare p public.plans; today date := public.plan_day(); d bigint; m bigint;
 begin
-  if me is null then return null; end if;
-  select per_day into most from public.plan_limits where plan = public.plan_of(me) and model = which;
-  if most is null then return null; end if;
-  if most > 0 then
-    insert into public.model_use as u values (me, public.plan_day(), which, 1)
-    on conflict (user_id, day, model) do update set used = u.used + 1 where u.used < most
-    returning used into n;
+  if cost is null or cost <= 0 then return null; end if;
+  -- One at a time for each person, so many requests at once can't all see the same room.
+  perform pg_advisory_xact_lock(hashtextextended(who::text, 0));
+  select * into p from public.plans where plan = public.plan_of(who);
+  if not which = any (p.models) then
+    return jsonb_build_object('ok', false, 'why', 'plan', 'needs', (select plan from public.plans where which = any (models) order by price limit 1));
   end if;
-  if n = 1 then delete from public.model_use where user_id = me and day < public.plan_day() - 35; end if;
-  return jsonb_build_object('ok', n is not null, 'limit', most);
+  select coalesce(sum(spent) filter (where day = today), 0), coalesce(sum(spent), 0) into d, m
+    from public.ai_use where user_id = who and plan = p.plan and day > today - 30;
+  if m + cost > p.month then return jsonb_build_object('ok', false, 'why', 'month'); end if;
+  if d + cost > p.day then return jsonb_build_object('ok', false, 'why', 'today'); end if;
+  if p.everyone_day is not null and (select coalesce(sum(spent), 0) from public.ai_use where day = today and plan = p.plan) + cost > p.everyone_day then
+    return jsonb_build_object('ok', false, 'why', 'busy');
+  end if;
+  insert into public.ai_use as u values (who, today, p.plan, cost)
+  on conflict (user_id, day, plan) do update set spent = u.spent + cost;
+  delete from public.ai_use where user_id = who and day < today - 60;
+  return jsonb_build_object('ok', true, 'day', today || ' ' || p.plan);
 end $$;
-revoke all on function public.use_model(text) from public, anon;
-grant execute on function public.use_model(text) to authenticated;
 
-create or replace function public.my_plan() returns jsonb
+-- Swaps what was set aside for the real cost. on_day is what spend_ai returned.
+create or replace function public.settle_ai(who uuid, on_day text, change bigint) returns void
+language sql security definer set search_path = '' as $$
+  update public.ai_use set spent = greatest(0, spent + change)
+  where user_id = who and day = split_part(on_day, ' ', 1)::date and plan = split_part(on_day, ' ', 2)
+$$;
+
+create or replace function public.plan_state(who uuid) returns jsonb
 language sql stable security definer set search_path = '' as $$
   select jsonb_build_object(
-    'plan', public.plan_of(auth.uid()),
-    'until', (select until from public.subscriptions where user_id = auth.uid() and until > now()),
-    'models', (select jsonb_object_agg(l.model, jsonb_build_object('limit', l.per_day, 'used', coalesce(u.used, 0)))
-      from public.plan_limits l
-      left join public.model_use u on u.user_id = auth.uid() and u.day = public.plan_day() and u.model = l.model
-      where l.plan = public.plan_of(auth.uid())),
-    'limits', (select jsonb_agg(to_jsonb(l)) from public.plan_limits l))
-  where auth.uid() is not null
+    'plan', p.plan,
+    'until', (select until from public.subscriptions where user_id = who and until > now()),
+    'today', least(100, round(100.0 * coalesce(sum(u.spent) filter (where u.day = public.plan_day()), 0) / p.day)),
+    'month', least(100, round(100.0 * coalesce(sum(u.spent), 0) / p.month)),
+    'plans', (select jsonb_agg(jsonb_build_object('plan', a.plan, 'price', a.price, 'times', a.month / (select month from public.plans where plan = 'free'), 'models', a.models) order by a.price) from public.plans a))
+  from public.plans p
+  left join public.ai_use u on u.user_id = who and u.plan = p.plan and u.day > public.plan_day() - 30
+  where p.plan = public.plan_of(who)
+  group by p.plan
 $$;
-revoke all on function public.my_plan() from public, anon;
-grant execute on function public.my_plan() to authenticated;
-
--- An answer that never arrived is given back. Server only, or people could give themselves endless answers.
-create or replace function public.give_back(who uuid, which text) returns void
-language sql security definer set search_path = '' as $$
-  update public.model_use set used = used - 1 where user_id = who and day = public.plan_day() and model = which and used > 0
-$$;
-revoke all on function public.give_back(uuid, text) from public, anon, authenticated;
-grant execute on function public.give_back(uuid, text) to service_role;
+revoke all on function public.plan_of(uuid), public.spend_ai(uuid, text, bigint), public.settle_ai(uuid, text, bigint), public.plan_state(uuid) from public, anon, authenticated;
+grant execute on function public.spend_ai(uuid, text, bigint), public.settle_ai(uuid, text, bigint), public.plan_state(uuid) to service_role;
 grant select, insert, update, delete on public.subscriptions to service_role;
 
 -- Lets the app promise closed-app alerts only when the timer is really running.

@@ -1,41 +1,50 @@
 /** Leander's own models. They differ in how they work, not only in name: see buildProviderChain and /api/chat. */
-export type ModelId = "spark" | "beam" | "zenith";
-export type PlanId = "free" | "plus" | "pro";
+export type ModelId = "spark" | "beam" | "lumen" | "halo" | "zenith";
+export type PlanId = "free" | "lite" | "plus" | "pro";
 
 export const MODELS: { id: ModelId; name: string; line: string }[] = [
   { id: "spark", name: "Spark", line: "Quickest. Short questions and everyday chat." },
-  { id: "beam", name: "Beam", line: "Smarter. Study, work, writing and code." },
-  { id: "zenith", name: "Zenith", line: "Slower and most careful. Checked by a second AI." },
+  { id: "beam", name: "Beam", line: "Thinks first. Study, writing and planning." },
+  { id: "lumen", name: "Lumen", line: "Strong at code, long files and hard homework." },
+  { id: "halo", name: "Halo", line: "Strongest. Big projects and tricky problems." },
+  { id: "zenith", name: "Zenith", line: "Most careful. A second AI checks the answer." },
 ];
+/** What people can pick while there are no plans: only these three work differently on the free engines. */
+export const FREE_MODELS: ModelId[] = ["spark", "beam", "zenith"];
+
 export const PLANS: { id: PlanId; name: string }[] = [
   { id: "free", name: "Free" },
+  { id: "lite", name: "Lite" },
   { id: "plus", name: "Plus" },
   { id: "pro", name: "Pro" },
 ];
 export const modelName = (id: ModelId) => MODELS.find((m) => m.id === id)!.name;
+export const planName = (id: PlanId) => PLANS.find((p) => p.id === id)!.name;
 
-/** What the server says about this account. The numbers live in the database table plan_limits, nowhere else. */
+/** What the server says about this account. Prices and limits live in the database table plans, nowhere else. */
 export interface PlanState {
   plan: PlanId;
   until: string | null;
-  models: Partial<Record<ModelId, { used: number; limit: number }>>;
-  limits: { plan: PlanId; model: ModelId; per_day: number }[];
+  /** Share of the allowance used, 0 to 100. */
+  today: number;
+  month: number;
+  plans: { plan: PlanId; price: number; times: number; models: ModelId[] }[];
 }
 
 /** "fast" and "pro" come from pages that were opened before the models had names. */
 export function readModel(route: unknown): ModelId | "auto" {
-  if (route === "spark" || route === "fast") return "spark";
-  if (route === "zenith" || route === "pro") return "zenith";
-  return route === "beam" ? "beam" : "auto";
+  if (route === "fast") return "spark";
+  if (route === "pro") return "zenith";
+  return MODELS.some((m) => m.id === route) ? (route as ModelId) : "auto";
 }
 
-/** Auto never picks Zenith, so the few careful answers are only spent on purpose. */
-export function autoModel(text: string, serious: boolean): ModelId {
+/** What Auto tries, best first. It never picks Halo or Zenith, so those are only spent on purpose. */
+export function autoModels(text: string, serious: boolean): ModelId[] {
+  if (serious) return ["lumen", "beam", "spark"];
   const casual = text.trim().length <= 60 && !/[?\d]|\b(what|why|how|who|when|where|which|explain|write|code|fix|make|compare|calculate|translate|summar\w+)\b/i.test(text);
-  return !serious && casual ? "spark" : "beam";
+  return casual ? ["spark"] : ["beam", "spark"];
 }
 
-export const left = (state: PlanState | null, model: ModelId) => {
-  const m = state?.models[model];
-  return m ? Math.max(0, m.limit - m.used) : null;
-};
+export const has = (state: PlanState, model: ModelId) => Boolean(state.plans.find((p) => p.plan === state.plan)?.models.includes(model));
+/** The cheapest plan that includes a model. */
+export const firstPlanWith = (state: PlanState, model: ModelId) => state.plans.find((p) => p.models.includes(model))?.plan;

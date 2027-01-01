@@ -6,7 +6,7 @@ Leander is a zero-cost AI OS (web, Windows, Android). Created and owned by Deeps
 - Live site: https://doom-core.vercel.app (NOT d-core.vercel.app). A push to `main` deploys through Vercel.
 
 ## Standing rules
-- Free services only. Never add anything that costs money.
+- Free services only. Never add anything that costs money. One exception, agreed by the user: paid AI keys, and only behind the plan limits below.
 - Build security together with every change.
 - The repo is public: never commit keys, tokens, `.env` files or personal data.
 - Upload finished changes to GitHub directly; no zips.
@@ -55,8 +55,9 @@ If `supabase/schema.sql` changes, the database tests in `.github/workflows/check
 - The morning brief (`src/lib/brief.ts`) is worked out on the device, shown on Home once a day.
 - Android app: the phone rings reminders itself (`ReminderAlarms.kt`, list sent by `setPhoneReminders`). When signed in it also checks the account every 30 minutes and just before ringing (`ReminderSync.kt`): its own key, made on the phone, can only call `phone_reminders`, and the account stores only the fingerprint (`phoneLink.ts`, `phone_links`). Never give the phone the account's login. The check is off while the page holds unsaved changes. `USE_EXACT_ALARM` needs a declaration if the app goes on Google Play.
 - Repeats: `src/lib/repeat.ts` holds the rule as text that the database also checks. The app works out the next 60 times and hands them to the phone and to `orbit_items.later`, so neither needs to know time zones. Done moves a repeat to its next time.
-- Models: Spark (quick), Beam (everyday) and Zenith (one engine drafts, a different one checks, `zenith.ts`). They are ways of using outside engines, not models we trained: never claim otherwise. A reply that was not checked must not be labelled Zenith. Auto never picks Zenith.
-- Plans: Free, Plus, Pro. Daily numbers live only in the table `plan_limits`; counting happens in the database (`use_model`). Plans are off until `PLANS_ENABLED=true`. Nothing may be sold before the "Before selling" list in `TESTS.md` is done.
+- Models: Spark (Haiku, low effort), Beam (Haiku, high), Lumen (Sonnet), Halo (Opus) and Zenith (Opus drafts, a different engine checks, `zenith.ts`). They are ways of using outside engines, not models we trained: never claim otherwise. A lighter engine that steps in must not carry a stronger name, and a reply that was not checked must not be labelled Zenith. Auto never picks Halo or Zenith. With plans off, only Spark, Beam and Zenith exist, on the free engines.
+- Paid engine: `claude.ts` may run only for answers that were counted first (`spend` returned a hold). Every call to it goes through `Meter` in `cost.ts`, and `settle` runs at the end even when the reply was stopped. Update the prices in `cost.ts` when a provider changes them.
+- Plans: Free, Lite, Plus, Pro. Prices and limits live only in the table `plans`, as money spent on AI, not as a number of messages. The database test fails if a plan could spend more than about half of what it earns: keep that test. Plans are off until `PLANS_ENABLED=true`. Nothing may be sold before the "Before selling" list in `TESTS.md` is done.
 - Exam mode: `src/lib/exam.ts` decides what to study on the device; `/api/quiz` writes questions and a second engine solves them without seeing the answers, dropping any it disagrees with. Always tell people to check with their book.
 - Calendar in the brief asks for calendar access only, keeps events in memory, and is hidden in the apps because Google blocks its sign-in there.
 - Gemini Live waits for `setupComplete` before sending audio.

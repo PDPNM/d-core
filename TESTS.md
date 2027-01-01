@@ -21,11 +21,13 @@ Saved for when you say you are free. No rush; nothing here blocks the building w
 
 ### Before selling subscriptions
 
-- [ ] G. Decide prices for Plus and Pro.
-- [ ] H. Move Vercel from Hobby to Pro. Hobby does not allow commercial use.
-- [ ] I. Turn on paid AI keys. The free ones are shared by everyone and run out after a few people. Read each provider's terms on selling a service built on them.
-- [ ] J. Open a payment account (Razorpay or similar) in the owner's name and finish its identity check. Ask them whether an individual can take subscriptions.
-- [ ] K. Ask a CA about tax registration, and write refund and terms pages.
+- [ ] G. Make an Anthropic API account, add credit, and set a monthly spend limit there as a second safety net. Put the key in Vercel as `ANTHROPIC_API_KEY`.
+- [ ] H. Put `SUPABASE_SERVICE_ROLE_KEY` in Vercel. Plans stay off without it.
+- [ ] I. Move Vercel from Hobby to Pro. Hobby does not allow commercial use.
+- [ ] J. Empty `ALLOWED_EMAILS` in Vercel on launch day, or customers can't sign in.
+- [ ] K. Open a payment account (Razorpay or similar) in the owner's name and finish its identity check. Ask them whether an individual can take subscriptions. Then the checkout gets built.
+- [ ] L. Ask a CA about tax registration, and write refund and terms pages.
+- [ ] M. Run the questions in `AI-TESTS.md` on all five models, then check the real cost in the Anthropic console against what Leander counted.
 
 ## 1. Orbit, on a phone (about 5 minutes)
 
@@ -117,5 +119,6 @@ On the preview you can already do 42, 43 and 46.
 
 ## 13. Models and plans (needs AI keys)
 
-- [ ] 51. Ask the same hard question with Spark, Beam and Zenith. Zenith shows "Checking the answer..." and the answer is at least as good as Beam's.
-- [ ] 52. With plans on, the number left goes down by one after each reply, and stays down after a reload and on another device.
+- [ ] 51. Ask the same hard question with each model. Zenith shows "Checking the answer...", and Halo is clearly better than Spark.
+- [ ] 52. With plans on, the percentage used goes up after replies and stays after a reload and on another device.
+- [ ] 53. On Free, tapping Lumen, Halo or Zenith opens the plans and does not pick the model.

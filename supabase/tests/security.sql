@@ -156,40 +156,44 @@ end $$;
 -- Plans: limits hold, and nobody can change their own.
 select set_config('test.uid', '00000000-0000-0000-0000-00000000000b', false);
 set role authenticated;
-do $$ declare r jsonb; t text; begin
-  assert (public.my_plan()->>'plan') = 'free', 'not free by default';
-  for i in 1..10 loop assert (public.use_model('beam')->>'ok')::boolean, 'stopped too early'; end loop;
-  r := public.use_model('beam');
-  assert not (r->>'ok')::boolean and (r->>'limit')::int = 10, 'limit does not hold';
-  assert (public.my_plan()->'models'->'beam'->>'used')::int = 10, 'refused answers are counted';
-  assert public.use_model('other') is null, 'unknown model accepted';
+do $$ declare t text; begin
   foreach t in array array[
     'insert into public.subscriptions values (auth.uid(), ''pro'', now() + interval ''9 years'')',
-    'update public.model_use set used = 0', 'delete from public.model_use', 'update public.plan_limits set per_day = 9999',
-    'select * from public.subscriptions', 'select public.give_back(auth.uid(), ''beam'')', 'select public.plan_of(auth.uid())'] loop
+    'update public.ai_use set spent = 0', 'delete from public.ai_use', 'update public.plans set month = 999999999',
+    'select * from public.subscriptions', 'select * from public.ai_use', 'select public.plan_of(auth.uid())', 'select public.plan_state(auth.uid())',
+    'select public.spend_ai(auth.uid(), ''beam'', 1)', 'select public.settle_ai(auth.uid(), ''2027-01-01 free'', -999999)'] loop
     begin execute t; raise exception 'allowed: %', t; exception when insufficient_privilege then null; end;
   end loop;
 end $$;
 reset role;
 set role service_role;
-select public.give_back('00000000-0000-0000-0000-00000000000b', 'beam');
-insert into public.subscriptions values ('00000000-0000-0000-0000-00000000000b', 'plus', now() + interval '30 days');
-reset role;
-set role authenticated;
-do $$ begin
-  assert (public.my_plan()->'models'->'beam'->>'used')::int = 9, 'answer was not given back';
-  assert (public.my_plan()->>'plan') = 'plus' and (public.use_model('beam')->>'limit')::int = 40, 'paid plan not used';
+do $$ declare b uuid := '00000000-0000-0000-0000-00000000000b'; c uuid := '00000000-0000-0000-0000-00000000000c'; r jsonb; begin
+  assert (public.plan_state(b)->>'plan') = 'free', 'not free by default';
+  r := public.spend_ai(b, 'halo', 100);
+  assert r->>'why' = 'plan' and r->>'needs' = 'plus', 'free can use a paid model';
+  assert public.spend_ai(b, 'beam', -5) is null and public.spend_ai(b, 'beam', 0) is null, 'negative cost accepted';
+  r := public.spend_ai(b, 'beam', 10000);
+  assert (r->>'ok')::boolean, 'free can not use Beam';
+  assert public.spend_ai(b, 'beam', 5000)->>'why' = 'today', 'daily limit does not hold';
+  perform public.settle_ai(b, r->>'day', 2000 - 10000);
+  assert (public.plan_state(b)->>'today')::int = 17, 'real cost not used';
+  assert (public.spend_ai(b, 'beam', 5000)->>'ok')::boolean, 'money was not released';
+  assert (public.plan_state(c)->>'today')::int = 0, 'sees another account';
+  insert into public.subscriptions values (b, 'plus', now() + interval '30 days');
+  assert (public.plan_state(b)->>'plan') = 'plus' and (public.plan_state(b)->>'month')::int = 0, 'free use counts against a paid plan';
+  assert (public.spend_ai(b, 'halo', 400000)->>'ok')::boolean, 'paid plan not used';
 end $$;
 reset role;
-update public.subscriptions set until = now() - interval '1 second';
-set role authenticated;
-do $$ begin assert (public.my_plan()->>'plan') = 'free', 'plan outlives its end'; end $$;
-select set_config('test.uid', '00000000-0000-0000-0000-00000000000c', false);
-do $$ begin assert (public.my_plan()->'models'->'beam'->>'used')::int = 0, 'sees another account'; end $$;
-select set_config('test.uid', '', false);
-do $$ begin assert public.my_plan() is null and public.use_model('beam') is null, 'works without an account'; end $$;
-reset role;
-set role anon;
-do $$ begin perform public.use_model('beam'); raise exception 'anonymous can use plans'; exception when insufficient_privilege then null; end $$;
-reset role;
+insert into public.ai_use select '00000000-0000-0000-0000-00000000000b', public.plan_day() - n, 'plus', 420000 from generate_series(1, 5) n;
+do $$ declare b uuid := '00000000-0000-0000-0000-00000000000b'; begin
+  assert public.spend_ai(b, 'spark', 40000)->>'why' = 'month', '30 day limit does not hold';
+  update public.ai_use set day = day - 30 where user_id = b and day < public.plan_day() and plan = 'plus';
+  assert (public.spend_ai(b, 'spark', 40000)->>'ok')::boolean, 'old use still counts';
+  update public.subscriptions set until = now() - interval '1 second';
+  assert (public.plan_state(b)->>'plan') = 'free', 'plan outlives its end';
+  update public.ai_use set spent = 199000 where user_id = b and plan = 'free';
+  assert public.spend_ai('00000000-0000-0000-0000-00000000000c', 'spark', 2000)->>'why' = 'busy', 'free accounts have no shared limit';
+  -- A plan must never be able to use more than half of what it brings in (GST 18%, payment fee 2.36%, 100 rupees to the dollar).
+  assert not exists (select 1 from public.plans where price > 0 and month / 10000.0 > 0.55 * (price / 1.18 - price * 0.0236)), 'a plan can lose money';
+end $$;
 \echo SECURITY_TESTS_PASSED
