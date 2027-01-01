@@ -3,7 +3,10 @@
 Things that need a real phone, a real account or a real microphone.
 Tick one by changing `[ ]` to `[x]`. If something fails, write what happened under it.
 
-Preview: https://d-core-git-claude-orbit-doom1950.vercel.app
+Preview: https://d-core-git-claude-orbit-doom1950.vercel.app (asks for your Vercel login)
+
+**The preview has no AI keys and no accounts.** Tests 3, 10, 12, 14, 29 and everything from 30 on need the live site.
+On the preview you can do 1, 2, 4 to 9, 11, 13 and 26 to 28.
 
 ## 1. Orbit, on a phone (about 5 minutes)
 
@@ -48,14 +51,14 @@ Preview: https://d-core-git-claude-orbit-doom1950.vercel.app
 - [ ] 24. Install the Android app. The name and logo are right, and it opens.
 - [ ] 25. Install the Windows app. The name and logo are right, and it opens.
 
-## 7. Day brief (on the preview, 2 minutes)
+## 7. Day brief (2 minutes)
 
 - [ ] 26. With a reminder due today, open Leander for the first time that day. Home says what is late, what is due and what to start with.
 - [ ] 27. Tap "Got it" and reload. The brief stays away until the next day.
 - [ ] 28. In chat, type "brief me". The list matches Home and comes back at once.
 - [ ] 29. Tap "Plan my day" on the brief. The plan uses your real reminders.
 
-## 8. Better answers (on the preview, 5 minutes)
+## 8. Better answers (after going live, 5 minutes)
 
 - [ ] 30. Ask "Who is the CEO of Tata Motors?", then "how old is he?". The second answer is about the same person and shows its sources.
 - [ ] 31. Attach a PDF and ask about it. Then ask a second question about the same file. It still knows the file.
@@ -63,7 +66,7 @@ Preview: https://d-core-git-claude-orbit-doom1950.vercel.app
 - [ ] 33. Ask an accounting question you know the answer to. Check the numbers are right.
 - [ ] 34. Ask for today's gold price. The facts carry source numbers, or it says it could not check.
 
-## 9. Android app alerts (needs the new APK)
+## 9. Android app alerts (after going live, with a newly built APK)
 
 - [ ] 35. Open the app and allow notifications. Say "remind me to drink water in 3 minutes". It says it will alert you even if Leander is closed.
 - [ ] 36. Swipe the app away and lock the phone. It rings on time, once. Tap the alert and the app opens.
@@ -71,7 +74,7 @@ Preview: https://d-core-git-claude-orbit-doom1950.vercel.app
 - [ ] 38. Set one for 10 minutes, restart the phone and unlock it. It still rings.
 - [ ] 39. Finish a reminder before its time. It never rings.
 
-## 10. Calendar in the brief (on a computer or phone browser, if "Add calendar" shows)
+## 10. Calendar in the brief (after `NEXT_PUBLIC_GOOGLE_CLIENT_ID` is set in Vercel and the site is live)
 
 - [ ] 40. Tap "Add calendar" on the brief. Google asks for calendar access only, and today's events appear.
 - [ ] 41. Tap "Plan my day". The plan works around those events.
