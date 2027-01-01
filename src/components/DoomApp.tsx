@@ -55,6 +55,9 @@ import { extractArtifactFromContent } from "@/lib/artifactParser";
 import { OFFICE_EXT, extractOfficeText } from "@/lib/officeExtract";
 import { downloadChatPage, downloadDocx, downloadPptx, downloadXlsx, printAsPdf } from "@/lib/exportReply";
 import ExamPanel from "./ExamPanel";
+import ModelPicker from "./ModelPicker";
+import PlanPanel from "./PlanPanel";
+import type { PlanState } from "@/lib/plans";
 import ToolsPanel from "./ToolsPanel";
 import {
   getNativeStatus,
@@ -126,6 +129,7 @@ function toSovereignEngineLabel(raw?: string): string {
   ) {
     return "Leander Studio";
   }
+  if (/\b(spark|beam|zenith)\b/.test(low)) return raw;
   if (low.includes("pro") || low.includes("reasoner")) return "Leander Pro";
   if (low.includes("vision")) return "Leander Vision";
   if (low.includes("flash") || low.includes("lpu") || low.includes("fast")) return "Leander Flash";
@@ -183,6 +187,9 @@ export default function DoomApp() {
   const orbit = useOrbit(supabase, user?.id ?? null);
   const addToOrbit = orbit.add;
   const exams = useExams(supabase, user?.id ?? null);
+  const [planState, setPlanState] = useState<PlanState | null>(null);
+  const [plansOpen, setPlansOpen] = useState(false);
+  const closePlans = useCallback(() => setPlansOpen(false), []);
   /** Undefined is closed; null opens the list. */
   const [examOpen, setExamOpen] = useState<string | null | undefined>(undefined);
   const orbitItems = orbit.items;
@@ -1496,7 +1503,7 @@ export default function DoomApp() {
         headers: { "Content-Type": "application/json", ...authHeaders },
         body: JSON.stringify({
           messages: wireMessages,
-          route: "fast",
+          route: "spark",
           style: "concise",
           searchMode: "auto",
           fastVoice: true,
@@ -1843,6 +1850,8 @@ export default function DoomApp() {
               metaVerified = metaSources.length > 0;
               setStatusLabel("Found web sources · Writing...");
               scheduleFlush();
+            } else if (parsed.type === "status" && parsed.text) {
+              setStatusLabel(String(parsed.text));
             } else if (parsed.type === "meta") {
               metaEngine = toSovereignEngineLabel(parsed.engine);
               if (typeof parsed.searchVerified === "boolean") metaVerified = parsed.searchVerified;
@@ -1958,6 +1967,20 @@ export default function DoomApp() {
       textareaRef.current?.focus();
     }
   };
+
+  // What is left today: on opening, and after each reply.
+  const userId = user?.id;
+  useEffect(() => {
+    if (!userId) return setPlanState(null);
+    if (sending) return;
+    let current = true;
+    void (async () => {
+      const res = await fetch("/api/plan", { headers: await getAuthHeaders() }).catch(() => null);
+      const data = res?.ok ? await res.json().catch(() => null) : null;
+      if (current && data) setPlanState(data.state ?? null);
+    })();
+    return () => { current = false; };
+  }, [userId, sending, getAuthHeaders]);
 
   const closeExam = useCallback(() => setExamOpen(undefined), []);
 
@@ -2529,17 +2552,7 @@ export default function DoomApp() {
                       <Paperclip className="w-4 h-4" />
                     </button>
 
-                    <select
-                      value={modelRoute}
-                      onChange={(e) => setModelRoute(e.target.value as ModelRoute)}
-                      aria-label="Model"
-                      className="w-[68px] sm:w-auto text-xs font-medium rounded-xl px-2 py-1 bg-transparent border border-[var(--border-glass)] text-[var(--text-muted)] focus:outline-none"
-                    >
-                      <option value="auto" className="bg-[var(--bg-panel)]">Auto</option>
-                      <option value="fast" className="bg-[var(--bg-panel)]">Fast</option>
-                      <option value="pro" className="bg-[var(--bg-panel)]">Pro</option>
-                      <option value="vision" className="bg-[var(--bg-panel)]">Vision</option>
-                    </select>
+                    <ModelPicker value={modelRoute} onChange={setModelRoute} plan={planState} onPlans={() => setPlansOpen(true)} />
 
                     <button
                       type="button"
@@ -2933,6 +2946,7 @@ export default function DoomApp() {
       {examOpen !== undefined && (
         <ExamPanel key={String(examOpen)} exams={exams} orbit={orbit} openId={examOpen} authHeaders={getAuthHeaders} onAsk={(p) => void sendMessage(p)} onClose={closeExam} />
       )}
+      {plansOpen && planState && <PlanPanel plan={planState} onClose={closePlans} />}
       {toolsOpen && (
         <ToolsPanel
           onClose={() => setToolsOpen(false)}

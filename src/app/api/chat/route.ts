@@ -4,7 +4,10 @@ import { BRAND } from "@/lib/brand";
 import { CONTINUE_RULE, earlierQuestions, fitMessages, isFollowUp, needsWorking, readRewrite, REWRITE_RULE, WORKING_RULE, writeAnswer } from "@/lib/answer";
 import { readPage } from "@/lib/safeFetch";
 import { runResearch } from "@/lib/research";
+import { autoModel, modelName, readModel, type ModelId } from "@/lib/plans";
 import { protectApiRoute } from "@/lib/security";
+import { giveBack, spend } from "@/lib/usage";
+import { CHECK_RULE, fixRule, passed } from "@/lib/zenith";
 import { runLiveWebSearch, shouldAutoSearch } from "@/lib/webSearch";
 import type { ModelRoute, SearchMode, WebSource, WritingStyle } from "@/lib/types";
 
@@ -68,7 +71,7 @@ function isHeavyTask(prompt: string): boolean {
 }
 
 function buildProviderChain(
-  route: ModelRoute,
+  model: ModelId,
   hasImages: boolean,
   heavy: boolean,
   fastVoice: boolean
@@ -142,51 +145,24 @@ function buildProviderChain(
         }
       : null;
 
-  const list: Array<ProviderCandidate | null> = [];
-
-  if (fastVoice) {
-    list.push(
-      makeGroq("Leander Voice"),
-      makeGemini(geminiFast, "Leander Voice"),
-      makeGemini(geminiPro, "Leander Voice"),
-      makeDeepSeek(false, "Leander Voice"),
-      makeOpenRouter("Leander Voice")
-    );
-  } else if (hasImages || route === "vision") {
-    list.push(
-      makeGemini(geminiPro, "Leander Vision"),
-      makeGemini(geminiFast, "Leander Vision"),
-      makeOpenRouter("Leander Vision"),
-      makeGroq("Leander Vision")
-    );
-  } else if (route === "pro" || (route === "auto" && heavy)) {
-    list.push(
-      makeGemini(geminiPro, "Leander Pro"),
-      makeGemini(geminiSecond, "Leander Pro"),
-      makeDeepSeek(true, "Leander Pro"),
-      makeDeepSeek(false, "Leander Pro"),
-      makeGemini(geminiFast, "Leander Pro"),
-      makeGroq("Leander Pro"),
-      makeOpenRouter("Leander Pro")
-    );
-  } else if (route === "fast") {
-    list.push(
-      makeGroq("Leander Flash"),
-      makeGemini(geminiFast, "Leander Flash"),
-      makeDeepSeek(false, "Leander Flash"),
-      makeOpenRouter("Leander Flash")
-    );
-  } else {
-    // Strongest free model first; lighter ones take over when its free quota runs out.
-    list.push(
-      makeGemini(geminiPro, "Leander Apex"),
-      makeGemini(geminiSecond, "Leander Apex"),
-      makeGroq("Leander Apex"),
-      makeGemini(geminiFast, "Leander Apex"),
-      makeDeepSeek(false, "Leander Apex"),
-      makeOpenRouter("Leander Apex")
-    );
-  }
+  const label = `Leander ${fastVoice ? "Voice" : modelName(model)}`;
+  const list: Array<ProviderCandidate | null> =
+    fastVoice || model === "spark"
+      ? hasImages
+        ? [makeGemini(geminiFast, label), makeGemini(geminiPro, label), makeOpenRouter(label)]
+        : [makeGroq(label), makeGemini(geminiFast, label), makeGemini(geminiPro, label), makeDeepSeek(false, label), makeOpenRouter(label)]
+      : hasImages
+        ? [makeGemini(geminiPro, label), makeGemini(geminiFast, label), makeOpenRouter(label), makeGroq(label)]
+        : // Strongest free engine first; lighter ones take over when its free quota runs out.
+          [
+            makeGemini(geminiPro, label),
+            makeGemini(geminiSecond, label),
+            model === "zenith" || heavy ? makeDeepSeek(true, label) : null,
+            makeGroq(label),
+            makeDeepSeek(false, label),
+            makeGemini(geminiFast, label),
+            makeOpenRouter(label),
+          ];
 
   return list.filter((x): x is ProviderCandidate => x !== null);
 }
@@ -278,7 +254,11 @@ export async function POST(req: NextRequest) {
 
     const working = !forgeMode && needsWorking(lastPromptText);
     const heavy = !fastVoice && (forgeMode || working || isHeavyTask(lastPromptText));
-    const candidates = buildProviderChain(forgeMode ? "pro" : route, hasImages, heavy, fastVoice);
+    const asked = readModel(route);
+    let model: ModelId = fastVoice ? "spark" : asked === "auto" ? autoModel(lastPromptText, heavy || hasImages || searchMode === "research") : asked;
+    // Building an app needs more than the quick model.
+    if (forgeMode && model === "spark") model = "beam";
+    const candidates = buildProviderChain(model, hasImages, heavy, fastVoice);
 
     if (candidates.length === 0) {
       return NextResponse.json(
@@ -286,6 +266,19 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
+
+    let spent = await spend(req, model);
+    if (!spent.ok && asked === "auto" && model === "beam") {
+      // Auto carries on with the quick model instead of stopping.
+      const quick = await spend(req, "spark");
+      if (quick.ok) {
+        spent = quick;
+        model = "spark";
+        candidates.splice(0, candidates.length, ...buildProviderChain(model, hasImages, heavy, fastVoice));
+      }
+    }
+    if (!spent.ok) return NextResponse.json({ error: spent.error }, { status: 429 });
+    const counted = spent.counted;
 
     let webSources: WebSource[] = [];
     let searchProvider = "none";
@@ -429,11 +422,12 @@ export async function POST(req: NextRequest) {
 
     const systemContent = sysParts.join("\n\n");
 
+    let extraRule = "";
     const buildWireMessages = (candidate: ProviderCandidate, soFar: string) => {
       // Groq's free tier refuses long requests, so it gets a shorter history instead of an error.
       const small = candidate.id === "groq";
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const out: Array<{ role: string; content: any }> = [{ role: "system", content: systemContent }];
+      const out: Array<{ role: string; content: any }> = [{ role: "system", content: extraRule ? `${systemContent}\n\n${extraRule}` : systemContent }];
       for (const m of fitMessages(recentMessages, small ? 16000 : 200000, small ? 9000 : 90000)) {
         if (m.role === "user" && m.images.length > 0 && candidate.supportsVision) {
           out.push({
@@ -468,18 +462,87 @@ export async function POST(req: NextRequest) {
 
           let lastError = "Leander Core is momentarily busy. Please try again.";
           let named: ProviderCandidate | null = null;
+          let refunded = false;
+
+          const settings = (candidate: ProviderCandidate): Record<string, unknown> => ({
+            model: candidate.model,
+            max_tokens: candidate.maxTokens,
+            ...(candidate.model.includes("reasoner") ? {} : { temperature: working ? 0.2 : 0.6 }),
+            ...(candidate.id === "groq" && candidate.model.includes("gpt-oss") ? { reasoning_effort: model === "spark" ? "low" : model === "beam" ? "medium" : "high" } : {}),
+          });
+
+          /** One whole reply, not streamed. Empty when it fails or was cut short. */
+          const askWhole = async (candidate: ProviderCandidate, messages: unknown, ms: number): Promise<string> => {
+            try {
+              const res = await fetch(candidate.url, {
+                method: "POST",
+                signal: AbortSignal.any([AbortSignal.timeout(ms), gone.signal]),
+                headers: { "Content-Type": "application/json", Authorization: `Bearer ${candidate.apiKey}`, ...(candidate.extraHeaders || {}) },
+                body: JSON.stringify({ ...settings(candidate), messages }),
+              });
+              const choice = res.ok ? (await res.json())?.choices?.[0] : null;
+              if (!choice || choice.finish_reason === "length") return "";
+              return String(choice.message?.content || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+            } catch {
+              return "";
+            }
+          };
+
+          const sayWhole = (text: string, engine: string) => {
+            emit({ type: "meta", engine, model: engine, searchVerified: webSources.length > 0 });
+            for (let i = 0; i < text.length; i += 400) emit({ type: "token", text: text.slice(i, i + 400) });
+            emit({ type: "done" });
+          };
+
+          if (model === "zenith") {
+            let draft = "";
+            let by: ProviderCandidate | undefined;
+            emit({ type: "status", text: "Working it out..." });
+            for (const c of candidates.slice(0, 3)) {
+              draft = await askWhole(c, buildWireMessages(c, ""), 75000);
+              if (draft) by = c;
+              if (draft || gone.signal.aborted) break;
+            }
+            let review = "";
+            if (by) {
+              emit({ type: "status", text: "Checking the answer..." });
+              const rest = candidates.filter((c) => c.model !== by!.model);
+              // A different company's engine is the better checker: it makes different mistakes.
+              const checkers = [...rest.filter((c) => c.id !== by!.id), ...rest.filter((c) => c.id === by!.id)].slice(0, 2);
+              const notes = webSources.length ? `\n\nSOURCES USED:\n${webSources.slice(0, 6).map((s) => `${s.title}: ${s.snippet}`).join("\n").slice(0, 5000)}` : "";
+              const question = `QUESTION:\n${lastPromptText.slice(0, 8000)}${notes}\n\nANSWER:\n${draft.slice(0, 14000)}`;
+              for (const c of checkers) {
+                review = await askWhole(c, [{ role: "system", content: CHECK_RULE }, { role: "user", content: question }], 45000);
+                if (review || gone.signal.aborted) break;
+              }
+            }
+            if (gone.signal.aborted) return;
+            if (review && passed(review)) {
+              sayWhole(draft, "Leander Zenith");
+              controller.close();
+              return;
+            }
+            if (review) {
+              extraRule = fixRule(draft, review);
+              emit({ type: "status", text: "Fixing what the check found..." });
+            } else {
+              // No second look happened, so it is not a Zenith answer and is not counted as one.
+              if (counted) await giveBack(guard.userId, "zenith");
+              refunded = true;
+              for (const c of candidates) c.doomTier = "Leander Beam";
+              if (draft) {
+                sayWhole(draft, "Leander Beam");
+                controller.close();
+                return;
+              }
+            }
+          }
 
           const open = async (candidate: ProviderCandidate, soFar: string) => {
             const upCtrl = new AbortController();
             const timer = setTimeout(() => upCtrl.abort(), fastVoice ? 7500 : 18000);
             try {
-              const payload: Record<string, unknown> = {
-                model: candidate.model,
-                messages: buildWireMessages(candidate, soFar),
-                stream: true,
-                max_tokens: candidate.maxTokens,
-              };
-              if (!candidate.model.includes("reasoner")) payload.temperature = working ? 0.2 : 0.6;
+              const payload = { ...settings(candidate), messages: buildWireMessages(candidate, soFar), stream: true };
 
               const res = await fetch(candidate.url, {
                 method: "POST",
@@ -514,6 +577,8 @@ export async function POST(req: NextRequest) {
             { carryOn: !fastVoice, firstMs: fastVoice ? 8000 : 60000, idleMs: fastVoice ? 6000 : 30000, stopped: () => gone.signal.aborted }
           );
 
+          // Nothing arrived, so nothing is counted.
+          if (!text.trim() && counted && !refunded && !gone.signal.aborted) await giveBack(guard.userId, model);
           if (whole) emit({ type: "done" });
           else emit({ type: "error", error: text.trim() ? "The reply stopped before the end." : lastError });
         } catch (err) {

@@ -19,6 +19,14 @@ Saved for when you say you are free. No rush; nothing here blocks the building w
 - [ ] E. Google calendar: in Google Cloud Console make a project, turn on the Calendar, Gmail and Drive APIs, set the consent screen to External with test users, and create a "Web application" client with `https://doom-core.vercel.app` as its JavaScript origin. Put its client ID in Vercel as `NEXT_PUBLIC_GOOGLE_CLIENT_ID` for Production.
 - [ ] F. The numbered tests below.
 
+### Before selling subscriptions
+
+- [ ] G. Decide prices for Plus and Pro.
+- [ ] H. Move Vercel from Hobby to Pro. Hobby does not allow commercial use.
+- [ ] I. Turn on paid AI keys. The free ones are shared by everyone and run out after a few people. Read each provider's terms on selling a service built on them.
+- [ ] J. Open a payment account (Razorpay or similar) in the owner's name and finish its identity check. Ask them whether an individual can take subscriptions.
+- [ ] K. Ask a CA about tax registration, and write refund and terms pages.
+
 ## 1. Orbit, on a phone (about 5 minutes)
 
 - [ ] 1. Tap "Add a reminder", type "Call mom in 10 minutes", tap Add. A planet appears near the logo.
@@ -106,3 +114,8 @@ On the preview you can already do 42, 43 and 46.
 
 - [ ] 49. Install the APK over the old app. It updates, says Leander and shows the L logo.
 - [ ] 50. Install the Windows app. It says Leander. Uninstall the old DOOM app in Windows Settings if it is still listed.
+
+## 13. Models and plans (needs AI keys)
+
+- [ ] 51. Ask the same hard question with Spark, Beam and Zenith. Zenith shows "Checking the answer..." and the answer is at least as good as Beam's.
+- [ ] 52. With plans on, the number left goes down by one after each reply, and stays down after a reload and on another device.

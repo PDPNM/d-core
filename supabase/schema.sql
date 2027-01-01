@@ -132,6 +132,35 @@ create table if not exists public.exams (
   updated_at timestamptz not null default now()
 );
 
+-- Plans. Nobody can write these tables from the app: a plan is only ever set by the server.
+create table if not exists public.subscriptions (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  plan text not null check (plan in ('plus', 'pro')),
+  until timestamptz not null,
+  updated_at timestamptz not null default now()
+);
+
+-- Answers per day for each plan and model. This is the only place these numbers are kept.
+create table if not exists public.plan_limits (
+  plan text not null check (plan in ('free', 'plus', 'pro')),
+  model text not null check (model in ('spark', 'beam', 'zenith')),
+  per_day integer not null check (per_day >= 0),
+  primary key (plan, model)
+);
+insert into public.plan_limits values
+  ('free', 'spark', 20), ('free', 'beam', 10), ('free', 'zenith', 1),
+  ('plus', 'spark', 100), ('plus', 'beam', 40), ('plus', 'zenith', 3),
+  ('pro', 'spark', 300), ('pro', 'beam', 120), ('pro', 'zenith', 10)
+on conflict (plan, model) do update set per_day = excluded.per_day;
+
+create table if not exists public.model_use (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  day date not null,
+  model text not null,
+  used integer not null default 0 check (used >= 0),
+  primary key (user_id, day, model)
+);
+
 -- Devices that want alerts while Leander is closed. Each one brings its own signing key.
 create table if not exists public.push_devices (
   endpoint text primary key check (endpoint like 'https://%' and char_length(endpoint) <= 1000),
@@ -161,6 +190,11 @@ alter table public.orbit_items enable row level security;
 alter table public.push_devices enable row level security;
 alter table public.phone_links enable row level security;
 alter table public.exams enable row level security;
+
+alter table public.subscriptions enable row level security;
+alter table public.plan_limits enable row level security;
+alter table public.model_use enable row level security;
+revoke all on public.subscriptions, public.plan_limits, public.model_use from public, anon, authenticated;
 
 drop policy if exists "phone_links_owner_all" on public.phone_links;
 create policy "phone_links_owner_all" on public.phone_links
@@ -302,6 +336,59 @@ begin
 end $$;
 revoke all on function public.phone_reminders(text) from public;
 grant execute on function public.phone_reminders(text) to anon, authenticated;
+
+-- Plans: every count and check happens here, so the app can't talk its way past a limit.
+create or replace function public.plan_of(who uuid) returns text
+language sql stable security definer set search_path = '' as $$
+  select coalesce((select plan from public.subscriptions where user_id = who and until > now()), 'free')
+$$;
+revoke all on function public.plan_of(uuid) from public, anon, authenticated;
+
+-- The day changes at midnight in India.
+create or replace function public.plan_day() returns date
+language sql stable set search_path = '' as $$ select (now() at time zone 'Asia/Kolkata')::date $$;
+
+create or replace function public.use_model(which text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare me constant uuid := auth.uid(); most integer; n integer;
+begin
+  if me is null then return null; end if;
+  select per_day into most from public.plan_limits where plan = public.plan_of(me) and model = which;
+  if most is null then return null; end if;
+  if most > 0 then
+    insert into public.model_use as u values (me, public.plan_day(), which, 1)
+    on conflict (user_id, day, model) do update set used = u.used + 1 where u.used < most
+    returning used into n;
+  end if;
+  if n = 1 then delete from public.model_use where user_id = me and day < public.plan_day() - 35; end if;
+  return jsonb_build_object('ok', n is not null, 'limit', most);
+end $$;
+revoke all on function public.use_model(text) from public, anon;
+grant execute on function public.use_model(text) to authenticated;
+
+create or replace function public.my_plan() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object(
+    'plan', public.plan_of(auth.uid()),
+    'until', (select until from public.subscriptions where user_id = auth.uid() and until > now()),
+    'models', (select jsonb_object_agg(l.model, jsonb_build_object('limit', l.per_day, 'used', coalesce(u.used, 0)))
+      from public.plan_limits l
+      left join public.model_use u on u.user_id = auth.uid() and u.day = public.plan_day() and u.model = l.model
+      where l.plan = public.plan_of(auth.uid())),
+    'limits', (select jsonb_agg(to_jsonb(l)) from public.plan_limits l))
+  where auth.uid() is not null
+$$;
+revoke all on function public.my_plan() from public, anon;
+grant execute on function public.my_plan() to authenticated;
+
+-- An answer that never arrived is given back. Server only, or people could give themselves endless answers.
+create or replace function public.give_back(who uuid, which text) returns void
+language sql security definer set search_path = '' as $$
+  update public.model_use set used = used - 1 where user_id = who and day = public.plan_day() and model = which and used > 0
+$$;
+revoke all on function public.give_back(uuid, text) from public, anon, authenticated;
+grant execute on function public.give_back(uuid, text) to service_role;
+grant select, insert, update, delete on public.subscriptions to service_role;
 
 -- Lets the app promise closed-app alerts only when the timer is really running.
 create or replace function public.reminder_alerts_ready() returns boolean
