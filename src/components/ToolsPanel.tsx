@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
+import AppsSection from "./AppsSection";
+import type { AppState } from "@/lib/apps";
 import { Bell, Calendar, Download, HardDrive, Mail, Sunrise, X } from "lucide-react";
 import {
   addReminder, connectGoogle, disconnectGoogle, driveFile, GOOGLE_CLIENT_ID, googleConnected,
@@ -21,6 +23,9 @@ interface Props {
   ringNote: string;
   /** Called when Google is connected or disconnected. */
   onCalendar: () => Promise<void>;
+  apps: AppState[];
+  onApps: () => Promise<void>;
+  authHeaders: () => Promise<Record<string, string>>;
 }
 
 const BUILT_IN = [
@@ -38,7 +43,7 @@ function loadShortcuts(): string[] {
   }
 }
 
-export default function ToolsPanel({ onClose, onAttach, onDownloadChat, input, onInsert, onRemind, ringNote, onCalendar, countToday }: Props) {
+export default function ToolsPanel({ onClose, onAttach, onDownloadChat, input, onInsert, onRemind, ringNote, onCalendar, countToday, apps, onApps, authHeaders }: Props) {
   const [connected, setConnected] = useState(googleConnected);
   const [note, setNote] = useState("");
   const [fileName, setFileName] = useState("");
@@ -115,13 +120,15 @@ export default function ToolsPanel({ onClose, onAttach, onDownloadChat, input, o
               </div>
               <div className="flex gap-2">
                 <input className={field} placeholder="Drive file name" value={fileName} maxLength={100} onChange={(e) => setFileName(e.target.value)} />
-                <button type="button" className={btn} disabled={!fileName.trim()} onClick={() => run("Searching Drive", async () => { const f = await driveFile(fileName.trim()); onAttach(`Google: ${f.name}`, f.text); onClose(); })}><HardDrive className="w-3.5 h-3.5 shrink-0" /> Attach</button>
+                <button type="button" className={`${btn} shrink-0`} disabled={!fileName.trim()} onClick={() => run("Searching Drive", async () => { const f = await driveFile(fileName.trim()); onAttach(`Google: ${f.name}`, f.text); onClose(); })}><HardDrive className="w-3.5 h-3.5 shrink-0" /> Attach</button>
               </div>
               <button type="button" className={btn} onClick={() => { disconnectGoogle(); setConnected(false); void onCalendar(); }}>Disconnect</button>
             </>
           )}
           {GOOGLE_CLIENT_ID && <p className="text-xs text-[var(--text-muted)]">Mail and files you attach are sent to the AI provider to answer you. Free AI tiers may use them for training, so don&apos;t attach anything private.</p>}
         </section>
+
+        {apps.length > 0 && <AppsSection apps={apps} authHeaders={authHeaders} onChanged={onApps} btn={btn} field={field} onAttach={(files) => { files.forEach((f) => onAttach(f.name, f.text)); onClose(); }} />}
 
         <section className="space-y-2">
           <h3 className="text-xs font-semibold">Reminder</h3>

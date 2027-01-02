@@ -33,6 +33,14 @@ const sections: Array<[string, string[]]> = [
     "If you connect Google, your browser reads Gmail, Calendar and Drive directly. The access token is kept in memory only and is not sent to Leander's server.",
     "Mail, events or file text that you ask Leander about is sent to the AI services above to write the answer. You can revoke access in your Google account at any time.",
   ]],
+  ["Notion and Slack (optional)", [
+    "If you connect one, Leander can read the Notion pages you choose, or search the Slack channels you are in. It can't change anything and does not search direct messages.",
+    "The key is locked and kept in a cookie on your device, not in Leander's database. What Leander reads is sent to Anthropic or OpenAI to answer you and is not saved with the chat, though the answer is.",
+    "Disconnect in Tools at any time.",
+  ]],
+  ["Shared plans", [
+    "The person who pays for a Family or Team plan sees the email of everyone on it and how much each has used. Nobody sees another person's chats.",
+  ]],
   ["Your choices", [
     "Export your data with Export Backup in Settings.",
     "Delete your account and its data in Settings, under Memory & Learning, then Delete account.",

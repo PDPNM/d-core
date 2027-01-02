@@ -152,12 +152,54 @@ create table if not exists public.plans (
   everyone_day bigint,
   models text[] not null
 );
-insert into public.plans values
-  ('free', 0, 60000, 12000, 200000, '{spark,beam}'),
-  ('lite', 199, 800000, 140000, null, '{spark,beam,lumen,image}'),
-  ('plus', 1499, 6500000, 1200000, null, '{spark,beam,lumen,prism,halo,zenith,image,job}'),
-  ('pro', 3999, 16000000, 3000000, null, '{spark,beam,lumen,prism,halo,zenith,image,job}')
-on conflict (plan) do update set price = excluded.price, month = excluded.month, day = excluded.day, everyone_day = excluded.everyone_day, models = excluded.models;
+-- Shared plans. each: price, month and day are for every person, and the group pays for its seats. Otherwise they are for the whole group.
+-- people is the most who can share it. one_day stops one person from using up a day for everyone.
+alter table public.plans drop constraint if exists plans_plan_check;
+alter table public.plans add constraint plans_plan_check check (plan in ('free', 'lite', 'plus', 'pro', 'family', 'team'));
+alter table public.plans add column if not exists people integer not null default 1;
+alter table public.plans add column if not exists each boolean not null default false;
+alter table public.plans add column if not exists one_day bigint;
+insert into public.plans (plan, price, month, day, everyone_day, models, people, each, one_day) values
+  ('free', 0, 60000, 12000, 200000, '{spark,beam}', 1, false, null),
+  ('lite', 199, 800000, 140000, null, '{spark,beam,lumen,image}', 1, false, null),
+  ('plus', 1499, 6500000, 1200000, null, '{spark,beam,lumen,prism,halo,zenith,image,job}', 1, false, null),
+  ('pro', 3999, 16000000, 3000000, null, '{spark,beam,lumen,prism,halo,zenith,image,job}', 1, false, null),
+  ('family', 2499, 10800000, 2400000, null, '{spark,beam,lumen,prism,halo,zenith,image,job}', 5, false, 1200000),
+  ('team', 1299, 5600000, 1000000, null, '{spark,beam,lumen,prism,halo,zenith,image,job}', 50, true, 1200000)
+on conflict (plan) do update set price = excluded.price, month = excluded.month, day = excluded.day, everyone_day = excluded.everyone_day, models = excluded.models,
+  people = excluded.people, each = excluded.each, one_day = excluded.one_day;
+
+-- One paid plan used by a family or a team. Like subscriptions, a group is only ever made by the server.
+create table if not exists public.plan_groups (
+  id uuid primary key default gen_random_uuid(),
+  payer uuid not null unique references auth.users(id) on delete cascade,
+  plan text not null,
+  seats integer not null default 5,
+  until timestamptz not null,
+  -- Only the fingerprint of the invite link is kept.
+  invite text,
+  invite_until timestamptz,
+  created_at timestamptz not null default now(),
+  constraint plan_groups_size check ((plan = 'family' and seats between 2 and 5) or (plan = 'team' and seats between 3 and 50))
+);
+create table if not exists public.plan_people (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  group_id uuid not null references public.plan_groups(id) on delete cascade,
+  joined_at timestamptz not null default now()
+);
+create index if not exists plan_people_group on public.plan_people (group_id);
+-- What the group used. It stays with the group, so swapping people does not bring the allowance back.
+create table if not exists public.group_use (
+  group_id uuid not null references public.plan_groups(id) on delete cascade,
+  day date not null,
+  spent bigint not null default 0 check (spent >= 0),
+  primary key (group_id, day)
+);
+alter table public.plan_groups enable row level security;
+alter table public.plan_people enable row level security;
+alter table public.group_use enable row level security;
+revoke all on public.plan_groups, public.plan_people, public.group_use from public, anon, authenticated;
+grant select, insert, update, delete on public.plan_groups, public.plan_people to service_role;
 
 create table if not exists public.ai_use (
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -386,8 +428,24 @@ grant execute on function public.phone_reminders(text) to anon, authenticated;
 -- Plans: every count and check happens here. Only the server may call these.
 create or replace function public.plan_of(who uuid) returns text
 language sql stable security definer set search_path = '' as $$
-  select coalesce((select plan from public.subscriptions where user_id = who and until > now()), 'free')
+  select coalesce(
+    (select plan from public.subscriptions where user_id = who and until > now() and plan in ('plus', 'pro')),
+    (select g.plan from public.plan_people m join public.plan_groups g on g.id = m.group_id where m.user_id = who and g.until > now()),
+    (select plan from public.subscriptions where user_id = who and until > now()),
+    'free')
 $$;
+
+-- The payer has the first seat.
+create or replace function public.seat_payer() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  insert into public.plan_people (user_id, group_id) values (new.payer, new.id)
+  on conflict (user_id) do update set group_id = excluded.group_id, joined_at = now();
+  return new;
+end $$;
+revoke all on function public.seat_payer() from public, anon, authenticated;
+drop trigger if exists plan_groups_seat_payer on public.plan_groups;
+create trigger plan_groups_seat_payer after insert on public.plan_groups for each row execute function public.seat_payer();
 
 -- The day changes at midnight in India.
 create or replace function public.plan_day() returns date
@@ -396,33 +454,48 @@ language sql stable set search_path = '' as $$ select (now() at time zone 'Asia/
 -- Sets money aside for one answer, or says why not.
 create or replace function public.spend_ai(who uuid, which text, cost bigint) returns jsonb
 language plpgsql security definer set search_path = '' as $$
-declare p public.plans; today date := public.plan_day(); d bigint; m bigint;
+declare p public.plans; g public.plan_groups; today date := public.plan_day(); d bigint; m bigint; mine bigint; n integer := 1;
 begin
   if cost is null or cost <= 0 then return null; end if;
   -- One at a time for each person, so many requests at once can't all see the same room.
   perform pg_advisory_xact_lock(hashtextextended(who::text, 0));
   select * into p from public.plans where plan = public.plan_of(who);
   if not which = any (p.models) then
-    return jsonb_build_object('ok', false, 'why', 'plan', 'needs', (select plan from public.plans where which = any (models) order by price limit 1));
+    return jsonb_build_object('ok', false, 'why', 'plan', 'needs', (select plan from public.plans where which = any (models) and people = 1 order by price limit 1));
   end if;
   select coalesce(sum(spent) filter (where day = today), 0), coalesce(sum(spent), 0) into d, m
     from public.ai_use where user_id = who and plan = p.plan and day > today - 30;
-  if m + cost > p.month then return jsonb_build_object('ok', false, 'why', 'month'); end if;
-  if d + cost > p.day then return jsonb_build_object('ok', false, 'why', 'today'); end if;
+  if p.people > 1 then
+    -- The group's row is locked too: two people asking at once must not both see the last of it.
+    select x.* into g from public.plan_people s join public.plan_groups x on x.id = s.group_id where s.user_id = who for update of x;
+    mine := d;
+    if p.each then n := g.seats; end if;
+    select coalesce(sum(spent) filter (where day = today), 0), coalesce(sum(spent), 0) into d, m
+      from public.group_use where group_id = g.id and day > today - 30;
+  end if;
+  if m + cost > p.month * n then return jsonb_build_object('ok', false, 'why', 'month'); end if;
+  if mine + cost > p.one_day then return jsonb_build_object('ok', false, 'why', 'mine'); end if;
+  if d + cost > p.day * n then return jsonb_build_object('ok', false, 'why', 'today'); end if;
   if p.everyone_day is not null and (select coalesce(sum(spent), 0) from public.ai_use where day = today and plan = p.plan) + cost > p.everyone_day then
     return jsonb_build_object('ok', false, 'why', 'busy');
   end if;
   insert into public.ai_use as u values (who, today, p.plan, cost)
   on conflict (user_id, day, plan) do update set spent = u.spent + cost;
   delete from public.ai_use where user_id = who and day < today - 60;
-  return jsonb_build_object('ok', true, 'day', today || ' ' || p.plan);
+  if g.id is not null then
+    insert into public.group_use as u values (g.id, today, cost) on conflict (group_id, day) do update set spent = u.spent + cost;
+    delete from public.group_use where group_id = g.id and day < today - 60;
+  end if;
+  return jsonb_build_object('ok', true, 'day', today || ' ' || p.plan || coalesce(' ' || g.id, ''));
 end $$;
 
 -- Swaps what was set aside for the real cost. on_day is what spend_ai returned.
 create or replace function public.settle_ai(who uuid, on_day text, change bigint) returns void
 language sql security definer set search_path = '' as $$
   update public.ai_use set spent = greatest(0, spent + change)
-  where user_id = who and day = split_part(on_day, ' ', 1)::date and plan = split_part(on_day, ' ', 2)
+  where user_id = who and day = split_part(on_day, ' ', 1)::date and plan = split_part(on_day, ' ', 2);
+  update public.group_use set spent = greatest(0, spent + change)
+  where group_id = nullif(split_part(on_day, ' ', 3), '')::uuid and day = split_part(on_day, ' ', 1)::date;
 $$;
 
 -- Gives back the unused part of a job, once.
@@ -459,21 +532,104 @@ revoke all on function public.jobs_to_check() from public, anon, authenticated;
 grant execute on function public.jobs_to_check() to service_role;
 
 create or replace function public.plan_state(who uuid) returns jsonb
-language sql stable security definer set search_path = '' as $$
-  select jsonb_build_object(
+language plpgsql stable security definer set search_path = '' as $$
+declare p public.plans; g public.plan_groups; today date := public.plan_day(); d numeric; m numeric; mine numeric; n integer := 1;
+begin
+  select * into p from public.plans where plan = public.plan_of(who);
+  select coalesce(sum(spent) filter (where day = today), 0), coalesce(sum(spent), 0) into d, m
+    from public.ai_use where user_id = who and plan = p.plan and day > today - 30;
+  if p.people > 1 then
+    select x.* into g from public.plan_people s join public.plan_groups x on x.id = s.group_id where s.user_id = who;
+    mine := d;
+    if p.each then n := g.seats; end if;
+    select coalesce(sum(spent) filter (where day = today), 0), coalesce(sum(spent), 0) into d, m
+      from public.group_use where group_id = g.id and day > today - 30;
+  end if;
+  return jsonb_build_object(
     'plan', p.plan,
-    'until', (select until from public.subscriptions where user_id = who and until > now()),
-    'today', least(100, round(100.0 * coalesce(sum(u.spent) filter (where u.day = public.plan_day()), 0) / p.day)),
-    'month', least(100, round(100.0 * coalesce(sum(u.spent), 0) / p.month)),
-    'plans', (select jsonb_agg(jsonb_build_object('plan', a.plan, 'price', a.price, 'times', a.month / (select month from public.plans where plan = 'free'), 'models', a.models) order by a.price) from public.plans a))
-  from public.plans p
-  left join public.ai_use u on u.user_id = who and u.plan = p.plan and u.day > public.plan_day() - 30
-  where p.plan = public.plan_of(who)
-  group by p.plan
-$$;
+    'until', case when p.people > 1 then g.until else (select until from public.subscriptions where user_id = who and until > now()) end,
+    -- Whichever runs out first: the group's day or this person's share of it.
+    'today', least(100, round(100 * greatest(d / (p.day * n), coalesce(mine / p.one_day, 0)))),
+    'month', least(100, round(100 * m / (p.month * n))),
+    'plans', (select jsonb_agg(jsonb_build_object('plan', a.plan, 'price', a.price, 'times', a.month / (select month from public.plans where plan = 'free'), 'models', a.models, 'people', a.people, 'each', a.each) order by a.people > 1, a.price) from public.plans a));
+end $$;
 revoke all on function public.plan_of(uuid), public.spend_ai(uuid, text, bigint), public.settle_ai(uuid, text, bigint), public.plan_state(uuid) from public, anon, authenticated;
 grant execute on function public.spend_ai(uuid, text, bigint), public.settle_ai(uuid, text, bigint), public.plan_state(uuid) to service_role;
 grant select, insert, update, delete on public.subscriptions to service_role;
+
+-- Sharing a plan. Each of these works only on the group of the person who is signed in. Nobody in a group can see another
+-- person's chats: the payer sees emails and how much was used, everyone else sees only who pays and how many share.
+create or replace function public.my_group() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object(
+    'plan', g.plan, 'seats', g.seats, 'until', g.until, 'active', g.until > now(), 'payer', g.payer = auth.uid(),
+    'from', (select email from auth.users where id = g.payer),
+    'count', (select count(*) from public.plan_people where group_id = g.id),
+    'people', case when g.payer = auth.uid() then (
+      select jsonb_agg(jsonb_build_object('id', m.user_id, 'email', u.email, 'you', m.user_id = g.payer,
+        'used', least(100, round(100.0 * (select coalesce(sum(a.spent), 0) from public.ai_use a
+          where a.user_id = m.user_id and a.plan = g.plan and a.day > public.plan_day() - 30 and a.day >= (m.joined_at at time zone 'Asia/Kolkata')::date)
+          / (p.month * case when p.each then g.seats else 1 end)))) order by m.user_id <> g.payer, m.joined_at)
+      from public.plan_people m join auth.users u on u.id = m.user_id where m.group_id = g.id) end)
+  from public.plan_people me join public.plan_groups g on g.id = me.group_id join public.plans p on p.plan = g.plan
+  where me.user_id = auth.uid()
+$$;
+
+-- Makes the invite link. A new one turns off the one before.
+create or replace function public.invite_to_group() returns text
+language plpgsql security definer set search_path = '' as $$
+declare code text := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
+begin
+  update public.plan_groups set invite = encode(sha256(convert_to(code, 'UTF8')), 'hex'), invite_until = now() + interval '7 days'
+    where payer = auth.uid() and until > now();
+  if not found then raise insufficient_privilege using message = 'Only the person who pays can invite.'; end if;
+  return code;
+end $$;
+
+-- What an invite is for, before someone says yes.
+create or replace function public.group_invite(code text) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('from', (select email from auth.users where id = g.payer), 'plan', g.plan,
+    'full', (select count(*) from public.plan_people where group_id = g.id) >= g.seats,
+    'in', exists (select 1 from public.plan_people where group_id = g.id and user_id = auth.uid()))
+  from public.plan_groups g
+  where auth.uid() is not null and g.invite = encode(sha256(convert_to(left(code, 100), 'UTF8')), 'hex') and g.invite_until > now() and g.until > now()
+$$;
+
+create or replace function public.join_group(code text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare g public.plan_groups; who uuid := auth.uid();
+begin
+  if who is null then raise insufficient_privilege using message = 'Please sign in first.'; end if;
+  if exists (select 1 from public.blocked where user_id = who) then raise insufficient_privilege using message = 'This account has been paused.'; end if;
+  -- Locked, so two people can't take the last seat.
+  select * into g from public.plan_groups
+    where invite = encode(sha256(convert_to(left(code, 100), 'UTF8')), 'hex') and invite_until > now() and until > now() for update;
+  if not found then raise exception 'This invite does not work any more. Ask for a new one.'; end if;
+  if exists (select 1 from public.plan_people where user_id = who and group_id = g.id) then return; end if;
+  if (select count(*) from public.plan_people where group_id = g.id) >= g.seats then raise exception 'This plan is full.'; end if;
+  insert into public.plan_people (user_id, group_id) values (who, g.id) on conflict do nothing;
+  if not found then raise exception 'You already share another plan. Leave that one first.'; end if;
+end $$;
+
+create or replace function public.leave_group() returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if exists (select 1 from public.plan_groups where payer = auth.uid()) then raise exception 'You pay for this plan, so you can''t leave it.'; end if;
+  delete from public.plan_people where user_id = auth.uid();
+end $$;
+
+-- Also turns off the invite, or the person could come straight back.
+create or replace function public.remove_from_group(who uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if who = auth.uid() then raise exception 'You can''t remove yourself.'; end if;
+  delete from public.plan_people m using public.plan_groups g where m.user_id = who and g.id = m.group_id and g.payer = auth.uid();
+  if not found then raise insufficient_privilege using message = 'Only the person who pays can do this.'; end if;
+  update public.plan_groups set invite = null, invite_until = null where payer = auth.uid();
+end $$;
+revoke all on function public.my_group(), public.invite_to_group(), public.group_invite(text), public.join_group(text), public.leave_group(), public.remove_from_group(uuid) from public, anon;
+grant execute on function public.my_group(), public.invite_to_group(), public.group_invite(text), public.join_group(text), public.leave_group(), public.remove_from_group(uuid) to authenticated;
 
 -- Limits that hold on every server at once ------------------------------------
 
@@ -506,7 +662,7 @@ create or replace function public.take_turn(kind text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare who uuid := auth.uid(); t public.api_turns; a public.api_turns; now_day date := (now() at time zone 'utc')::date; everyone bigint;
 begin
-  if who is null or not kind = any (array['chat','title','learn','search','verify','quiz','image','video','audio','tts','stt','live-token','pilot','forge-heal','report','job-post','job-put','job-delete']) then return null; end if;
+  if who is null or not kind = any (array['chat','title','learn','search','verify','quiz','image','video','audio','tts','stt','live-token','pilot','forge-heal','report','apps','job-post','job-put','job-delete']) then return null; end if;
   if exists (select 1 from public.blocked b where b.user_id = who) then return jsonb_build_object('blocked', true); end if;
   insert into public.api_turns as r values (who, kind, now_day, 1, date_trunc('minute', now()), 1)
   on conflict (user_id, tag) do update set
@@ -552,7 +708,8 @@ begin
     'blocked', (select count(*) from public.blocked),
     'reports', (select count(*) from public.content_reports where created_at > now() - interval '30 days'),
     'plans', (select jsonb_agg(jsonb_build_object('plan', p.plan, 'price', p.price, 'people',
-      (select count(*) from public.subscriptions s where s.plan = p.plan and s.until > now())) order by p.price) from public.plans p where p.price > 0),
+      (select count(*) from public.subscriptions s where s.plan = p.plan and s.until > now())
+      + (select coalesce(sum(case when p.each then g.seats else 1 end), 0) from public.plan_groups g where g.plan = p.plan and g.until > now())) order by p.price) from public.plans p where p.price > 0),
     'list', coalesce((select jsonb_agg(to_jsonb(l) order by l.asked desc, l.spent desc, l.joined desc) from (
       select u.id, u.email, u.created_at as joined, public.plan_of(u.id) as plan,
         coalesce(t.today, 0) as asked, t.day as last_day, coalesce(a.spent, 0) as spent,

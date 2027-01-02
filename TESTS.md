@@ -33,6 +33,9 @@ Saved for when you say you are free. No rush; nothing here blocks the building w
 - [ ] N. Supabase, Authentication: keep "Confirm email" on, keep anonymous sign-ins off, and set passwords to at least 10 characters.
 - [ ] Q. Bot check, free, in this order so nobody is locked out: (1) in Cloudflare open Turnstile, add a widget for `doom-core.vercel.app`; (2) put its site key in Vercel as `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and deploy again; (3) only when the box shows on the sign-in page, paste the secret key in Supabase, Authentication, Attack Protection, and turn CAPTCHA on.
 - [ ] R. Become owner: after step D, run this in the Supabase SQL editor with your sign-in email: `insert into public.owners select id from auth.users where email = 'YOUR EMAIL';` Then Settings, Memory & Learning shows "Open the owner page".
+- [ ] S. Notion, free: in Notion's integration settings make a public integration that can only read content. Redirect address: `https://doom-core.vercel.app/api/apps/back`. Put its ID and secret in Vercel as `NOTION_CLIENT_ID` and `NOTION_CLIENT_SECRET`.
+- [ ] T. Slack, free: at api.slack.com/apps make an app with the same redirect address and the user scopes `search:read.public` and `search:read.private`. Put its ID and secret in Vercel as `SLACK_CLIENT_ID` and `SLACK_CLIENT_SECRET`. It works in your own workspace. For everyone else, Slack's rules ask for a listing in their Marketplace first.
+- [ ] U. Check the Family and Team prices in the table `plans` (my suggestions: Family 2,499 for up to 5 people, Team 1,299 a person from 3 people). To try one before payments exist, run in the SQL editor: `insert into public.plan_groups (payer, plan, seats, until) select id, 'family', 5, now() + interval '30 days' from auth.users where email = 'YOUR EMAIL';`
 - [ ] O. Turn on two-step sign-in for GitHub, Vercel, Supabase, Anthropic, OpenAI and the email behind them. Whoever gets into one of these gets into Leander.
 
 ## 1. Orbit, on a phone (about 5 minutes)
@@ -147,3 +150,8 @@ On the preview you can already do 42, 43 and 46.
 - [ ] 70. On the website with alerts allowed, start a job and close Leander. "Your job is done" arrives, and a tap opens the job.
 - [ ] 71. Add a photo and type "remove the background". You get the changed photo with the same face. Check what it cost in the OpenAI console: 60,000 millionths of a dollar (about 6 rupees) is set aside for each.
 - [ ] 72. Add a photo and ask "what is this?". Leander answers in chat and does not change the photo.
+- [ ] 73. Tools, Connect Notion: choose two pages, then ask "What does my Notion say about ...?". Leander answers from them, and can't find a page you did not choose.
+- [ ] 74. Tools, Connect Slack: ask "What was decided in Slack about ...?". The answer matches the channel. Nothing from direct messages appears.
+- [ ] 75. Press Disconnect for each. Leander is gone from Notion's and Slack's own list of connected apps.
+- [ ] 76. Family plan (step U): invite a second account with the link. It joins, both see the shared use go up, and the payer sees only its email and percentage.
+- [ ] 77. Remove that person, then open the old link again. It says the invite does not work any more.

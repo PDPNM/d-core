@@ -11,6 +11,7 @@ import { countedStream, countGpt, OPENAI_CHAT, openaiKey } from "@/lib/openai";
 import { FILES_LIMIT, type SentFile } from "@/lib/projectFiles";
 import { protectApiRoute } from "@/lib/security";
 import { settle, spend } from "@/lib/usage";
+import { fromApp } from "@/lib/apps";
 import { CHECK_RULE, fixRule, passed } from "@/lib/zenith";
 import { runLiveWebSearch, shouldAutoSearch } from "@/lib/webSearch";
 import type { ModelRoute, SearchMode, WebSource, WritingStyle } from "@/lib/types";
@@ -317,7 +318,15 @@ export async function POST(req: NextRequest) {
       await settle(guard.userId, held, real);
     };
     release = () => settleUp(meter.total);
-    const candidates = buildProviderChain(model, hasImages, heavy, fastVoice, paid);
+    let candidates = buildProviderChain(model, hasImages, heavy, fastVoice, paid);
+    // What came from Notion or Slack never goes to a free engine: those may train on it.
+    if (recentMessages.some((m) => (m.attachments || []).some((a) => fromApp(String(a?.name || ""))))) {
+      candidates = candidates.filter((c) => c.id === "claude" || c.id === "openai");
+      if (!candidates.length) {
+        await settleUp(0);
+        return NextResponse.json({ error: "Leander can't read Notion or Slack text right now. Start a new chat for other questions." }, { status: 503 });
+      }
+    }
 
     if (candidates.length === 0) {
       await settleUp(0);

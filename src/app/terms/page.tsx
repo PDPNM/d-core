@@ -12,7 +12,7 @@ const sections: Array<[string, string[]]> = [
     "What you write and make stays yours. Make sure you are allowed to use what you upload.",
   ]],
   ["What is not allowed", [
-    "Using Leander to run, train or improve another AI, app or service, or selling or sharing access to it.",
+    "Using Leander to run, train or improve another AI, app or service, or selling or sharing access to it. Family and Team plans may be shared with the people you invite.",
     "Using scripts, bots or other tools to send requests or collect answers in bulk. Leander may only be used through its own website and apps.",
     "Making several accounts to get around the limits.",
     "Copying Leander's code, design, instructions, name or logo.",

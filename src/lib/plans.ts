@@ -2,7 +2,7 @@
 export type ModelId = "spark" | "beam" | "lumen" | "prism" | "halo" | "zenith";
 /** Things a plan can include besides models: bigger work on files and code, and better pictures. */
 export type Extra = "job" | "image";
-export type PlanId = "free" | "lite" | "plus" | "pro";
+export type PlanId = "free" | "lite" | "plus" | "pro" | "family" | "team";
 
 export const MODELS: { id: ModelId; name: string; line: string }[] = [
   { id: "spark", name: "Spark", line: "Quickest. Short questions and everyday chat." },
@@ -20,6 +20,8 @@ export const PLANS: { id: PlanId; name: string }[] = [
   { id: "lite", name: "Lite" },
   { id: "plus", name: "Plus" },
   { id: "pro", name: "Pro" },
+  { id: "family", name: "Family" },
+  { id: "team", name: "Team" },
 ];
 export const modelName = (id: ModelId) => MODELS.find((m) => m.id === id)!.name;
 export const planName = (id: PlanId) => PLANS.find((p) => p.id === id)!.name;
@@ -31,7 +33,7 @@ export interface PlanState {
   /** Share of the allowance used, 0 to 100. */
   today: number;
   month: number;
-  plans: { plan: PlanId; price: number; times: number; models: (ModelId | Extra)[] }[];
+  plans: { plan: PlanId; price: number; times: number; models: (ModelId | Extra)[]; /** The most who can share it. */ people?: number; /** The price is for each person. */ each?: boolean }[];
 }
 
 /** "fast" and "pro" come from pages that were opened before the models had names. */

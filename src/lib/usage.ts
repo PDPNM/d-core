@@ -31,6 +31,7 @@ export async function spend(userId: string, model: ModelId | Extra, cost: number
     plan: `${name} ${many ? "come" : "comes"} with the ${planName((data.needs as PlanId) || "pro")} plan.`,
     today: model === "job" ? "Not enough of today's allowance is left for a job. More tomorrow." : "You have used today's allowance. More tomorrow, or pick a lighter model.",
     month: model === "job" ? "Not enough of your allowance for these 30 days is left for a job." : "You have used your allowance for these 30 days. A lighter model may still work.",
+    mine: "You have used your part of the shared plan for today. More tomorrow.",
     busy: "Free answers have run out for today. They come back at midnight, India time.",
   };
   return { ok: false, error: why[data.why as string] || "This model is not available right now." };

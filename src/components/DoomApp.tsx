@@ -58,6 +58,8 @@ import { downloadChatPage, downloadDocx, downloadPptx, downloadXlsx, printAsPdf 
 import ExamPanel from "./ExamPanel";
 import ModelPicker from "./ModelPicker";
 import PlanPanel from "./PlanPanel";
+import JoinPlan from "./JoinPlan";
+import { APP_NAMES, askedApp, fromApp, keepOut, type AppState, type AppText } from "@/lib/apps";
 import { firstPlanWith, type PlanState } from "@/lib/plans";
 import ToolsPanel from "./ToolsPanel";
 import {
@@ -77,6 +79,7 @@ import {
   nativeSystemAction,
   nativeTypeText,
   subscribeNativeEvents,
+  detectNativePlatform,
   type NativeStatus,
 } from "@/lib/nativeBridge";
 import type {
@@ -195,6 +198,8 @@ export default function DoomApp() {
   // Shown when any plan has it, so people can find it. The server decides who may use it.
   const canEditPhotos = Boolean(planState && firstPlanWith(planState, "image"));
   const [plansOpen, setPlansOpen] = useState(false);
+  /** Notion and Slack: the ones on offer, and whether they are connected on this device. */
+  const [apps, setApps] = useState<AppState[]>([]);
   const [jobsOpen, setJobsOpen] = useState(false);
   const closePlans = useCallback(() => setPlansOpen(false), []);
   /** Undefined is closed; null opens the list. */
@@ -722,7 +727,7 @@ export default function DoomApp() {
         sources: msg.sources || [],
         search_verified: Boolean(msg.search_verified),
         attachments: (msg.attachments || []).map((a) =>
-          ({ ...a, textContent: a.name.startsWith("Google:") ? undefined : a.textContent?.slice(0, 40000) })
+          ({ ...a, textContent: keepOut(a.name) ? undefined : a.textContent?.slice(0, 40000) })
         ),
         forge_artifact: msg.forge_artifact || null,
         created_at: msg.created_at,
@@ -772,6 +777,8 @@ export default function DoomApp() {
     await forgetDevice(supabase);
     await forgetPhone(supabase);
     forgetGoogle();
+    setApps([]);
+    void fetch("/api/apps", { method: "DELETE" }).catch(() => {});
     setCalendar(null);
     await supabase.auth.signOut();
     forgetOrbit(leaving, accountDeleted);
@@ -1807,6 +1814,25 @@ export default function DoomApp() {
     const currentForge = artifacts.find((a) => a.id === activeArtifactId) || null;
     const isForge = forceForge || mode === "studio";
 
+    // "What does my Notion say about ...": look there first. A repeat of the question keeps what was read before.
+    const app = isForge ? null : askedApp(rawPrompt);
+    if (app && apps.some((a) => a.id === app && a.connected) && !currentAttachments.some((a) => fromApp(a.name) && a.textContent)) {
+      setStatusLabel(`Looking in ${APP_NAMES[app]}...`);
+      let files: AppText[];
+      try {
+        const res = await fetch("/api/apps", { method: "POST", signal: ctrl.signal, headers: { "Content-Type": "application/json", ...authHeaders }, body: JSON.stringify({ app, do: "ask", text: rawPrompt }) });
+        const data = await res.json().catch(() => ({}));
+        if (data.ended) void loadApps();
+        files = res.ok ? data.files : [{ name: `${APP_NAMES[app]}: could not look`, text: `Leander could not look in ${APP_NAMES[app]}. Tell the user this reason: ${data.error || "it did not answer."}` }];
+      } catch {
+        files = [{ name: `${APP_NAMES[app]}: could not look`, text: `Leander could not look in ${APP_NAMES[app]}. Say so, and do not guess what is in it.` }];
+      }
+      userMsg.attachments = [...(userMsg.attachments || []).filter((a) => !fromApp(a.name)), ...files.map((f) => ({ name: f.name, kind: "text" as const, textContent: f.text }))];
+      setMessages((prev) => prev.map((m) => (m.id === userMsg.id ? { ...userMsg } : m)));
+      persistMessage(userMsg);
+      if (!ctrl.signal.aborted) setStatusLabel("Thinking...");
+    }
+
     let accText = "";
     let accReasoning = "";
     let metaEngine = "Leander Apex";
@@ -2017,8 +2043,20 @@ export default function DoomApp() {
     }
   };
 
-  // What is left today: on opening, and after each reply.
   const userId = user?.id;
+  const loadApps = useCallback(async () => {
+    const res = await fetch("/api/apps", { headers: await getAuthHeaders() }).catch(() => null);
+    const data = res?.ok ? await res.json().catch(() => null) : null;
+    if (Array.isArray(data?.apps)) setApps(data.apps);
+  }, [getAuthHeaders]);
+  const plansRunning = Boolean(planState);
+  // The apps' own sign-in pages do not work inside the phone and Windows apps.
+  useEffect(() => {
+    if (userId && plansRunning && detectNativePlatform() === "web") void loadApps();
+  }, [userId, plansRunning, loadApps]);
+
+  // What is left today: on opening, and after each reply.
+  const [planTick, setPlanTick] = useState(0);
   useEffect(() => {
     if (!userId) return setPlanState(null);
     if (sending) return;
@@ -2029,7 +2067,7 @@ export default function DoomApp() {
       if (current && data) setPlanState(data.state ?? null);
     })();
     return () => { current = false; };
-  }, [userId, sending, getAuthHeaders]);
+  }, [userId, sending, planTick, getAuthHeaders]);
 
   /** Puts a picture from the chat back in the box, ready to be changed. */
   const changePicture = async (url: string) => {
@@ -3049,7 +3087,8 @@ export default function DoomApp() {
       {examOpen !== undefined && (
         <ExamPanel key={String(examOpen)} exams={exams} orbit={orbit} openId={examOpen} authHeaders={getAuthHeaders} onAsk={(p) => void sendMessage(p)} onClose={closeExam} />
       )}
-      {plansOpen && planState && <PlanPanel plan={planState} onClose={closePlans} />}
+      {plansOpen && planState && <PlanPanel plan={planState} supabase={supabase} onClose={closePlans} onChanged={() => setPlanTick((n) => n + 1)} />}
+      {userId && supabase && <JoinPlan supabase={supabase} onJoined={() => setPlanTick((n) => n + 1)} />}
       {toolsOpen && (
         <ToolsPanel
           onClose={() => setToolsOpen(false)}
@@ -3058,6 +3097,9 @@ export default function DoomApp() {
           onRemind={orbit.add}
           ringNote={orbit.ringNote}
           onCalendar={loadCalendar}
+          apps={apps}
+          onApps={loadApps}
+          authHeaders={getAuthHeaders}
           countToday={async () => {
             if (!supabase || !user) return null;
             const since = new Date();

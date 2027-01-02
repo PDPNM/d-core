@@ -46,7 +46,7 @@ export function fromOwnPage(req: NextRequest): boolean {
 }
 
 /** The most one person may ask of the costlier tools in a day. */
-const DAY_MOST: Record<string, number> = { "live-token": 40, video: 10, image: 80, audio: 40, verify: 100, quiz: 60, "forge-heal": 60, search: 150, pilot: 300 };
+const DAY_MOST: Record<string, number> = { "live-token": 40, video: 10, image: 80, audio: 40, verify: 100, quiz: 60, "forge-heal": 60, search: 150, pilot: 300, apps: 200 };
 
 interface Turn { minute: number; kind: number; day: number; everyone: number; blocked?: boolean }
 

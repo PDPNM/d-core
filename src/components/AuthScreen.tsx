@@ -1,9 +1,11 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { BRAND } from "@/lib/brand";
 import { type ThemeMode } from "@/lib/types";
 import BotCheck, { BOT_KEY } from "./BotCheck";
 import DoomLogo from "./DoomLogo";
+import { readInvite } from "./JoinPlan";
 import OrbitalCoreBackdrop from "./OrbitalCoreBackdrop";
 
 interface Props {
@@ -42,6 +44,9 @@ export default function AuthScreen({
   tries,
 }: Props) {
   const signingIn = authMode === "signin";
+  // Kept now, because signing in with Google leaves this page.
+  const [invited, setInvited] = useState(false);
+  useEffect(() => setInvited(Boolean(readInvite())), []);
   return (
     <div className="h-dvh-safe relative overflow-y-auto bg-[var(--bg-canvas)] text-[var(--text-main)]">
       <OrbitalCoreBackdrop theme={theme} />
@@ -58,6 +63,7 @@ export default function AuthScreen({
 
         <div className="w-full max-w-md md:max-w-none rounded-[20px] bg-[var(--bg-panel)] border border-[var(--border-glass)] p-6 sm:p-8 space-y-5">
           <h2 className="font-display text-2xl font-semibold">{signingIn ? "Welcome back" : "Create your account"}</h2>
+          {invited && <p className="text-sm text-[var(--accent)]">Sign in or create an account to open your plan invite.</p>}
 
           <button type="button" onClick={handleGoogleSignIn} className="doom-btn w-full h-11 rounded-[10px] border border-[var(--border-strong)] hover:bg-[var(--accent-soft)] text-sm font-medium">
             Continue with Google

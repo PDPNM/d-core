@@ -282,7 +282,7 @@ do $$ declare r jsonb; one constant uuid := '00000000-0000-0000-0000-0000000000c
   r := public.owner_report();
   assert (r->>'active_today')::int = 2 and (r->>'asked_today')::int = 1001, 'wrong totals: ' || r;
   assert r->'list'->0->>'id' = one::text and (r->'list'->0->>'asked')::int = 1103, 'heaviest user is not first: ' || (r->'list'->0);
-  assert jsonb_array_length(r->'plans') = 3, 'plans missing';
+  assert jsonb_array_length(r->'plans') = 5, 'plans missing';
   assert jsonb_array_length(public.owner_report('one@X')->'list') = 1, 'search does not work';
   assert jsonb_array_length(public.owner_report('%')->'list') = 0, 'search signs are not plain text';
   begin perform public.owner_block(auth.uid(), true); raise exception 'owner can block an owner'; exception when raise_exception then assert sqlerrm like 'An owner%', sqlerrm; end;
@@ -327,3 +327,98 @@ end $$;
 reset role;
 do $$ begin assert (select count(*) from net.calls where url like '%/job/done') = 1, 'the site is not told to look'; end $$;
 select 'JOB_TESTS_PASSED';
+
+-- Shared plans: nobody can make or widen one, the pool holds, and people can't see or move each other.
+insert into auth.users select ('00000000-0000-0000-0000-0000000000' || x)::uuid from unnest(array['d1','d2','d3','d4','d5']) x;
+update auth.users set email = right(id::text, 2) || '@x.test' where id::text like '%0000000000d_';
+set role anon;
+do $$ declare t text; begin
+  foreach t in array array['select public.my_group()', 'select public.invite_to_group()', 'select public.group_invite(''x'')', 'select public.join_group(''x'')', 'select public.leave_group()', 'select public.remove_from_group(gen_random_uuid())'] loop
+    begin execute t; raise exception 'anonymous: %', t; exception when insufficient_privilege then null; end;
+  end loop;
+end $$;
+reset role;
+set role authenticated;
+set test.uid = '00000000-0000-0000-0000-0000000000d2';
+do $$ declare t text; begin
+  foreach t in array array['insert into public.plan_groups (payer, plan, until) values (auth.uid(), ''family'', now() + interval ''9 years'')', 'select * from public.plan_groups',
+    'update public.plan_groups set seats = 5', 'select * from public.plan_people', 'insert into public.plan_people select auth.uid(), gen_random_uuid()', 'update public.group_use set spent = 0', 'select * from public.group_use', 'select public.seat_payer()'] loop
+    begin execute t; raise exception 'allowed: %', t; exception when insufficient_privilege or feature_not_supported then
+      if sqlstate = '0A000' then raise exception 'reachable: %', t; end if; end;
+  end loop;
+  assert public.my_group() is null, 'in a group from nowhere';
+  begin perform public.invite_to_group(); raise exception 'anyone can invite'; exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+do $$ begin
+  begin insert into public.plan_groups (payer, plan, seats, until) values ('00000000-0000-0000-0000-0000000000d1', 'family', 6, now()); raise exception 'family of 6'; exception when check_violation then null; end;
+  begin insert into public.plan_groups (payer, plan, seats, until) values ('00000000-0000-0000-0000-0000000000d1', 'team', 2, now()); raise exception 'team of 2'; exception when check_violation then null; end;
+end $$;
+insert into public.plan_groups (payer, plan, seats, until) values ('00000000-0000-0000-0000-0000000000d1', 'family', 3, now() + interval '30 days');
+create temp table got (code text);
+grant all on got to authenticated;
+set role authenticated;
+set test.uid = '00000000-0000-0000-0000-0000000000d1';
+insert into got select public.invite_to_group();
+set test.uid = '00000000-0000-0000-0000-0000000000d2';
+do $$ declare c text := (select code from got); begin
+  assert length(c) = 64, 'short code';
+  assert public.group_invite('wrong') is null and public.group_invite('') is null and public.group_invite(null) is null, 'a wrong code tells something';
+  assert public.group_invite(c)->>'from' = 'd1@x.test' and not (public.group_invite(c)->>'in')::boolean, 'invite not shown';
+  begin perform public.join_group('wrong'); raise exception 'joined with a wrong code'; exception when raise_exception then assert sqlerrm like 'This invite%', sqlerrm; end;
+  perform public.join_group(c); perform public.join_group(c);
+  assert (public.my_group()->>'count')::int = 2 and public.my_group()->'people' = 'null'::jsonb and not (public.my_group()->>'payer')::boolean, 'a member sees the others: ' || public.my_group();
+  begin perform public.remove_from_group('00000000-0000-0000-0000-0000000000d1'); raise exception 'a member can remove the payer'; exception when insufficient_privilege then null; end;
+  begin perform public.invite_to_group(); raise exception 'a member can invite'; exception when insufficient_privilege then null; end;
+end $$;
+set test.uid = '00000000-0000-0000-0000-0000000000d3';
+select public.join_group((select code from got));
+set test.uid = '00000000-0000-0000-0000-0000000000d4';
+do $$ begin
+  assert (public.group_invite((select code from got))->>'full')::boolean, 'full not shown';
+  begin perform public.join_group((select code from got)); raise exception 'more people than seats'; exception when raise_exception then assert sqlerrm = 'This plan is full.', sqlerrm; end;
+end $$;
+reset role;
+do $$ declare a uuid := '00000000-0000-0000-0000-0000000000d1'; b uuid := '00000000-0000-0000-0000-0000000000d2'; c uuid := '00000000-0000-0000-0000-0000000000d3'; r jsonb; begin
+  assert public.plan_of(a) = 'family' and public.plan_of(b) = 'family', 'group plan not used';
+  r := public.spend_ai(b, 'halo', 1200000); assert (r->>'ok')::boolean, 'member can not use it: ' || r;
+  assert public.spend_ai(b, 'spark', 1)->>'why' = 'mine', 'one person can use the whole day';
+  assert (public.plan_state(b)->>'today')::int = 100 and (public.plan_state(a)->>'today')::int = 50, 'wrong share shown';
+  assert (public.spend_ai(c, 'halo', 1200000)->>'ok')::boolean and public.spend_ai(a, 'spark', 1)->>'why' = 'today', 'the day is not shared';
+  perform public.settle_ai(b, r->>'day', 200000 - 1200000);
+  assert (select spent from public.group_use) = 1400000 and (select spent from public.ai_use where user_id = b) = 200000, 'real cost not used for the group';
+  insert into public.group_use select (select id from public.plan_groups), public.plan_day() - n, 1880000 from generate_series(1, 5) n;
+  assert public.spend_ai(a, 'spark', 20000)->>'why' = 'month', 'the 30 days are not shared';
+  insert into public.subscriptions values (b, 'lite', now() + interval '1 day'); assert public.plan_of(b) = 'family', 'own Lite wins over the group';
+  update public.subscriptions set plan = 'pro' where user_id = b; assert public.plan_of(b) = 'pro', 'own Pro is ignored';
+  assert (public.spend_ai(b, 'halo', 100000)->>'ok')::boolean and (select sum(spent) from public.group_use) = 10800000, 'own plan uses the group';
+  delete from public.subscriptions where user_id = b;
+end $$;
+set role authenticated;
+set test.uid = '00000000-0000-0000-0000-0000000000d1';
+do $$ declare r jsonb := public.my_group(); begin
+  assert jsonb_array_length(r->'people') = 3 and r->'people'->0->>'email' = 'd1@x.test' and (r->'people'->2->>'used')::int = 11, 'payer does not see the group: ' || r;
+  begin perform public.leave_group(); raise exception 'the payer left'; exception when raise_exception then assert sqlerrm like 'You pay%', sqlerrm; end;
+  begin perform public.remove_from_group('00000000-0000-0000-0000-0000000000d4'); raise exception 'removed a stranger'; exception when insufficient_privilege then null; end;
+  perform public.remove_from_group('00000000-0000-0000-0000-0000000000d2');
+end $$;
+set test.uid = '00000000-0000-0000-0000-0000000000d2';
+do $$ begin
+  assert public.my_group() is null, 'not removed';
+  begin perform public.join_group((select code from got)); raise exception 'came back with the old link'; exception when raise_exception then assert sqlerrm like 'This invite%', sqlerrm; end;
+end $$;
+set test.uid = '00000000-0000-0000-0000-0000000000d3';
+select public.leave_group();
+reset role;
+do $$ declare a uuid := '00000000-0000-0000-0000-0000000000d1'; t uuid; begin
+  assert (select sum(spent) from public.group_use) = 10800000, 'leaving gives the allowance back';
+  assert public.plan_of('00000000-0000-0000-0000-0000000000d3') = 'free', 'plan kept after leaving';
+  insert into public.plan_groups (payer, plan, seats, until) values ('00000000-0000-0000-0000-0000000000d5', 'team', 4, now() + interval '30 days') returning id into t;
+  insert into public.group_use values (t, public.plan_day(), 3900000);
+  assert public.spend_ai('00000000-0000-0000-0000-0000000000d5', 'halo', 200000)->>'why' = 'today' and (public.spend_ai('00000000-0000-0000-0000-0000000000d5', 'halo', 50000)->>'ok')::boolean, 'team size not counted';
+  update public.plan_groups set until = now() - interval '1 second' where payer = a;
+  assert public.plan_of(a) = 'free', 'group outlives its end';
+  delete from auth.users where id = a;
+  assert not exists (select 1 from public.plan_groups where payer = a), 'group stays after its payer';
+end $$;
+select 'GROUP_TESTS_PASSED';
